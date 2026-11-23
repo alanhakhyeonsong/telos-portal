@@ -86,8 +86,9 @@ class ProvisionerUseCaseConfig {
         catalog: GitTenantCatalogAdapter,
         cluster: KubernetesClusterAdapter,
         connector: RepositoryConnector,
+        secrets: OpenBaoSecretsAdapter,
         settings: ProvisionerSettings,
-    ) = ReconcileAppUseCase(catalog, SourceRepositoryStep(connector, cluster, settings), AppNamespaceStep(cluster, settings))
+    ) = ReconcileAppUseCase(catalog, SourceRepositoryStep(connector, cluster, settings), AppNamespaceStep(cluster, secrets, settings))
 
     @Bean
     fun reconcileAllUseCase(

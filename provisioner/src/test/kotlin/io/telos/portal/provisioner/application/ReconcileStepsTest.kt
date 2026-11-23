@@ -24,6 +24,7 @@ import io.telos.portal.provisioner.application.port.outbound.ScmVendorOutPort
 import io.telos.portal.provisioner.application.port.outbound.SecretsOutPort
 import io.telos.portal.provisioner.application.port.outbound.SshKeyOutPort
 import io.telos.portal.provisioner.application.port.outbound.SshKeyPair
+import io.telos.portal.provisioner.application.service.components.AppNamespaceStep
 import io.telos.portal.provisioner.application.service.components.BuildNamespaceStep
 import io.telos.portal.provisioner.application.service.components.ProvisionerSettings
 import io.telos.portal.provisioner.application.service.components.RegistryStep
@@ -32,6 +33,8 @@ import io.telos.portal.provisioner.application.service.components.SigningAndAcce
 import io.telos.portal.provisioner.application.service.components.StepChanges
 import io.telos.portal.provisioner.domain.exception.ProvisionerErrorCode
 import io.telos.portal.provisioner.domain.exception.ReconcileStepException
+import io.telos.portal.provisioner.domain.model.AppName
+import io.telos.portal.provisioner.domain.model.AppSpec
 import io.telos.portal.provisioner.domain.model.ReconcileOutcome
 import io.telos.portal.provisioner.domain.model.ReconcileStep
 import io.telos.portal.provisioner.domain.model.TenantId
@@ -243,5 +246,35 @@ class ReconcileStepsTest {
         BuildNamespaceStep(cluster, settings).run(tenant.copy(gitopsRepo = null), true)
         @Suppress("UNCHECKED_CAST")
         (manifest.captured["data"] as Map<String, String>).size shouldBe 4
+    }
+
+    @Test
+    fun `앱 네임스페이스 - Argo CD 감시 목록에 더하기만 하고 자리표시는 뺀다`() {
+        val cluster = mockk<ClusterOutPort>()
+        val secrets = mockk<SecretsOutPort>(relaxed = true)
+        every { cluster.apply("alpha", any(), any()) } returns ApplyOutcome.UNCHANGED
+        val app = AppSpec(TenantId("team-a"), AppName("web"), listOf("team-a"), listOf("alpha"), null)
+        val path = AppNamespaceStep.argoNamespacesPath("alpha")
+        val step = AppNamespaceStep(cluster, secrets, settings)
+
+        // 이미 있으면 쓰지 않는다 (두 번째 실행 변경 0)
+        every { secrets.read(path) } returns mapOf("namespaces" to "app-team-a-web,app-team-b-api")
+        step.run(app, false).outcome shouldBe ReconcileOutcome.UNCHANGED
+        verify(exactly = 0) { secrets.write(path, any()) }
+
+        // 드라이런은 보고만 한다
+        every { secrets.read(path) } returns mapOf("namespaces" to "telos-argocd")
+        step.run(app, true).outcome shouldBe ReconcileOutcome.UPDATED
+        verify(exactly = 0) { secrets.write(path, any()) }
+
+        // 자리표시를 빼고 정렬해 더한다. 다른 테넌트 항목은 남긴다
+        every { secrets.read(path) } returns mapOf("namespaces" to "telos-argocd,app-team-b-api")
+        step.run(app, false).outcome shouldBe ReconcileOutcome.UPDATED
+        verify { secrets.write(path, mapOf("namespaces" to "app-team-a-web,app-team-b-api")) }
+
+        // 경로가 없으면 만든다
+        every { secrets.read(path) } returns null
+        step.run(app, false).outcome shouldBe ReconcileOutcome.CREATED
+        verify { secrets.write(path, mapOf("namespaces" to "app-team-a-web")) }
     }
 }

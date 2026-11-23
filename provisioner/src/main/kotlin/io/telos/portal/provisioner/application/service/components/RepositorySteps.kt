@@ -184,9 +184,14 @@ class SourceRepositoryStep(
     }
 }
 
-/** 대상 클러스터 앱 네임스페이스와 그 안의 기본 리소스 (design.md §3.15.2, 값은 임시 역할과 같다) */
+/**
+ * 대상 클러스터 앱 네임스페이스와 그 안의 기본 리소스 (design.md §3.15.2, 값은 임시 역할과 같다).
+ * Argo CD 감시 네임스페이스 목록(KV clusters/<id>/argocd-namespaces)에 앱 네임스페이스를 더한다.
+ * 목록은 여러 테넌트가 함께 쓰므로 더하기만 한다(5-4 는 지우지 않는다). 토큰이 있는 clusters/<id>/argocd 는 읽지 않는다.
+ */
 class AppNamespaceStep(
     private val cluster: ClusterOutPort,
+    private val secrets: SecretsOutPort,
     private val settings: ProvisionerSettings,
 ) {
     fun run(
@@ -202,8 +207,39 @@ class AppNamespaceStep(
                 val what = "$target ${m["kind"]} ${(m["metadata"] as Map<String, Any?>)["name"]}"
                 changes.record(what, cluster.apply(target, m, dryRun))
             }
+            addWatchedNamespace(target, ns, dryRun, changes)
         }
         return changes.result()
+    }
+
+    private fun addWatchedNamespace(
+        target: String,
+        ns: String,
+        dryRun: Boolean,
+        changes: StepChanges,
+    ) {
+        val path = argoNamespacesPath(target)
+        val current = secrets.read(path)?.get(ARGO_NAMESPACES_KEY)
+        val listed =
+            current
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                .orEmpty()
+        if (ns in listed) return
+        val next = (listed - ARGO_PLACEHOLDER_NAMESPACE + ns).distinct().sorted()
+        if (!dryRun) secrets.write(path, mapOf(ARGO_NAMESPACES_KEY to next.joinToString(",")))
+        val what = "$target Argo CD 감시 네임스페이스 $ns"
+        if (current == null) changes.created(what) else changes.updated(what)
+    }
+
+    companion object {
+        const val ARGO_NAMESPACES_KEY = "namespaces"
+
+        /** 목록이 비면 Argo CD 가 클러스터 전체를 감시하므로 Ansible 이 넣어 두는 자리표시 (target_cluster_registration) */
+        const val ARGO_PLACEHOLDER_NAMESPACE = "telos-argocd"
+
+        fun argoNamespacesPath(cluster: String) = "clusters/$cluster/argocd-namespaces"
     }
 
     private fun manifests(
