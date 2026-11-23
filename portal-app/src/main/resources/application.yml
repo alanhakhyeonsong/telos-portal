@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: telos-portal
+  main:
+    banner-mode: off
+# 5-4 관리 API 는 127.0.0.1 에만 연다 (ADR 0022). 웹 계층은 관리 API 를 만들 때(P5) 붙인다
+server:
+  address: 127.0.0.1

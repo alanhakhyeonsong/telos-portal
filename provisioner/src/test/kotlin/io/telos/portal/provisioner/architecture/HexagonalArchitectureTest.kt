@@ -1,0 +1,149 @@
+package io.telos.portal.provisioner.architecture
+
+import com.tngtech.archunit.core.domain.JavaClasses
+import com.tngtech.archunit.core.importer.ClassFileImporter
+import com.tngtech.archunit.core.importer.ImportOption
+import com.tngtech.archunit.lang.ArchRule
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
+import com.tngtech.archunit.library.Architectures.layeredArchitecture
+import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
+import io.telos.portal.provisioner.domain.exception.DomainException
+import org.junit.jupiter.api.Test
+
+/**
+ * 헥사고날 레이어·이름 규칙 (ADR 0018, design.md §3.11.5). 위반하면 빌드가 실패한다.
+ * ArchUnit JUnit 엔진 대신 코어 API 를 Jupiter 시험에서 부른다 (엔진과 JUnit Platform 버전을 묶지 않으려고).
+ * 아직 클래스가 없는 패키지(adapter, port.outbound, service)는 빈 규칙을 허용한다. 클래스가 생기면 그대로 검사된다.
+ */
+class HexagonalArchitectureTest {
+    private val classes: JavaClasses =
+        ClassFileImporter()
+            .withImportOption(ImportOption.DoNotIncludeTests())
+            .withImportOption(ImportOption.DoNotIncludeJars())
+            .importPackages(BASE)
+
+    private fun ArchRule.verify() = check(classes)
+
+    @Test
+    fun `application 은 adapter 를 참조하지 않는다`() =
+        noClasses()
+            .that()
+            .resideInAPackage(APPLICATION)
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage(ADAPTER)
+            .allowEmptyShould(true)
+            .verify()
+
+    @Test
+    fun `domain 은 application 과 adapter 를 참조하지 않는다`() =
+        noClasses()
+            .that()
+            .resideInAPackage(DOMAIN)
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage(APPLICATION, ADAPTER)
+            .verify()
+
+    @Test
+    fun `domain 은 Spring 과 JPA 를 import 하지 않는다`() =
+        noClasses()
+            .that()
+            .resideInAPackage(DOMAIN)
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("org.springframework..", "jakarta.persistence..")
+            .verify()
+
+    @Test
+    fun `레이어 방향은 adapter 에서 application 에서 domain 이다`() =
+        layeredArchitecture()
+            .consideringOnlyDependenciesInLayers()
+            .layer("Adapter")
+            .definedBy(ADAPTER)
+            .layer("Application")
+            .definedBy(APPLICATION)
+            .layer("Domain")
+            .definedBy(DOMAIN)
+            .whereLayer("Adapter")
+            .mayNotBeAccessedByAnyLayer()
+            .whereLayer("Application")
+            .mayOnlyBeAccessedByLayers("Adapter")
+            .whereLayer("Domain")
+            .mayOnlyBeAccessedByLayers("Adapter", "Application")
+            .withOptionalLayers(true)
+            .verify()
+
+    @Test
+    fun `inbound 포트는 InPort 로 끝나는 인터페이스다`() =
+        classes()
+            .that()
+            .resideInAPackage("$BASE.application..port.inbound..")
+            .should()
+            .beInterfaces()
+            .andShould()
+            .haveSimpleNameEndingWith("InPort")
+            .verify()
+
+    @Test
+    fun `outbound 포트는 OutPort 로 끝나는 인터페이스이고 inbound 를 참조하지 않는다`() {
+        classes()
+            .that()
+            .resideInAPackage("$BASE.application..port.outbound..")
+            .should()
+            .beInterfaces()
+            .andShould()
+            .haveSimpleNameEndingWith("OutPort")
+            .allowEmptyShould(true)
+            .verify()
+        noClasses()
+            .that()
+            .resideInAPackage("$BASE.application..port.outbound..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("$BASE.application..port.inbound..")
+            .allowEmptyShould(true)
+            .verify()
+    }
+
+    @Test
+    fun `service 패키지의 공개 최상위 클래스는 UseCase 로 끝난다`() =
+        classes()
+            .that()
+            .resideInAPackage("$BASE.application..service")
+            .and()
+            .arePublic()
+            .and()
+            .areTopLevelClasses()
+            .should()
+            .haveSimpleNameEndingWith("UseCase")
+            .allowEmptyShould(true)
+            .verify()
+
+    @Test
+    fun `domain 예외는 DomainException 을 상속한다`() =
+        classes()
+            .that()
+            .resideInAPackage(DOMAIN)
+            .and()
+            .areAssignableTo(Throwable::class.java)
+            .should()
+            .beAssignableTo(DomainException::class.java)
+            .verify()
+
+    @Test
+    fun `패키지 순환이 없다`() =
+        slices()
+            .matching("$BASE.(*)..")
+            .should()
+            .beFreeOfCycles()
+            .verify()
+
+    private companion object {
+        const val BASE = "io.telos.portal.provisioner"
+        const val ADAPTER = "$BASE.adapter.."
+        const val APPLICATION = "$BASE.application.."
+        const val DOMAIN = "$BASE.domain.."
+    }
+}
