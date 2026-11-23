@@ -17,6 +17,9 @@ include("provisioner") // 업무 모듈 (자리표시): 팀·앱 단위 도구 �
 include("portal-app") // 배포 모듈 (자리표시): 실행 jar, 업무 모듈을 조립한다
 
 // 도구 API 클라이언트 공통 모듈 (ADR 0018). 업무 모듈의 OutPort 어댑터가 쓴다
+include("test-architecture") // 업무 모듈 공통 ArchUnit 규칙 (시험 전용)
+project(":test-architecture").projectDir = file("core/test-architecture")
+
 listOf("http", "openbao", "github", "harbor", "keycloak", "kubernetes", "git").forEach { tool ->
     include("common-$tool")
     project(":common-$tool").projectDir = file("core/common-$tool")

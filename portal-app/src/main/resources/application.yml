@@ -1,6 +1,10 @@
 spring:
   application:
     name: telos-portal
+  # 요청 처리·@Async·스케줄링을 가상 스레드로 (5-5, JDK 25. 도구 호출이 블로킹이라 MVC 를 유지한다, design.md §3.11.5)
+  threads:
+    virtual:
+      enabled: true
   main:
     banner-mode: off
 # 5-4 관리 API 는 127.0.0.1 에만 연다 (ADR 0022). 인증은 5-5 에서 OIDC 로 붙인다

@@ -25,7 +25,8 @@ flowchart LR
 | `frontend/` (예정) | FE (React + TypeScript, Vite). API 계약(OpenAPI)에서 타입을 만든다. 5-5 에서 더한다 |
 | `build-logic/` | 컨벤션 플러그인 `telos.kotlin-conventions`, `telos.spring-library-conventions`, `telos.architecture-conventions`, `telos.spring-app-conventions` |
 | `gradle/libs.versions.toml` | 버전 카탈로그. 버전은 여기서만 정한다 |
-| `provisioner/` | 업무 모듈. 헥사고날 레이어·이름 규칙을 ArchUnit 시험(`architecture/HexagonalArchitectureTest`)이 빌드에서 강제한다 |
+| `provisioner/` | 업무 모듈. 헥사고날 레이어·이름 규칙을 공통 ArchUnit 규칙(`core/test-architecture`)이 빌드에서 강제한다 |
+| `core/test-architecture` | 업무 모듈 공통 ArchUnit 규칙 `HexagonalArchitectureRules` (시험 전용) |
 | `portal-app/` | 실행 jar(`app.jar`). 업무 모듈을 조립한다 |
 | `core/common-<도구>` | 도구 API 클라이언트(http, openbao, github, harbor, keycloak, kubernetes, git). 레이어 규칙 밖이고, 실측한 API 모양을 계약 시험(WireMock, fabric8 목 서버, 로컬 Git)으로 고정한다 |
 
@@ -44,5 +45,5 @@ flowchart LR
 ./gradlew :provisioner:liveTest   # 로컬 프로필 읽기 스모크 (@Tag("live"), port-forward·환경 변수가 필요하다)
 ```
 
-- JDK 21, Gradle wrapper 9.9.1(배포판 SHA-256 고정), Spring Boot 4.1.2, Kotlin 2.3.21.
+- JDK 25, Gradle wrapper 9.9.1(배포판 SHA-256 고정), Spring Boot 4.1.2(MVC + 가상 스레드), Kotlin 2.3.21.
 - 5-4 는 운영자 Mac 에서 로컬 실행한다. 실행 전 `telos-platform` 에서 `make provisioner-login` 으로 머신 신원을 준비한다(ADR 0022).

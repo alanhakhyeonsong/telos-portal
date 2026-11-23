@@ -1,4 +1,4 @@
-package io.telos.portal.provisioner.architecture
+package io.telos.portal.test.architecture
 
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.importer.ClassFileImporter
@@ -8,20 +8,23 @@ import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import com.tngtech.archunit.library.Architectures.layeredArchitecture
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
-import io.telos.portal.provisioner.domain.exception.DomainException
 import org.junit.jupiter.api.Test
 
 /**
- * 헥사고날 레이어·이름 규칙 (ADR 0018, design.md §3.11.5). 위반하면 빌드가 실패한다.
+ * 업무 모듈 공통 헥사고날 레이어·이름 규칙 (ADR 0018, design.md §3.11.5, telos-portal CLAUDE.md §3). 위반하면 빌드가 실패한다.
+ * 업무 모듈은 시험 하나에서 이 클래스를 상속하고 기본 패키지만 넘긴다. 예: `class ArchitectureTest : HexagonalArchitectureRules("io.telos.portal.provisioner")`.
+ * 빈 모듈은 만들지 않는다. 클래스가 없으면 규칙이 아무것도 검사하지 못한다.
  * ArchUnit JUnit 엔진 대신 코어 API 를 Jupiter 시험에서 부른다 (엔진과 JUnit Platform 버전을 묶지 않으려고).
  * 아직 클래스가 없는 패키지(adapter, port.outbound, service)는 빈 규칙을 허용한다. 클래스가 생기면 그대로 검사된다.
  */
-class HexagonalArchitectureTest {
+abstract class HexagonalArchitectureRules(
+    private val base: String,
+) {
     private val classes: JavaClasses =
         ClassFileImporter()
             .withImportOption(ImportOption.DoNotIncludeTests())
             .withImportOption(ImportOption.DoNotIncludeJars())
-            .importPackages(BASE)
+            .importPackages(base)
 
     private fun ArchRule.verify() = check(classes)
 
@@ -29,10 +32,10 @@ class HexagonalArchitectureTest {
     fun `application 은 adapter 를 참조하지 않는다`() =
         noClasses()
             .that()
-            .resideInAPackage(APPLICATION)
+            .resideInAPackage(application)
             .should()
             .dependOnClassesThat()
-            .resideInAPackage(ADAPTER)
+            .resideInAPackage(adapter)
             .allowEmptyShould(true)
             .verify()
 
@@ -40,17 +43,17 @@ class HexagonalArchitectureTest {
     fun `domain 은 application 과 adapter 를 참조하지 않는다`() =
         noClasses()
             .that()
-            .resideInAPackage(DOMAIN)
+            .resideInAPackage(domain)
             .should()
             .dependOnClassesThat()
-            .resideInAnyPackage(APPLICATION, ADAPTER)
+            .resideInAnyPackage(application, adapter)
             .verify()
 
     @Test
     fun `domain 은 Spring 과 JPA 를 import 하지 않는다`() =
         noClasses()
             .that()
-            .resideInAPackage(DOMAIN)
+            .resideInAPackage(domain)
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage("org.springframework..", "jakarta.persistence..")
@@ -61,11 +64,11 @@ class HexagonalArchitectureTest {
         layeredArchitecture()
             .consideringOnlyDependenciesInLayers()
             .layer("Adapter")
-            .definedBy(ADAPTER)
+            .definedBy(adapter)
             .layer("Application")
-            .definedBy(APPLICATION)
+            .definedBy(application)
             .layer("Domain")
-            .definedBy(DOMAIN)
+            .definedBy(domain)
             .whereLayer("Adapter")
             .mayNotBeAccessedByAnyLayer()
             .whereLayer("Application")
@@ -79,7 +82,7 @@ class HexagonalArchitectureTest {
     fun `inbound 의 인터페이스는 InPort 로 끝난다`() =
         classes()
             .that()
-            .resideInAPackage("$BASE.application..port.inbound..")
+            .resideInAPackage("$base.application..port.inbound..")
             .and()
             .areInterfaces()
             .should()
@@ -90,7 +93,7 @@ class HexagonalArchitectureTest {
     fun `outbound 의 인터페이스는 OutPort 로 끝나고 inbound 를 참조하지 않는다`() {
         classes()
             .that()
-            .resideInAPackage("$BASE.application..port.outbound..")
+            .resideInAPackage("$base.application..port.outbound..")
             .and()
             .areInterfaces()
             .should()
@@ -99,10 +102,10 @@ class HexagonalArchitectureTest {
             .verify()
         noClasses()
             .that()
-            .resideInAPackage("$BASE.application..port.outbound..")
+            .resideInAPackage("$base.application..port.outbound..")
             .should()
             .dependOnClassesThat()
-            .resideInAPackage("$BASE.application..port.inbound..")
+            .resideInAPackage("$base.application..port.inbound..")
             .allowEmptyShould(true)
             .verify()
     }
@@ -111,7 +114,7 @@ class HexagonalArchitectureTest {
     fun `service 패키지의 공개 최상위 클래스는 UseCase 로 끝난다`() =
         classes()
             .that()
-            .resideInAPackage("$BASE.application..service")
+            .resideInAPackage("$base.application..service")
             .and()
             .arePublic()
             .and()
@@ -125,7 +128,7 @@ class HexagonalArchitectureTest {
     fun `포트와 포트 모델은 기능 하위 패키지에 둔다`() =
         noClasses()
             .should()
-            .resideInAnyPackage("$BASE.application.port.inbound", "$BASE.application.port.outbound")
+            .resideInAnyPackage("$base.application.port.inbound", "$base.application.port.outbound")
             .because("포트는 port.<방향>.<기능> 에 두고, 그 포트가 주고받는 모델도 같은 패키지에 둔다")
             .verify()
 
@@ -137,9 +140,9 @@ class HexagonalArchitectureTest {
             .and()
             .areTopLevelClasses()
             .and()
-            .resideInAPackage("$BASE.application..")
+            .resideInAPackage("$base.application..")
             .should()
-            .resideInAPackage("$BASE.application.service.step")
+            .resideInAPackage("$base.application.service.step")
             .allowEmptyShould(true)
             .verify()
 
@@ -147,25 +150,22 @@ class HexagonalArchitectureTest {
     fun `domain 예외는 DomainException 을 상속한다`() =
         classes()
             .that()
-            .resideInAPackage(DOMAIN)
+            .resideInAPackage(domain)
             .and()
             .areAssignableTo(Throwable::class.java)
             .should()
-            .beAssignableTo(DomainException::class.java)
+            .beAssignableTo("$base.domain.exception.DomainException")
             .verify()
 
     @Test
     fun `패키지 순환이 없다`() =
         slices()
-            .matching("$BASE.(*)..")
+            .matching("$base.(*)..")
             .should()
             .beFreeOfCycles()
             .verify()
 
-    private companion object {
-        const val BASE = "io.telos.portal.provisioner"
-        const val ADAPTER = "$BASE.adapter.."
-        const val APPLICATION = "$BASE.application.."
-        const val DOMAIN = "$BASE.domain.."
-    }
+    private val adapter get() = "$base.adapter.."
+    private val application get() = "$base.application.."
+    private val domain get() = "$base.domain.."
 }

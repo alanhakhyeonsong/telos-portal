@@ -9,4 +9,5 @@ val libs = the<VersionCatalogsExtension>().named("libs")
 
 dependencies {
     testImplementation(libs.findLibrary("archunit").get())
+    testImplementation(project(":test-architecture"))
 }

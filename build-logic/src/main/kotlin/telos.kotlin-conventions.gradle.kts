@@ -31,7 +31,7 @@ tasks.named<Test>("test") {
     useJUnitPlatform { excludeTags("live") }
 }
 
-val liveTest by tasks.registering(Test::class) {
+tasks.register<Test>("liveTest") {
     description = "로컬 프로필 도구를 실제로 읽는 시험 (@Tag(\"live\"))"
     group = "verification"
     testClassesDirs = sourceSets["test"].output.classesDirs

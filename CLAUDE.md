@@ -17,7 +17,9 @@ telos-portal/
 ├── build-logic/            # 컨벤션 플러그인 (kotlin, spring-library, architecture, spring-app)
 ├── gradle/libs.versions.toml  # 버전은 여기서만 정한다
 ├── core/common-<도구>/      # 도구 API 클라이언트. 업무 모듈을 모른다
-├── provisioner/            # 업무 모듈 (헥사고날, ArchUnit 강제)
+├── core/test-architecture/ # 업무 모듈 공통 ArchUnit 규칙 (시험 전용)
+├── provisioner/            # 업무 모듈: 팀·앱 단위 도구 설정 대조 (5-4)
+├── authz/ delivery/ runtime/ catalog/  # (5-5, 첫 코드가 들어갈 때 만든다) 인가·감사, 배포 기록·빌드·롤백, 런타임 조회, 앱·저장소 연결
 ├── portal-app/             # 실행 jar. 업무 모듈을 조립한다
 └── frontend/               # (5-5) React + TypeScript, Vite
 ```
@@ -46,7 +48,7 @@ io.telos.portal.<모듈>/
 - 포트 패키지 바로 아래(`port.inbound`, `port.outbound`)에 클래스를 두지 않는다. 다른 기능의 모델이 필요하면 그 기능 패키지에서 import 한다.
 - 새 기능을 더할 때는 포트, 모델, 어댑터를 같은 기능 이름으로 함께 만든다.
 - `core/common-<도구>` 는 `io.telos.portal.common.<도구>` 다. 업무 모듈의 포트·도메인을 참조하지 않는다. 업무 모듈 어댑터가 이 클라이언트를 감싼다.
-- 아래는 `provisioner/src/test/.../architecture/HexagonalArchitectureTest` 가 빌드에서 강제한다.
+- 아래는 공통 규칙 `core/test-architecture` 의 `HexagonalArchitectureRules` 가 빌드에서 강제한다. 업무 모듈은 시험 하나(`architecture/ArchitectureTest`)에서 이 클래스를 상속하고 기본 패키지만 넘긴다. 빈 업무 모듈은 만들지 않는다(클래스가 없으면 규칙이 아무것도 검사하지 못한다).
   - 레이어 방향은 adapter → application → domain 이다.
   - 이름 규칙은 InPort, OutPort, UseCase 다.
   - 포트는 기능 하위 패키지에 둔다.
@@ -113,7 +115,8 @@ make verify-provisioner            # 등록, 멱등, 빌드·배포, 테넌트 �
 
 - 단계·어댑터를 바꾼 뒤에는 드라이런 결과를 먼저 보고, 적용 뒤 두 번째 실행 변경 0을 확인한다.
 - 클러스터 명령은 `--context telos-local-<id>` 를 명시한다. `kubectl config use-context` 를 쓰지 않는다.
-- JDK 21, Gradle wrapper(배포판 SHA-256 고정), Spring Boot 4.1, Kotlin 2.3. 버전은 `gradle/libs.versions.toml` 에서만 바꾼다.
+- JDK 25(Gradle 툴체인, 로컬은 macOS `java_home -v 25` 로 찾는다), Gradle wrapper(배포판 SHA-256 고정), Spring Boot 4.1, Kotlin 2.3. 버전은 `gradle/libs.versions.toml` 에서만 바꾼다.
+- 웹 스택은 Spring MVC + 가상 스레드(`spring.threads.virtual.enabled`)다. 도구 호출을 병렬로 할 때는 도구별 동시 상한과 타임아웃을 둔다. WebFlux 로 바꾸지 않는다(design.md §3.11.5, 5-5 결정).
 
 ## 8. 문서와 Git
 
