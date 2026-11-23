@@ -1,8 +1,8 @@
 package io.telos.portal.provisioner.adapter.reconcile.restIn
 
-import io.telos.portal.provisioner.application.port.inbound.ReconcileAllInPort
-import io.telos.portal.provisioner.application.port.inbound.ReconcileAppInPort
-import io.telos.portal.provisioner.application.port.inbound.ReconcileTenantInPort
+import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAllInPort
+import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppInPort
+import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileTenantInPort
 import io.telos.portal.provisioner.domain.exception.InvalidIdentifierException
 import io.telos.portal.provisioner.domain.model.AppName
 import io.telos.portal.provisioner.domain.model.ReconcileReport

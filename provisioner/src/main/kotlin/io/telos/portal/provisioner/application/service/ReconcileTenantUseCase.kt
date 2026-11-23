@@ -1,14 +1,14 @@
 package io.telos.portal.provisioner.application.service
 
-import io.telos.portal.provisioner.application.port.inbound.ReconcileTenantInPort
-import io.telos.portal.provisioner.application.port.outbound.TenantCatalogOutPort
-import io.telos.portal.provisioner.application.service.components.BuildNamespaceStep
-import io.telos.portal.provisioner.application.service.components.GitOpsRepositoryStep
-import io.telos.portal.provisioner.application.service.components.IdentityStep
-import io.telos.portal.provisioner.application.service.components.RegistryStep
-import io.telos.portal.provisioner.application.service.components.SigningAndAccessStep
-import io.telos.portal.provisioner.application.service.components.StepRunner.runSteps
-import io.telos.portal.provisioner.application.service.components.TargetClusterStep
+import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileTenantInPort
+import io.telos.portal.provisioner.application.port.outbound.catalog.TenantCatalogOutPort
+import io.telos.portal.provisioner.application.service.step.BuildNamespaceStep
+import io.telos.portal.provisioner.application.service.step.GitOpsRepositoryStep
+import io.telos.portal.provisioner.application.service.step.IdentityStep
+import io.telos.portal.provisioner.application.service.step.RegistryStep
+import io.telos.portal.provisioner.application.service.step.SigningAndAccessStep
+import io.telos.portal.provisioner.application.service.step.StepRunner.runSteps
+import io.telos.portal.provisioner.application.service.step.TargetClusterStep
 import io.telos.portal.provisioner.domain.exception.ProvisionerErrorCode
 import io.telos.portal.provisioner.domain.model.ReconcileFailure
 import io.telos.portal.provisioner.domain.model.ReconcileReport

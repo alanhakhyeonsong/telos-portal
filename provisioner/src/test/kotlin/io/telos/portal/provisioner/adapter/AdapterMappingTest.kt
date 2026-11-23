@@ -12,12 +12,12 @@ import io.telos.portal.common.harbor.HarborRobotSecret
 import io.telos.portal.provisioner.adapter.cluster.kubernetesOut.KubernetesClusterAdapter
 import io.telos.portal.provisioner.adapter.git.jgitOut.JGitRepositoryAdapter
 import io.telos.portal.provisioner.adapter.registry.harborOut.HarborContainerRegistryAdapter
-import io.telos.portal.provisioner.application.port.outbound.GroupMember
-import io.telos.portal.provisioner.application.port.outbound.MemberRole
-import io.telos.portal.provisioner.application.port.outbound.RegistryProject
-import io.telos.portal.provisioner.application.port.outbound.RobotAccess
-import io.telos.portal.provisioner.application.port.outbound.RobotSpec
-import io.telos.portal.provisioner.application.port.outbound.ScmRepository
+import io.telos.portal.provisioner.application.port.outbound.registry.GroupMember
+import io.telos.portal.provisioner.application.port.outbound.registry.MemberRole
+import io.telos.portal.provisioner.application.port.outbound.registry.RegistryProject
+import io.telos.portal.provisioner.application.port.outbound.registry.RobotAccess
+import io.telos.portal.provisioner.application.port.outbound.registry.RobotSpec
+import io.telos.portal.provisioner.application.port.outbound.scm.ScmRepository
 import org.junit.jupiter.api.Test
 
 class AdapterMappingTest {

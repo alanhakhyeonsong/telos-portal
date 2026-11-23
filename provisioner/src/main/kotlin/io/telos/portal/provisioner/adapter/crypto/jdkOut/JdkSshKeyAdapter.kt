@@ -1,7 +1,7 @@
 package io.telos.portal.provisioner.adapter.crypto.jdkOut
 
-import io.telos.portal.provisioner.application.port.outbound.SshKeyOutPort
-import io.telos.portal.provisioner.application.port.outbound.SshKeyPair
+import io.telos.portal.provisioner.application.port.outbound.crypto.SshKeyOutPort
+import io.telos.portal.provisioner.application.port.outbound.crypto.SshKeyPair
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream

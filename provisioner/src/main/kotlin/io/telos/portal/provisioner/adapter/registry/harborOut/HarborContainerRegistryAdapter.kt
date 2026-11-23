@@ -2,14 +2,14 @@ package io.telos.portal.provisioner.adapter.registry.harborOut
 
 import io.telos.portal.common.harbor.HarborClient
 import io.telos.portal.common.harbor.HarborRobot
-import io.telos.portal.provisioner.application.port.outbound.ContainerRegistryOutPort
-import io.telos.portal.provisioner.application.port.outbound.GroupMember
-import io.telos.portal.provisioner.application.port.outbound.MemberRole
-import io.telos.portal.provisioner.application.port.outbound.RegistryProject
-import io.telos.portal.provisioner.application.port.outbound.RegistryRobot
-import io.telos.portal.provisioner.application.port.outbound.RobotAccess
-import io.telos.portal.provisioner.application.port.outbound.RobotCredential
-import io.telos.portal.provisioner.application.port.outbound.RobotSpec
+import io.telos.portal.provisioner.application.port.outbound.registry.ContainerRegistryOutPort
+import io.telos.portal.provisioner.application.port.outbound.registry.GroupMember
+import io.telos.portal.provisioner.application.port.outbound.registry.MemberRole
+import io.telos.portal.provisioner.application.port.outbound.registry.RegistryProject
+import io.telos.portal.provisioner.application.port.outbound.registry.RegistryRobot
+import io.telos.portal.provisioner.application.port.outbound.registry.RobotAccess
+import io.telos.portal.provisioner.application.port.outbound.registry.RobotCredential
+import io.telos.portal.provisioner.application.port.outbound.registry.RobotSpec
 
 class HarborContainerRegistryAdapter(
     private val client: HarborClient,

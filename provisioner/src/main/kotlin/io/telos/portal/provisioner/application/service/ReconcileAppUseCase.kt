@@ -1,11 +1,11 @@
 package io.telos.portal.provisioner.application.service
 
-import io.telos.portal.provisioner.application.port.inbound.ReconcileAppInPort
-import io.telos.portal.provisioner.application.port.outbound.TenantCatalogOutPort
-import io.telos.portal.provisioner.application.service.components.AppNamespaceStep
-import io.telos.portal.provisioner.application.service.components.CiPipelineStep
-import io.telos.portal.provisioner.application.service.components.SourceRepositoryStep
-import io.telos.portal.provisioner.application.service.components.StepRunner.runSteps
+import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppInPort
+import io.telos.portal.provisioner.application.port.outbound.catalog.TenantCatalogOutPort
+import io.telos.portal.provisioner.application.service.step.AppNamespaceStep
+import io.telos.portal.provisioner.application.service.step.CiPipelineStep
+import io.telos.portal.provisioner.application.service.step.SourceRepositoryStep
+import io.telos.portal.provisioner.application.service.step.StepRunner.runSteps
 import io.telos.portal.provisioner.domain.exception.ProvisionerErrorCode
 import io.telos.portal.provisioner.domain.model.AppName
 import io.telos.portal.provisioner.domain.model.ReconcileFailure

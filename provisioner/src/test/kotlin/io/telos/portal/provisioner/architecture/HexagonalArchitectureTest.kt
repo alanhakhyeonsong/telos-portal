@@ -122,6 +122,28 @@ class HexagonalArchitectureTest {
             .verify()
 
     @Test
+    fun `포트와 포트 모델은 기능 하위 패키지에 둔다`() =
+        noClasses()
+            .should()
+            .resideInAnyPackage("$BASE.application.port.inbound", "$BASE.application.port.outbound")
+            .because("포트는 port.<방향>.<기능> 에 두고, 그 포트가 주고받는 모델도 같은 패키지에 둔다")
+            .verify()
+
+    @Test
+    fun `대조 단계는 service step 패키지에 둔다`() =
+        classes()
+            .that()
+            .haveSimpleNameEndingWith("Step")
+            .and()
+            .areTopLevelClasses()
+            .and()
+            .resideInAPackage("$BASE.application..")
+            .should()
+            .resideInAPackage("$BASE.application.service.step")
+            .allowEmptyShould(true)
+            .verify()
+
+    @Test
     fun `domain 예외는 DomainException 을 상속한다`() =
         classes()
             .that()

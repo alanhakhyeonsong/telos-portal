@@ -2,9 +2,9 @@ package io.telos.portal.provisioner.adapter.cluster.kubernetesOut
 
 import io.telos.portal.common.kubernetes.ApplyResult
 import io.telos.portal.common.kubernetes.ClusterClient
-import io.telos.portal.provisioner.application.port.outbound.ApplyOutcome
-import io.telos.portal.provisioner.application.port.outbound.ClusterOutPort
-import io.telos.portal.provisioner.application.port.outbound.ResourceRef
+import io.telos.portal.provisioner.application.port.outbound.cluster.ApplyOutcome
+import io.telos.portal.provisioner.application.port.outbound.cluster.ClusterOutPort
+import io.telos.portal.provisioner.application.port.outbound.cluster.ResourceRef
 
 /** CLUSTER_ID 별 클러스터 클라이언트. 인벤토리에 없는 클러스터 ID 는 거부한다 (CLAUDE.md 클러스터 접근 규칙). */
 class KubernetesClusterAdapter(

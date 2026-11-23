@@ -1,8 +1,8 @@
 package io.telos.portal.provisioner.adapter.catalog.gitOut
 
-import io.telos.portal.provisioner.application.port.outbound.GitRepositoryOutPort
-import io.telos.portal.provisioner.application.port.outbound.RepositoryRef
-import io.telos.portal.provisioner.application.port.outbound.TenantCatalogOutPort
+import io.telos.portal.provisioner.application.port.outbound.catalog.TenantCatalogOutPort
+import io.telos.portal.provisioner.application.port.outbound.git.GitRepositoryOutPort
+import io.telos.portal.provisioner.application.port.outbound.git.RepositoryRef
 import io.telos.portal.provisioner.domain.exception.InvalidIdentifierException
 import io.telos.portal.provisioner.domain.model.AppName
 import io.telos.portal.provisioner.domain.model.AppSpec

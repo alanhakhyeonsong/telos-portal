@@ -1,9 +1,9 @@
 package io.telos.portal.provisioner.adapter.git.jgitOut
 
 import io.telos.portal.common.git.GitReader
-import io.telos.portal.provisioner.application.port.outbound.GitRepositoryOutPort
-import io.telos.portal.provisioner.application.port.outbound.RepositoryRef
-import io.telos.portal.provisioner.application.port.outbound.ScmRepository
+import io.telos.portal.provisioner.application.port.outbound.git.GitRepositoryOutPort
+import io.telos.portal.provisioner.application.port.outbound.git.RepositoryRef
+import io.telos.portal.provisioner.application.port.outbound.scm.ScmRepository
 import org.eclipse.jgit.transport.CredentialsProvider
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
 

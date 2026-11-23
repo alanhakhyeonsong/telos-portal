@@ -2,8 +2,8 @@ package io.telos.portal.provisioner.adapter.identity.keycloakOut
 
 import io.telos.portal.common.keycloak.KeycloakAdminClient
 import io.telos.portal.common.keycloak.KeycloakGroup
-import io.telos.portal.provisioner.application.port.outbound.IdentityOutPort
-import io.telos.portal.provisioner.application.port.outbound.TeamGroup
+import io.telos.portal.provisioner.application.port.outbound.identity.IdentityOutPort
+import io.telos.portal.provisioner.application.port.outbound.identity.TeamGroup
 
 class KeycloakIdentityAdapter(
     private val client: KeycloakAdminClient,

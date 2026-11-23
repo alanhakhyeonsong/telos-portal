@@ -1,0 +1,314 @@
+package io.telos.portal.provisioner.application.service.step
+
+import io.telos.portal.provisioner.application.port.outbound.cluster.ClusterOutPort
+import io.telos.portal.provisioner.application.port.outbound.secrets.SecretsOutPort
+import io.telos.portal.provisioner.application.service.support.Manifests
+import io.telos.portal.provisioner.application.service.support.ProvisionerSettings
+import io.telos.portal.provisioner.domain.model.ReconcileStep
+import io.telos.portal.provisioner.domain.model.StepResult
+import io.telos.portal.provisioner.domain.model.TenantSpec
+
+/**
+ * 대상 클러스터의 테넌트 오브젝트 (5-4 P7 결정 A안, design.md §3.14.1). 값은 Ansible target_platform_addons 와 같다.
+ * - ClusterSecretStore openbao-<t>: 그 테넌트 앱 네임스페이스만, ESO 역할 eso-<t>
+ * - Kyverno 레지스트리 자격 증명 telos-kyverno/registry-pull-<t>
+ * - 서명 검증 ImageValidatingPolicy telos-verify-<t>, SBOM attestation ClusterPolicy telos-sbom-<t> (공개키는 Transit cosign-<t>)
+ * - Gateway 리스너 tenant-<t> 와 인증서 (GitOps 저장소가 있는 테넌트만)
+ * 정책 본문은 고정 템플릿이다. 대상 클러스터 승인 정책이 이름·모양을 다시 제한한다.
+ */
+class TargetClusterStep(
+    private val cluster: ClusterOutPort,
+    private val secrets: SecretsOutPort,
+    private val settings: ProvisionerSettings,
+) {
+    fun run(
+        tenant: TenantSpec,
+        dryRun: Boolean,
+    ): StepResult {
+        val changes = StepChanges(ReconcileStep.TARGET_CLUSTER)
+        val t = tenant.id.value
+        val publicKey = secrets.signingPublicKey("cosign-$t")
+        settings.targetClusters.forEach { target ->
+            fun apply(
+                manifest: Map<String, Any?>,
+                owner: String? = null,
+            ) {
+                @Suppress("UNCHECKED_CAST")
+                val meta = manifest["metadata"] as Map<String, Any?>
+                val where = (meta["namespace"] as String?)?.let { "$it/" } ?: ""
+                changes.record("$target ${manifest["kind"]} $where${meta["name"]}", cluster.apply(target, manifest, dryRun, owner))
+            }
+            apply(secretStore(t, target))
+            apply(kyvernoPullSecret(t))
+            if (publicKey != null) {
+                apply(signaturePolicy(t, publicKey))
+                apply(sbomPolicy(t, publicKey))
+            } else {
+                // 서명 키는 앞 단계(SECRETS)가 만든다. 드라이런에서는 아직 없다
+                changes.created("$target 검증 정책 telos-verify-$t·telos-sbom-$t (서명 키 생성 뒤)")
+            }
+            if (tenant.gitopsRepo != null) {
+                apply(certificate(t))
+                // 리스너는 테넌트마다 필드 관리자를 나눈다 (telos-provisioner-tenant-<t>). 같은 관리자면 다른 테넌트 리스너를 지운다
+                apply(gatewayListener(t), owner = "tenant-$t")
+            }
+        }
+        return changes.result()
+    }
+
+    private fun tenantLabels(t: String) = mapOf(Manifests.TENANT to t, Manifests.MANAGED_BY to Manifests.MANAGER)
+
+    private fun appNamespaces(t: String) = mapOf("matchLabels" to mapOf(Manifests.TENANT to t, "telos.io/purpose" to "app"))
+
+    private fun esoServiceAccountToken() =
+        mapOf(
+            "serviceAccountRef" to mapOf("name" to "external-secrets", "namespace" to "telos-external-secrets"),
+            "audiences" to listOf(settings.esoAudience),
+            "expirationSeconds" to settings.esoTokenTtlSeconds,
+        )
+
+    fun secretStore(
+        t: String,
+        target: String,
+    ): Map<String, Any?> =
+        mapOf(
+            "apiVersion" to "external-secrets.io/v1",
+            "kind" to "ClusterSecretStore",
+            "metadata" to Manifests.meta("openbao-$t", null, tenantLabels(t)),
+            "spec" to
+                mapOf(
+                    "conditions" to listOf(mapOf("namespaceSelector" to appNamespaces(t))),
+                    "provider" to
+                        mapOf(
+                            "vault" to
+                                mapOf(
+                                    "server" to settings.openbaoServer,
+                                    "path" to "kv",
+                                    "version" to "v2",
+                                    "caProvider" to
+                                        mapOf(
+                                            "type" to "ConfigMap",
+                                            "name" to "telos-ca-bundle",
+                                            "namespace" to "telos-external-secrets",
+                                            "key" to "ca.crt",
+                                        ),
+                                    "auth" to
+                                        mapOf(
+                                            "jwt" to
+                                                mapOf(
+                                                    "path" to "jwt-telos-$target",
+                                                    "role" to "eso-$t",
+                                                    "kubernetesServiceAccountToken" to esoServiceAccountToken(),
+                                                ),
+                                        ),
+                                ),
+                        ),
+                ),
+        )
+
+    fun kyvernoPullSecret(t: String): Map<String, Any?> =
+        mapOf(
+            "apiVersion" to "external-secrets.io/v1",
+            "kind" to "ExternalSecret",
+            "metadata" to Manifests.meta("registry-pull-$t", KYVERNO_NAMESPACE, tenantLabels(t)),
+            "spec" to
+                mapOf(
+                    "refreshInterval" to settings.esRefreshInterval,
+                    "secretStoreRef" to mapOf("kind" to "ClusterSecretStore", "name" to "openbao-kyverno"),
+                    "target" to
+                        mapOf(
+                            "name" to "registry-pull-$t",
+                            "creationPolicy" to "Owner",
+                            "template" to mapOf("type" to "kubernetes.io/dockerconfigjson"),
+                        ),
+                    "dataFrom" to listOf(mapOf("extract" to mapOf("key" to "tenants/$t/container-registry/pull"))),
+                ),
+        )
+
+    fun signaturePolicy(
+        t: String,
+        publicKey: String,
+    ): Map<String, Any?> =
+        mapOf(
+            "apiVersion" to "policies.kyverno.io/v1",
+            "kind" to "ImageValidatingPolicy",
+            "metadata" to Manifests.meta("telos-verify-$t", null, tenantLabels(t)),
+            "spec" to
+                mapOf(
+                    "validationActions" to listOf(settings.imageVerifyAction),
+                    "failurePolicy" to "Fail",
+                    "webhookConfiguration" to mapOf("timeoutSeconds" to 15),
+                    "matchConstraints" to
+                        mapOf(
+                            "namespaceSelector" to appNamespaces(t),
+                            "resourceRules" to listOf(podRule()),
+                        ),
+                    "matchImageReferences" to listOf(mapOf("glob" to "${settings.registryHost}/$t/*")),
+                    "credentials" to mapOf("secrets" to listOf("registry-pull-$t")),
+                    "attestors" to
+                        listOf(
+                            mapOf(
+                                "name" to "cosign",
+                                "cosign" to
+                                    mapOf(
+                                        "key" to mapOf("data" to publicKey),
+                                        // 키 기반 서명이고 투명성 로그(Rekor)를 쓰지 않는다 (design.md §3.8)
+                                        "ctlog" to mapOf("insecureIgnoreTlog" to true),
+                                    ),
+                            ),
+                        ),
+                    "validationConfigurations" to mapOf("mutateDigest" to false, "verifyDigest" to true, "required" to true),
+                    "validations" to
+                        listOf(
+                            mapOf(
+                                "expression" to
+                                    "images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)",
+                                "message" to "테넌트 서명 키로 서명된 이미지가 아니다 (OpenBao Transit cosign-$t)",
+                            ),
+                        ),
+                ),
+        )
+
+    /** SBOM attestation (design.md §3.8). Kyverno 1.19~1.20 의 ImageValidatingPolicy 결함(kyverno#17109) 때문에 레거시 ClusterPolicy 로 둔다 */
+    fun sbomPolicy(
+        t: String,
+        publicKey: String,
+    ): Map<String, Any?> =
+        mapOf(
+            "apiVersion" to "kyverno.io/v1",
+            "kind" to "ClusterPolicy",
+            "metadata" to Manifests.meta("telos-sbom-$t", null, tenantLabels(t)),
+            "spec" to
+                mapOf(
+                    "validationFailureAction" to if (settings.sbomVerifyAction == "Deny") "Enforce" else "Audit",
+                    "failurePolicy" to "Fail",
+                    "webhookTimeoutSeconds" to 20,
+                    "background" to false,
+                    "rules" to
+                        listOf(
+                            mapOf(
+                                "name" to "sbom",
+                                "match" to
+                                    mapOf(
+                                        "any" to
+                                            listOf(
+                                                mapOf(
+                                                    "resources" to
+                                                        mapOf(
+                                                            "kinds" to listOf("Pod"),
+                                                            "operations" to listOf("CREATE", "UPDATE"),
+                                                            "namespaceSelector" to appNamespaces(t),
+                                                        ),
+                                                ),
+                                            ),
+                                    ),
+                                "verifyImages" to
+                                    listOf(
+                                        mapOf(
+                                            "imageReferences" to listOf("${settings.registryHost}/$t/*"),
+                                            "imageRegistryCredentials" to mapOf("secrets" to listOf("registry-pull-$t")),
+                                            "mutateDigest" to false,
+                                            "verifyDigest" to true,
+                                            // 서명 검증 주석 요구가 아니다. 서명은 telos-verify-<t> 가 맡는다
+                                            "required" to false,
+                                            "attestations" to
+                                                listOf(
+                                                    mapOf(
+                                                        "type" to "https://cyclonedx.org/bom",
+                                                        "attestors" to
+                                                            listOf(
+                                                                mapOf(
+                                                                    "entries" to
+                                                                        listOf(
+                                                                            mapOf(
+                                                                                "keys" to
+                                                                                    mapOf(
+                                                                                        "publicKeys" to publicKey,
+                                                                                        "rekor" to mapOf("ignoreTlog" to true),
+                                                                                        "ctlog" to mapOf("ignoreSCT" to true),
+                                                                                    ),
+                                                                            ),
+                                                                        ),
+                                                                ),
+                                                            ),
+                                                        "conditions" to
+                                                            listOf(
+                                                                mapOf(
+                                                                    "all" to
+                                                                        listOf(
+                                                                            mapOf(
+                                                                                "key" to "{{ bomFormat }}",
+                                                                                "operator" to "Equals",
+                                                                                "value" to "CycloneDX",
+                                                                            ),
+                                                                        ),
+                                                                ),
+                                                            ),
+                                                    ),
+                                                ),
+                                        ),
+                                    ),
+                            ),
+                        ),
+                ),
+        )
+
+    fun certificate(t: String): Map<String, Any?> =
+        mapOf(
+            "apiVersion" to "cert-manager.io/v1",
+            "kind" to "Certificate",
+            "metadata" to Manifests.meta(tlsSecret(t), settings.gatewayNamespace, tenantLabels(t)),
+            "spec" to
+                mapOf(
+                    "secretName" to tlsSecret(t),
+                    "issuerRef" to mapOf("kind" to "ClusterIssuer", "name" to "telos-ca"),
+                    "dnsNames" to listOf(tenantHost(t)),
+                ),
+        )
+
+    /**
+     * 공유 Gateway 에 테넌트 리스너 하나만 server-side apply 한다(listeners 는 name 키 목록이라 리스너마다 소유자가 따로다).
+     * metadata 라벨은 붙이지 않는다(여러 테넌트가 함께 쓰는 오브젝트)
+     */
+    fun gatewayListener(t: String): Map<String, Any?> =
+        mapOf(
+            "apiVersion" to "gateway.networking.k8s.io/v1",
+            "kind" to "Gateway",
+            "metadata" to Manifests.meta(settings.gatewayName, settings.gatewayNamespace),
+            "spec" to
+                mapOf(
+                    "gatewayClassName" to settings.gatewayClassName,
+                    "listeners" to
+                        listOf(
+                            mapOf(
+                                "name" to "tenant-$t",
+                                "protocol" to "HTTPS",
+                                "port" to settings.gatewayPort,
+                                "hostname" to tenantHost(t),
+                                "tls" to mapOf("mode" to "Terminate", "certificateRefs" to listOf(mapOf("name" to tlsSecret(t)))),
+                                "allowedRoutes" to
+                                    mapOf(
+                                        "kinds" to listOf(mapOf("kind" to "HTTPRoute")),
+                                        "namespaces" to mapOf("from" to "Selector", "selector" to appNamespaces(t)),
+                                    ),
+                            ),
+                        ),
+                ),
+        )
+
+    private fun podRule() =
+        mapOf(
+            "apiGroups" to listOf(""),
+            "apiVersions" to listOf("v1"),
+            "operations" to listOf("CREATE", "UPDATE"),
+            "resources" to listOf("pods"),
+        )
+
+    private fun tenantHost(t: String) = "*.$t.${settings.appsDomain}"
+
+    private fun tlsSecret(t: String) = "${settings.gatewayName}-$t-tls"
+
+    companion object {
+        const val KYVERNO_NAMESPACE = "telos-kyverno"
+    }
+}

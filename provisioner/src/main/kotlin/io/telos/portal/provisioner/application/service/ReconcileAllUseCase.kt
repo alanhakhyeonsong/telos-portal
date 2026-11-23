@@ -1,9 +1,9 @@
 package io.telos.portal.provisioner.application.service
 
-import io.telos.portal.provisioner.application.port.inbound.ReconcileAllInPort
-import io.telos.portal.provisioner.application.port.inbound.ReconcileAppInPort
-import io.telos.portal.provisioner.application.port.inbound.ReconcileTenantInPort
-import io.telos.portal.provisioner.application.port.outbound.TenantCatalogOutPort
+import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAllInPort
+import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppInPort
+import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileTenantInPort
+import io.telos.portal.provisioner.application.port.outbound.catalog.TenantCatalogOutPort
 import io.telos.portal.provisioner.domain.model.ReconcileAllReport
 import io.telos.portal.provisioner.domain.model.ReconcileReport
 

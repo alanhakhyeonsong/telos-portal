@@ -1,11 +1,11 @@
 package io.telos.portal.provisioner.adapter.scm.githubOut
 
 import io.telos.portal.common.github.GitHubAppClient
-import io.telos.portal.provisioner.application.port.outbound.DeployKey
-import io.telos.portal.provisioner.application.port.outbound.NewDeployKey
-import io.telos.portal.provisioner.application.port.outbound.ScmInstallation
-import io.telos.portal.provisioner.application.port.outbound.ScmRepository
-import io.telos.portal.provisioner.application.port.outbound.ScmVendorOutPort
+import io.telos.portal.provisioner.application.port.outbound.scm.DeployKey
+import io.telos.portal.provisioner.application.port.outbound.scm.NewDeployKey
+import io.telos.portal.provisioner.application.port.outbound.scm.ScmInstallation
+import io.telos.portal.provisioner.application.port.outbound.scm.ScmRepository
+import io.telos.portal.provisioner.application.port.outbound.scm.ScmVendorOutPort
 import java.util.concurrent.ConcurrentHashMap
 
 /** GitHub App 으로 저장소에 연결한다 (ADR 0022). 설치 ID 는 저장소별 조회 결과를 실행 동안만 기억한다. */

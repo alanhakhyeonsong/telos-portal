@@ -7,9 +7,9 @@ import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.telos.portal.provisioner.adapter.common.config.ProvisionerToolsConfig
 import io.telos.portal.provisioner.adapter.common.config.ProvisionerToolsProperties
-import io.telos.portal.provisioner.application.port.outbound.RepositoryRef
-import io.telos.portal.provisioner.application.port.outbound.ResourceRef
-import io.telos.portal.provisioner.application.port.outbound.ScmRepository
+import io.telos.portal.provisioner.application.port.outbound.cluster.ResourceRef
+import io.telos.portal.provisioner.application.port.outbound.git.RepositoryRef
+import io.telos.portal.provisioner.application.port.outbound.scm.ScmRepository
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
