@@ -8,6 +8,12 @@ interface GitRepositoryOutPort {
         path: String,
     ): String?
 
+    /** 원격 브랜치에서 path 바로 아래 파일 이름. path 가 없으면 빈 목록 */
+    fun listFiles(
+        repo: RepositoryRef,
+        path: String,
+    ): List<String>
+
     /** 원격 브랜치에서 path 바로 아래 디렉토리 이름. path 가 없으면 빈 목록 */
     fun listDirectories(
         repo: RepositoryRef,

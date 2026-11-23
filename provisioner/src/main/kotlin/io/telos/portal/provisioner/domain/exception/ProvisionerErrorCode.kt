@@ -8,4 +8,7 @@ enum class ProvisionerErrorCode {
     BUILD_NAMESPACE_NOT_READY,
     SCM_APP_NOT_INSTALLED,
     BRANCH_NOT_PROTECTED,
+
+    /** 도구 API 실패 (HTTP 상태만 남긴다) */
+    TOOL_API_FAILED,
 }

@@ -48,6 +48,56 @@ class OpenBaoClient(
         http.send("POST", "/v1/$kvMount/data/$path", mapOf("data" to data))
     }
 
+    /** Transit 키가 있는지 (D3 테넌트 서명 키 cosign-<tenant>) */
+    fun transitKeyExists(name: String): Boolean = http.send("GET", "/v1/transit/keys/$name", accept = setOf(NOT_FOUND)).status != NOT_FOUND
+
+    /** 서명 키 생성. 내보내기·평문 백업은 끈다 (secrets_openbao_baseline 과 같은 값) */
+    fun createTransitKey(
+        name: String,
+        type: String,
+    ) {
+        http.send("POST", "/v1/transit/keys/$name", mapOf("type" to type, "exportable" to false, "allow_plaintext_backup" to false))
+    }
+
+    /** ACL 정책 본문. 없으면 null */
+    fun readPolicy(name: String): String? {
+        val r = http.send("GET", "/v1/sys/policies/acl/$name", accept = setOf(NOT_FOUND))
+        return if (r.status == NOT_FOUND) null else r.json()["data"]["policy"].asString()
+    }
+
+    fun writePolicy(
+        name: String,
+        policy: String,
+    ) {
+        http.send("PUT", "/v1/sys/policies/acl/$name", mapOf("policy" to policy))
+    }
+
+    /** JWT 역할 설정. 없으면 null. 값은 문자열·숫자·문자열 목록만 쓴다 */
+    fun readJwtRole(
+        mount: String,
+        role: String,
+    ): Map<String, Any?>? {
+        val r = http.send("GET", "/v1/auth/$mount/role/$role", accept = setOf(NOT_FOUND))
+        if (r.status == NOT_FOUND) return null
+        return r.json()["data"].properties().associate { (k, v) ->
+            k to
+                when {
+                    v.isArray -> v.values().map { it.asString() }
+                    v.isNumber -> v.asLong()
+                    v.isNull -> null
+                    else -> v.asString()
+                }
+        }
+    }
+
+    fun writeJwtRole(
+        mount: String,
+        role: String,
+        spec: Map<String, Any?>,
+    ) {
+        http.send("POST", "/v1/auth/$mount/role/$role", spec)
+    }
+
     /** 실행 끝에 자기 토큰을 폐기한다 */
     fun revokeSelf() {
         if (token.get() == null) return

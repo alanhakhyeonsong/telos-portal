@@ -4,6 +4,8 @@ plugins {
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-autoconfigure")
+    implementation("tools.jackson.dataformat:jackson-dataformat-yaml")
+    implementation("org.springframework:spring-web")
     implementation(project(":common-openbao"))
     implementation(project(":common-github"))
     implementation(project(":common-harbor"))

@@ -1,6 +1,6 @@
 # telos-portal
 
-Telos 포털 백엔드다. 사용자 단일 진입점(design.md §3.11)이 되고, 첫 업무 모듈은 5-4 프로비저너다(design.md §3.14.1, ADR 0018, ADR 0022).
+Telos 포털 저장소다(BE·FE 모노레포, ADR 0018). 사용자 단일 진입점(design.md §3.11)이 되고, 첫 업무 모듈은 5-4 프로비저너다(design.md §3.14.1, ADR 0018, ADR 0022).
 
 ## 구조
 
@@ -22,6 +22,7 @@ flowchart LR
 
 | 경로 | 내용 |
 |---|---|
+| `frontend/` (예정) | FE (React + TypeScript, Vite). API 계약(OpenAPI)에서 타입을 만든다. 5-5 에서 더한다 |
 | `build-logic/` | 컨벤션 플러그인 `telos.kotlin-conventions`, `telos.spring-library-conventions`, `telos.architecture-conventions`, `telos.spring-app-conventions` |
 | `gradle/libs.versions.toml` | 버전 카탈로그. 버전은 여기서만 정한다 |
 | `provisioner/` | 업무 모듈. 헥사고날 레이어·이름 규칙을 ArchUnit 시험(`architecture/HexagonalArchitectureTest`)이 빌드에서 강제한다 |

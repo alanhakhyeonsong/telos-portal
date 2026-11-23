@@ -7,6 +7,8 @@ import com.github.tomakehurst.wiremock.client.WireMock.equalToJson
 import com.github.tomakehurst.wiremock.client.WireMock.get
 import com.github.tomakehurst.wiremock.client.WireMock.post
 import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
+import com.github.tomakehurst.wiremock.client.WireMock.put
+import com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import io.kotest.assertions.throwables.shouldThrow
@@ -91,5 +93,44 @@ class OpenBaoClientTest {
         client.loginWithWrappedSecretId("telos-provisioner", "wrap-1")
         client.revokeSelf()
         client.loggedIn shouldBe false
+    }
+
+    @Test
+    fun `Transit 키 존재 확인과 생성 (내보내기 끔)`() {
+        server.stubFor(get("/v1/transit/keys/cosign-a").willReturn(aResponse().withBody("""{"data":{"name":"cosign-a"}}""")))
+        server.stubFor(get("/v1/transit/keys/cosign-b").willReturn(aResponse().withStatus(404)))
+        server.stubFor(post("/v1/transit/keys/cosign-b").willReturn(aResponse().withStatus(204)))
+        client.loginWithWrappedSecretId("telos-provisioner", "wrap-1")
+        client.transitKeyExists("cosign-a") shouldBe true
+        client.transitKeyExists("cosign-b") shouldBe false
+        client.createTransitKey("cosign-b", "ecdsa-p256")
+        server.verify(
+            postRequestedFor(urlEqualTo("/v1/transit/keys/cosign-b"))
+                .withRequestBody(equalToJson("""{"type":"ecdsa-p256","exportable":false,"allow_plaintext_backup":false}""")),
+        )
+    }
+
+    @Test
+    fun `정책 읽기·쓰기와 JWT 역할 읽기 (숫자·목록 값)`() {
+        server.stubFor(
+            get(
+                "/v1/sys/policies/acl/eso-telos-alpha-a",
+            ).willReturn(aResponse().withBody("""{"data":{"name":"x","policy":"path \"a\" {}\n"}}""")),
+        )
+        server.stubFor(get("/v1/sys/policies/acl/none").willReturn(aResponse().withStatus(404)))
+        server.stubFor(put("/v1/sys/policies/acl/p").willReturn(aResponse().withStatus(204)))
+        server.stubFor(
+            get("/v1/auth/jwt-telos-alpha/role/eso-a")
+                .willReturn(
+                    aResponse().withBody("""{"data":{"bound_audiences":["openbao"],"token_ttl":600,"bound_subject":"s","x":null}}"""),
+                ),
+        )
+        client.loginWithWrappedSecretId("telos-provisioner", "wrap-1")
+        client.readPolicy("eso-telos-alpha-a") shouldBe "path \"a\" {}\n"
+        client.readPolicy("none") shouldBe null
+        client.writePolicy("p", "body")
+        server.verify(putRequestedFor(urlEqualTo("/v1/sys/policies/acl/p")).withRequestBody(equalToJson("""{"policy":"body"}""")))
+        client.readJwtRole("jwt-telos-alpha", "eso-a") shouldBe
+            mapOf("bound_audiences" to listOf("openbao"), "token_ttl" to 600L, "bound_subject" to "s", "x" to null)
     }
 }

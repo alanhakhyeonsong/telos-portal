@@ -121,4 +121,12 @@ class ClusterClientTest {
         client.namespaceExists("app-a-x") shouldBe true
         client.namespaceExists("none") shouldBe false
     }
+
+    @Test
+    fun `바뀐 경로만 고른다`() {
+        ClusterClient.diffPaths(
+            mapOf("metadata" to mapOf("labels" to mapOf("a" to "1", "b" to "2")), "data" to mapOf("x" to "1")),
+            mapOf("metadata" to mapOf("labels" to mapOf("a" to "9", "b" to "2")), "data" to mapOf("x" to "1", "y" to "2")),
+        ) shouldBe listOf("data.y", "metadata.labels.a")
+    }
 }

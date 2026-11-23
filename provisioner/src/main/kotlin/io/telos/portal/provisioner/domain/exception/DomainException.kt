@@ -12,3 +12,9 @@ abstract class DomainException(
 class InvalidIdentifierException(
     message: String,
 ) : DomainException(ProvisionerErrorCode.INVALID_IDENTIFIER, message)
+
+/** 대조 단계 실패. 그 대상의 다음 단계로 가지 않는다 (design.md §3.14.1) */
+class ReconcileStepException(
+    code: ProvisionerErrorCode,
+    message: String,
+) : DomainException(code, message)

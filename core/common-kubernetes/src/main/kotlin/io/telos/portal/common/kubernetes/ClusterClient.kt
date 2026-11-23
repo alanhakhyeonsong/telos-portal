@@ -41,11 +41,19 @@ class ClusterClient(
                 .forceConflicts()
                 .serverSideApply()
         val after = toMap(applied)
-        return when {
-            before == null -> ApplyResult.CREATED
-            normalize(before) == normalize(after) -> ApplyResult.UNCHANGED
-            else -> ApplyResult.UPDATED
-        }
+        if (before == null) return ApplyResult.CREATED
+        val changed = diffPaths(normalize(before), normalize(after))
+        if (changed.isEmpty()) return ApplyResult.UNCHANGED
+        // 경로만 남긴다. 값은 남기지 않는다 (Secret 이 아니어도 같은 규칙)
+        log.info(
+            "apply {} {}/{} dryRun={} changed={}",
+            desired.kind,
+            desired.metadata.namespace ?: "-",
+            desired.metadata.name,
+            dryRun,
+            changed,
+        )
+        return ApplyResult.UPDATED
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -66,6 +74,23 @@ class ClusterClient(
         }
 
         /** 서버가 바꾸는 값(status, 버전, 관리 필드)을 빼고 비교한다 */
+        private val log = org.slf4j.LoggerFactory.getLogger(ClusterClient::class.java)
+
+        /** 두 객체에서 값이 다른 경로 (map 은 키별로 내려가고, 그 밖은 통째로 비교) */
+        @Suppress("UNCHECKED_CAST")
+        fun diffPaths(
+            a: Any?,
+            b: Any?,
+            prefix: String = "",
+        ): List<String> {
+            if (a is Map<*, *> && b is Map<*, *>) {
+                return (a.keys + b.keys).map { it.toString() }.sorted().flatMap { k ->
+                    diffPaths((a as Map<String, Any?>)[k], (b as Map<String, Any?>)[k], if (prefix.isEmpty()) k else "$prefix.$k")
+                }
+            }
+            return if (a == b) emptyList() else listOf(prefix)
+        }
+
         @Suppress("UNCHECKED_CAST")
         fun normalize(obj: Map<String, Any?>): Map<String, Any?> {
             val metadata = (obj["metadata"] as? Map<String, Any?>).orEmpty() - VOLATILE_METADATA

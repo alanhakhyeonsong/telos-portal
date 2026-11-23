@@ -20,4 +20,19 @@ data class ProvisionerToolsProperties(
     val kubeconfig: String,
     /** CLUSTER_ID → 컨텍스트 이름 (인벤토리와 같게) */
     val clusters: Map<String, String>,
-)
+    /** 테넌트 목록 원본 저장소 (telos-gitops) */
+    val platformRepo: String = "",
+    val settings: Settings = Settings(),
+) {
+    /** 대조 설정 (ProvisionerSettings 로 바뀐다). 비밀값이 아니다 */
+    data class Settings(
+        val profile: String = "",
+        val managementCluster: String = "",
+        val targetClusters: List<String> = emptyList(),
+        val deployEnvCluster: String = "",
+        val registryHost: String = "",
+        val caCertFile: String = "",
+        val knownHosts: String = "",
+        val branchProtectionRequired: Boolean = true,
+    )
+}

@@ -63,4 +63,11 @@ class GitReaderTest {
     fun `없는 브랜치는 실패한다`() {
         shouldThrow<Exception> { GitReader().readFile(remote(), "nope", "tenants/team-a.yaml") }
     }
+
+    @Test
+    fun `디렉토리 아래 파일 이름만 돌려준다`() {
+        val url = remote()
+        GitReader().listFiles(url, "main", "apps") shouldBe listOf("README.md")
+        GitReader().listFiles(url, "main", "tenants") shouldBe listOf("team-a.yaml")
+    }
 }

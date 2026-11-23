@@ -31,6 +31,19 @@ class GitReader(
         url: String,
         branch: String,
         path: String,
+    ): List<String> = list(url, branch, path, FileMode.TREE)
+
+    fun listFiles(
+        url: String,
+        branch: String,
+        path: String,
+    ): List<String> = list(url, branch, path, FileMode.REGULAR_FILE)
+
+    private fun list(
+        url: String,
+        branch: String,
+        path: String,
+        mode: FileMode,
     ): List<String> =
         withHead(url, branch) { repo, walk ->
             val dir = TreeWalk.forPath(repo, path, walk.tree) ?: return@withHead emptyList()
@@ -39,7 +52,7 @@ class GitReader(
                 TreeWalk(repo).use { children ->
                     children.addTree(it.getObjectId(0))
                     children.isRecursive = false
-                    buildList { while (children.next()) if (children.getFileMode(0) == FileMode.TREE) add(children.nameString) }.sorted()
+                    buildList { while (children.next()) if (children.getFileMode(0) == mode) add(children.nameString) }.sorted()
                 }
             }
         }

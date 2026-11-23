@@ -22,6 +22,11 @@ class JGitRepositoryAdapter(
         path: String,
     ): String? = reader.readFile(httpsUrl(repo.url), repo.branch, path)
 
+    override fun listFiles(
+        repo: RepositoryRef,
+        path: String,
+    ): List<String> = reader.listFiles(httpsUrl(repo.url), repo.branch, path)
+
     override fun listDirectories(
         repo: RepositoryRef,
         path: String,
