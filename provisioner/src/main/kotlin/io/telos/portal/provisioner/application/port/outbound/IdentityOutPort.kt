@@ -14,9 +14,3 @@ interface IdentityOutPort {
         description: String,
     )
 }
-
-data class TeamGroup(
-    val id: String,
-    val name: String,
-    val description: String?,
-)

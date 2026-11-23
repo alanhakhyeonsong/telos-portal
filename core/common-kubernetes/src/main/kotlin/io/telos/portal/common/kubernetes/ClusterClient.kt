@@ -103,5 +103,3 @@ class ClusterClient(
         }
     }
 }
-
-enum class ApplyResult { CREATED, UPDATED, UNCHANGED }

@@ -1,6 +1,5 @@
 package io.telos.portal.common.http
 
-import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.URI
@@ -67,25 +66,3 @@ class JsonHttp(
         fun encode(segment: String): String = URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20")
     }
 }
-
-class HttpResult(
-    val status: Int,
-    val body: String,
-    val headers: Map<String, List<String>>,
-    private val mapper: ObjectMapper,
-) {
-    fun json(): JsonNode = mapper.readTree(body.ifBlank { "null" })
-
-    fun header(name: String): String? =
-        headers.entries
-            .firstOrNull { it.key.equals(name, ignoreCase = true) }
-            ?.value
-            ?.firstOrNull()
-}
-
-/** 도구 API 실패. 메시지에 본문을 넣지 않는다 */
-class ToolApiException(
-    val method: String,
-    val path: String,
-    val status: Int,
-) : RuntimeException("$method $path → HTTP $status")

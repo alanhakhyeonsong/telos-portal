@@ -5,9 +5,7 @@ import io.telos.portal.provisioner.application.port.inbound.ReconcileAppInPort
 import io.telos.portal.provisioner.application.port.inbound.ReconcileTenantInPort
 import io.telos.portal.provisioner.domain.exception.InvalidIdentifierException
 import io.telos.portal.provisioner.domain.model.AppName
-import io.telos.portal.provisioner.domain.model.ReconcileAllReport
 import io.telos.portal.provisioner.domain.model.ReconcileReport
-import io.telos.portal.provisioner.domain.model.ReconcileTarget
 import io.telos.portal.provisioner.domain.model.TenantId
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.HttpStatus
@@ -47,54 +45,18 @@ class ReconcileController(
     @PostMapping("/all")
     fun reconcileAll(
         @RequestParam(defaultValue = "true") dryRun: Boolean,
-    ): ResponseEntity<AllResponse> {
-        val report: ReconcileAllReport = all.reconcileAll(dryRun)
-        val body = AllResponse(dryRun, report.reports.map(::toResponse), report.failures.size)
-        return ResponseEntity.status(if (report.failures.isEmpty()) HttpStatus.OK else HttpStatus.UNPROCESSABLE_ENTITY).body(body)
+    ): ResponseEntity<ReconcileAllResponse> {
+        val report = all.reconcileAll(dryRun)
+        return ResponseEntity
+            .status(if (report.failures.isEmpty()) HttpStatus.OK else HttpStatus.UNPROCESSABLE_ENTITY)
+            .body(ReconcileAllResponse.from(dryRun, report))
     }
 
     @ExceptionHandler(InvalidIdentifierException::class)
-    fun invalid(e: InvalidIdentifierException) = ResponseEntity.badRequest().body(mapOf("code" to e.code.name, "message" to e.message))
+    fun invalid(e: InvalidIdentifierException) = ResponseEntity.badRequest().body(ErrorResponse(e.code.name, e.message))
 
-    private fun respond(report: ReconcileReport): ResponseEntity<Response> =
-        ResponseEntity.status(if (report.succeeded) HttpStatus.OK else HttpStatus.UNPROCESSABLE_ENTITY).body(toResponse(report))
-
-    private fun toResponse(r: ReconcileReport) =
-        Response(
-            target =
-                when (val t = r.target) {
-                    is ReconcileTarget.Tenant -> t.tenant.value
-                    is ReconcileTarget.App -> "${t.tenant.value}/${t.app.value}"
-                },
-            dryRun = r.dryRun,
-            changed = r.changed,
-            steps = r.steps.map { StepResponse(it.step.name, it.outcome.name, it.detail) },
-            failure = r.failure?.let { FailureResponse(it.step.name, it.code.name, it.message) },
-        )
-
-    data class Response(
-        val target: String,
-        val dryRun: Boolean,
-        val changed: Boolean,
-        val steps: List<StepResponse>,
-        val failure: FailureResponse?,
-    )
-
-    data class StepResponse(
-        val step: String,
-        val outcome: String,
-        val detail: String?,
-    )
-
-    data class FailureResponse(
-        val step: String,
-        val code: String,
-        val message: String,
-    )
-
-    data class AllResponse(
-        val dryRun: Boolean,
-        val reports: List<Response>,
-        val failures: Int,
-    )
+    private fun respond(report: ReconcileReport): ResponseEntity<ReconcileResponse> =
+        ResponseEntity
+            .status(if (report.succeeded) HttpStatus.OK else HttpStatus.UNPROCESSABLE_ENTITY)
+            .body(ReconcileResponse.from(report))
 }

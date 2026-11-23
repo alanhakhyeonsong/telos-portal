@@ -1,0 +1,25 @@
+package io.telos.portal.provisioner.application.service
+
+import io.telos.portal.provisioner.application.port.inbound.ReconcileAllInPort
+import io.telos.portal.provisioner.application.port.inbound.ReconcileAppInPort
+import io.telos.portal.provisioner.application.port.inbound.ReconcileTenantInPort
+import io.telos.portal.provisioner.application.port.outbound.TenantCatalogOutPort
+import io.telos.portal.provisioner.domain.model.ReconcileAllReport
+import io.telos.portal.provisioner.domain.model.ReconcileReport
+
+/** 전체 대조 (make provision). 하나가 실패해도 나머지는 계속한다 */
+class ReconcileAllUseCase(
+    private val catalog: TenantCatalogOutPort,
+    private val tenants: ReconcileTenantInPort,
+    private val apps: ReconcileAppInPort,
+) : ReconcileAllInPort {
+    override fun reconcileAll(dryRun: Boolean): ReconcileAllReport {
+        val reports = mutableListOf<ReconcileReport>()
+        catalog.listTenants().forEach { tenant ->
+            val tenantReport = tenants.reconcile(tenant.id, dryRun)
+            reports += tenantReport
+            if (tenantReport.succeeded) catalog.listApps(tenant).forEach { reports += apps.reconcile(tenant.id, it.name, dryRun) }
+        }
+        return ReconcileAllReport(dryRun, reports)
+    }
+}

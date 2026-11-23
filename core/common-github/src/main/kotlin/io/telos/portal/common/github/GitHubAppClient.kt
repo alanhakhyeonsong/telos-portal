@@ -100,10 +100,3 @@ class GitHubAppClient(
         fun enc(s: String) = JsonHttp.encode(s)
     }
 }
-
-data class GitHubDeployKey(
-    val id: Long,
-    val title: String,
-    val key: String,
-    val readOnly: Boolean,
-)

@@ -73,9 +73,3 @@ class KeycloakAdminClient(
         const val REFRESH_BEFORE_SECONDS = 30L
     }
 }
-
-data class KeycloakGroup(
-    val id: String,
-    val name: String,
-    val description: String?,
-)

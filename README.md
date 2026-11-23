@@ -32,6 +32,15 @@ flowchart LR
 - 모듈 이름(`provisioner`, `portal-app`)은 자리표시다. 이름은 따로 정한다.
 - 업무 모듈 어댑터는 `adapter/<기능>/<기술>Out` 이고 `telos.provisioner.*` 설정이 있을 때만 켠다. 도구 자격 증명은 AppRole 로그인 뒤 OpenBao `kv/platform/provisioner/<역할>` 에서 읽는다.
 
+## 파일 배치 규칙
+
+| 종류 | 규칙 | 예 |
+|---|---|---|
+| 행위가 있는 타입 (포트 인터페이스, 유스케이스, 단계, 어댑터, 도구 클라이언트, 컨트롤러) | 파일 하나에 하나, 파일 이름 = 타입 이름 | `ReconcileTenantUseCase.kt`, `TargetClusterStep.kt`, `HarborClient.kt` |
+| 포트·클라이언트가 주고받는 데이터 (DTO, 값, enum) | 같은 패키지에 역할별 파일 하나 `<역할>Models.kt`. 하나뿐이면 그 타입 이름 (ktlint `filename`) | `ContainerRegistryModels.kt`, `HarborModels.kt`, `MachineRole.kt` |
+| 관리 API 요청·응답 | 컨트롤러 안에 중첩하지 않고 같은 패키지 `<기능>Responses.kt`. 도메인 모델을 그대로 내보내지 않는다 | `ReconcileResponses.kt` |
+| 도메인 모델 | 같은 개념끼리 한 파일 (식별자, 원하는 상태, 대조 결과, 예외) | `Identifiers.kt`, `ReconcileReport.kt` |
+
 ## 명령
 
 ```bash

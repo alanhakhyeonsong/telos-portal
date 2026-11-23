@@ -27,12 +27,3 @@ interface ClusterOutPort {
         owner: String? = null,
     ): ApplyOutcome
 }
-
-data class ResourceRef(
-    val apiVersion: String,
-    val kind: String,
-    val name: String,
-    val namespace: String? = null,
-)
-
-enum class ApplyOutcome { CREATED, UPDATED, UNCHANGED }
