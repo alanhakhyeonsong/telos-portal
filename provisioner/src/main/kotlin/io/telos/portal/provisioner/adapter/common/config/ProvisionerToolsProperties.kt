@@ -34,5 +34,9 @@ data class ProvisionerToolsProperties(
         val caCertFile: String = "",
         val knownHosts: String = "",
         val branchProtectionRequired: Boolean = true,
+        val domain: String = "telos.internal",
+        /** 테넌트 이미지 서명·SBOM 검증 동작 (Deny|Audit, design.md §3.8) */
+        val imageVerifyAction: String = "Deny",
+        val sbomVerifyAction: String = "Deny",
     )
 }

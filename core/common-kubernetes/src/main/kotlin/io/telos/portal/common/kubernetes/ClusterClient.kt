@@ -28,16 +28,21 @@ class ClusterClient(
         return found?.let(::toMap)
     }
 
+    /**
+     * fieldManager 는 기본 telos-provisioner. 여러 테넌트가 함께 쓰는 오브젝트(공유 Gateway 의 리스너)는 테넌트마다 관리자를 나눈다.
+     * 같은 관리자로 다른 목록 항목을 번갈아 보내면 server-side apply 가 앞서 보낸 항목을 지운다 (2026-11-23 실측)
+     */
     fun apply(
         manifest: Map<String, Any?>,
         dryRun: Boolean,
+        fieldManager: String = FIELD_MANAGER,
     ): ApplyResult {
         val desired = serialization.convertValue(manifest, GenericKubernetesResource::class.java)
         val before = get(desired.apiVersion, desired.kind, desired.metadata.name, desired.metadata.namespace)
         val resource = client.resource(desired)
         val applied =
             (if (dryRun) resource.dryRun() else resource)
-                .fieldManager(FIELD_MANAGER)
+                .fieldManager(fieldManager)
                 .forceConflicts()
                 .serverSideApply()
         val after = toMap(applied)

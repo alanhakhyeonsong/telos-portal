@@ -15,6 +15,7 @@ import io.telos.portal.provisioner.application.service.components.GitOpsReposito
 import io.telos.portal.provisioner.application.service.components.IdentityStep
 import io.telos.portal.provisioner.application.service.components.RegistryStep
 import io.telos.portal.provisioner.application.service.components.SigningAndAccessStep
+import io.telos.portal.provisioner.application.service.components.TargetClusterStep
 import io.telos.portal.provisioner.domain.exception.ProvisionerErrorCode
 import io.telos.portal.provisioner.domain.exception.ReconcileStepException
 import io.telos.portal.provisioner.domain.model.AppName
@@ -38,7 +39,7 @@ class ReconcileUseCasesTest {
     fun `테넌트 파일이 없으면 TENANT_NOT_FOUND`() {
         val catalog = mockk<TenantCatalogOutPort>()
         every { catalog.findTenant(TenantId("none")) } returns null
-        val report = ReconcileTenantUseCase(catalog, mockk(), mockk(), mockk(), mockk(), mockk()).reconcile(TenantId("none"), true)
+        val report = ReconcileTenantUseCase(catalog, mockk(), mockk(), mockk(), mockk(), mockk(), mockk()).reconcile(TenantId("none"), true)
         report.failure!!.code shouldBe ProvisionerErrorCode.TENANT_NOT_FOUND
     }
 
@@ -49,14 +50,17 @@ class ReconcileUseCasesTest {
         val identity = mockk<IdentityStep>()
         val registry = mockk<RegistryStep>()
         val signing = mockk<SigningAndAccessStep>()
+        val target = mockk<TargetClusterStep>()
         val build = mockk<BuildNamespaceStep>()
         val gitops = mockk<GitOpsRepositoryStep>()
         every { identity.run(a, false) } returns ok(ReconcileStep.IDENTITY)
         every { registry.run(a, false) } returns ok(ReconcileStep.CONTAINER_REGISTRY)
         every { signing.run(a, false) } returns ok(ReconcileStep.SECRETS)
+        every { target.run(a, false) } returns ok(ReconcileStep.TARGET_CLUSTER)
         every { build.run(a, false) } throws ReconcileStepException(ProvisionerErrorCode.BUILD_NAMESPACE_NOT_READY, "없음")
-        val report = ReconcileTenantUseCase(catalog, identity, registry, signing, build, gitops).reconcile(a.id, false)
-        report.steps.map { it.step } shouldBe listOf(ReconcileStep.IDENTITY, ReconcileStep.CONTAINER_REGISTRY, ReconcileStep.SECRETS)
+        val report = ReconcileTenantUseCase(catalog, identity, registry, signing, target, build, gitops).reconcile(a.id, false)
+        report.steps.map { it.step } shouldBe
+            listOf(ReconcileStep.IDENTITY, ReconcileStep.CONTAINER_REGISTRY, ReconcileStep.SECRETS, ReconcileStep.TARGET_CLUSTER)
         report.failure!!.step shouldBe ReconcileStep.BUILD_NAMESPACE
         verify(exactly = 0) { gitops.run(any(), any()) }
     }
@@ -67,7 +71,7 @@ class ReconcileUseCasesTest {
         every { catalog.findTenant(a.id) } returns a
         val identity = mockk<IdentityStep>()
         every { identity.run(a, true) } throws IllegalStateException("GET /groups → HTTP 403")
-        val report = ReconcileTenantUseCase(catalog, identity, mockk(), mockk(), mockk(), mockk()).reconcile(a.id, true)
+        val report = ReconcileTenantUseCase(catalog, identity, mockk(), mockk(), mockk(), mockk(), mockk()).reconcile(a.id, true)
         report.failure!!.code shouldBe ProvisionerErrorCode.TOOL_API_FAILED
     }
 
@@ -76,7 +80,7 @@ class ReconcileUseCasesTest {
         val catalog = mockk<TenantCatalogOutPort>()
         every { catalog.findTenant(a.id) } returns a
         every { catalog.findApp(a, AppName("x")) } returns AppSpec(a.id, AppName("x"), listOf("team-b"), listOf("alpha"), null)
-        ReconcileAppUseCase(catalog, mockk(), mockk()).reconcile(a.id, AppName("x"), true).failure!!.code shouldBe
+        ReconcileAppUseCase(catalog, mockk(), mockk(), mockk()).reconcile(a.id, AppName("x"), true).failure!!.code shouldBe
             ProvisionerErrorCode.APP_OWNER_MISMATCH
     }
 

@@ -16,11 +16,15 @@ interface ClusterOutPort {
         ref: ResourceRef,
     ): Map<String, Any?>?
 
-    /** dryRun 이면 서버 dry-run 으로 승인 정책까지 거치고 저장하지 않는다 */
+    /**
+     * dryRun 이면 서버 dry-run 으로 승인 정책까지 거치고 저장하지 않는다.
+     * owner 가 있으면 필드 관리자를 telos-provisioner-<owner> 로 나눈다 (여러 테넌트가 목록 항목을 나눠 갖는 공유 오브젝트)
+     */
     fun apply(
         cluster: String,
         manifest: Map<String, Any?>,
         dryRun: Boolean,
+        owner: String? = null,
     ): ApplyOutcome
 }
 

@@ -140,10 +140,13 @@ class GitOpsRepositoryStep(
     }
 }
 
-/** 앱 소스 저장소 연결 (D2 source.repo): Jenkins 읽기 key 와 ExternalSecret scm-<tenant>-<app> */
+/**
+ * 앱 소스 저장소 연결 (D2 source.repo): Jenkins 읽기 deploy key 와 KV tenants/<t>/source-control/<a>.
+ * Jenkins 는 이 키를 Controller 마운트가 아니라 앱 JCasC 조각(CiPipelineStep)의 Job DSL 이 KV 에서 읽는다 (5-4 P7).
+ * 그래서 ExternalSecret telos-jenkins/scm-<t>-<a> 는 더 만들지 않는다
+ */
 class SourceRepositoryStep(
     private val connector: RepositoryConnector,
-    private val cluster: ClusterOutPort,
     private val settings: ProvisionerSettings,
 ) {
     fun run(
@@ -153,6 +156,7 @@ class SourceRepositoryStep(
         val url =
             app.sourceRepo
                 ?: return StepResult(ReconcileStep.SOURCE_REPOSITORY, ReconcileOutcome.SKIPPED, "app.yaml 에 source.repo 가 없다 (D2)")
+        CiPipelineStep.safeRepository(url)
         val changes = StepChanges(ReconcileStep.SOURCE_REPOSITORY)
         val (repo, note) = connector.check(url)
         val t = app.tenant.value
@@ -169,17 +173,6 @@ class SourceRepositoryStep(
             dryRun = dryRun,
             changes = changes,
         )
-        val es =
-            Manifests.externalSecret(
-                name = "scm-$t-$a",
-                namespace = "telos-jenkins",
-                store = "openbao-platform",
-                kvPath = "tenants/$t/source-control/$a",
-                secretType = "Opaque",
-                targetLabels = mapOf(Manifests.TENANT to t),
-                refreshInterval = settings.esRefreshInterval,
-            )
-        changes.record("ExternalSecret telos-jenkins/scm-$t-$a", cluster.apply(settings.managementCluster, es, dryRun))
         return changes.result(note)
     }
 }
@@ -202,10 +195,16 @@ class AppNamespaceStep(
         val t = app.tenant.value
         val ns = appNamespace(app.tenant, app.name)
         app.clusters.forEach { target ->
+            // 새 네임스페이스는 서버 dry-run 이 그 안의 리소스를 거부한다(네임스페이스 없음). 드라이런이면 생성 예정으로만 보고한다
+            val newNamespace = dryRun && !cluster.namespaceExists(target, ns)
             manifests(t, app.name.value, ns).forEach { m ->
                 @Suppress("UNCHECKED_CAST")
                 val what = "$target ${m["kind"]} ${(m["metadata"] as Map<String, Any?>)["name"]}"
-                changes.record(what, cluster.apply(target, m, dryRun))
+                if (newNamespace && m["kind"] != "Namespace") {
+                    changes.created(what)
+                } else {
+                    changes.record(what, cluster.apply(target, m, dryRun))
+                }
             }
             addWatchedNamespace(target, ns, dryRun, changes)
         }

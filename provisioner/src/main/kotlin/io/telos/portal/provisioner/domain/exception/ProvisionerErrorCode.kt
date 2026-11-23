@@ -9,6 +9,12 @@ enum class ProvisionerErrorCode {
     SCM_APP_NOT_INSTALLED,
     BRANCH_NOT_PROTECTED,
 
+    /** CI 엔진의 테넌트 폴더·cloud 조각(build-namespace 차트)이 아직 없다 */
+    CI_ENGINE_NOT_READY,
+
+    /** app.yaml source.repo 가 허용 형식이 아니다 (CI 조각 스크립트에 들어가는 값) */
+    SOURCE_REPOSITORY_INVALID,
+
     /** 도구 API 실패 (HTTP 상태만 남긴다) */
     TOOL_API_FAILED,
 }

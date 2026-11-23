@@ -111,6 +111,21 @@ class OpenBaoClientTest {
     }
 
     @Test
+    fun `Transit 최신 버전 공개키, 없으면 null`() {
+        server.stubFor(
+            get("/v1/transit/keys/cosign-a").willReturn(
+                aResponse().withBody(
+                    """{"data":{"latest_version":2,"keys":{"1":{"public_key":"OLD"},"2":{"public_key":"NEW"}}}}""",
+                ),
+            ),
+        )
+        server.stubFor(get("/v1/transit/keys/cosign-b").willReturn(aResponse().withStatus(404)))
+        client.loginWithWrappedSecretId("telos-provisioner", "wrap-1")
+        client.transitLatestPublicKey("cosign-a") shouldBe "NEW"
+        client.transitLatestPublicKey("cosign-b") shouldBe null
+    }
+
+    @Test
     fun `정책 읽기·쓰기와 JWT 역할 읽기 (숫자·목록 값)`() {
         server.stubFor(
             get(

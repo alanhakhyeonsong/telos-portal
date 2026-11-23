@@ -14,6 +14,7 @@ import io.telos.portal.provisioner.application.service.ReconcileAppUseCase
 import io.telos.portal.provisioner.application.service.ReconcileTenantUseCase
 import io.telos.portal.provisioner.application.service.components.AppNamespaceStep
 import io.telos.portal.provisioner.application.service.components.BuildNamespaceStep
+import io.telos.portal.provisioner.application.service.components.CiPipelineStep
 import io.telos.portal.provisioner.application.service.components.GitOpsRepositoryStep
 import io.telos.portal.provisioner.application.service.components.IdentityStep
 import io.telos.portal.provisioner.application.service.components.ProvisionerSettings
@@ -21,6 +22,7 @@ import io.telos.portal.provisioner.application.service.components.RegistryStep
 import io.telos.portal.provisioner.application.service.components.RepositoryConnector
 import io.telos.portal.provisioner.application.service.components.SigningAndAccessStep
 import io.telos.portal.provisioner.application.service.components.SourceRepositoryStep
+import io.telos.portal.provisioner.application.service.components.TargetClusterStep
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -43,6 +45,9 @@ class ProvisionerUseCaseConfig {
             caCertificate = File(s.caCertFile).readText().trimEnd('\n'),
             knownHosts = s.knownHosts,
             branchProtectionRequired = s.branchProtectionRequired,
+            domain = s.domain,
+            imageVerifyAction = s.imageVerifyAction,
+            sbomVerifyAction = s.sbomVerifyAction,
         )
     }
 
@@ -77,6 +82,7 @@ class ProvisionerUseCaseConfig {
         IdentityStep(identity),
         RegistryStep(registry, secrets, settings),
         SigningAndAccessStep(secrets, settings),
+        TargetClusterStep(cluster, secrets, settings),
         BuildNamespaceStep(cluster, settings),
         GitOpsRepositoryStep(connector, cluster, settings),
     )
@@ -88,7 +94,12 @@ class ProvisionerUseCaseConfig {
         connector: RepositoryConnector,
         secrets: OpenBaoSecretsAdapter,
         settings: ProvisionerSettings,
-    ) = ReconcileAppUseCase(catalog, SourceRepositoryStep(connector, cluster, settings), AppNamespaceStep(cluster, secrets, settings))
+    ) = ReconcileAppUseCase(
+        catalog,
+        SourceRepositoryStep(connector, settings),
+        CiPipelineStep(cluster, settings),
+        AppNamespaceStep(cluster, secrets, settings),
+    )
 
     @Bean
     fun reconcileAllUseCase(

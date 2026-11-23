@@ -24,8 +24,9 @@ class KubernetesClusterAdapter(
         cluster: String,
         manifest: Map<String, Any?>,
         dryRun: Boolean,
+        owner: String?,
     ): ApplyOutcome =
-        when (client(cluster).apply(manifest, dryRun)) {
+        when (client(cluster).apply(manifest, dryRun, owner?.let { "${ClusterClient.FIELD_MANAGER}-$it" } ?: ClusterClient.FIELD_MANAGER)) {
             ApplyResult.CREATED -> ApplyOutcome.CREATED
             ApplyResult.UPDATED -> ApplyOutcome.UPDATED
             ApplyResult.UNCHANGED -> ApplyOutcome.UNCHANGED

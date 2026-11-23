@@ -19,6 +19,8 @@ class OpenBaoSecretsAdapter(
 
     override fun createSigningKey(name: String) = client.createTransitKey(name, SIGNING_KEY_TYPE)
 
+    override fun signingPublicKey(name: String): String? = client.transitLatestPublicKey(name)
+
     override fun readPolicy(name: String): String? = client.readPolicy(name)
 
     override fun writePolicy(

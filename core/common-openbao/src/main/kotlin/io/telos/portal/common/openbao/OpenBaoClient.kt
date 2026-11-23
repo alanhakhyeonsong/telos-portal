@@ -51,6 +51,15 @@ class OpenBaoClient(
     /** Transit 키가 있는지 (D3 테넌트 서명 키 cosign-<tenant>) */
     fun transitKeyExists(name: String): Boolean = http.send("GET", "/v1/transit/keys/$name", accept = setOf(NOT_FOUND)).status != NOT_FOUND
 
+    /** Transit 키의 최신 버전 공개키(PEM). 키가 없으면 null. 공개 정보다 */
+    fun transitLatestPublicKey(name: String): String? {
+        val r = http.send("GET", "/v1/transit/keys/$name", accept = setOf(NOT_FOUND))
+        if (r.status == NOT_FOUND) return null
+        val data = r.json()["data"]
+        val latest = data["latest_version"].asInt().toString()
+        return data["keys"][latest]["public_key"].asString()
+    }
+
     /** 서명 키 생성. 내보내기·평문 백업은 끈다 (secrets_openbao_baseline 과 같은 값) */
     fun createTransitKey(
         name: String,

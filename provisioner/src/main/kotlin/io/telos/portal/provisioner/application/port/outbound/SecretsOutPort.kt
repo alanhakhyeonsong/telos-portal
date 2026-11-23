@@ -15,6 +15,9 @@ interface SecretsOutPort {
 
     fun createSigningKey(name: String)
 
+    /** 서명 키 최신 버전 공개키(PEM). 키가 없으면 null. 대상 클러스터 이미지 검증 정책에 넣는다 */
+    fun signingPublicKey(name: String): String?
+
     /** 접근 정책 본문. 없으면 null */
     fun readPolicy(name: String): String?
 

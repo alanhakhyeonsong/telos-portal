@@ -29,4 +29,20 @@ data class ProvisionerSettings(
     val esoAudience: String = "openbao",
     val esoTokenTtlSeconds: Long = 600,
     val esRefreshInterval: String = "1h",
-)
+    /** 프로필 도메인 (OpenBao 진입 openbao.ops.<domain>, 앱 apps.<domain>) */
+    val domain: String = "telos.internal",
+    /** 대상 클러스터 테넌트 이미지 검증 동작 (target_platform_addons 와 같은 값, Deny|Audit) */
+    val imageVerifyAction: String = "Deny",
+    val sbomVerifyAction: String = "Deny",
+    /** 대상 클러스터 사용자 앱 Gateway (design.md §6.1.1) */
+    val gatewayNamespace: String = "telos-gateway",
+    val gatewayName: String = "public",
+    val gatewayClassName: String = "telos",
+    val gatewayPort: Int = 443,
+    /** CI 엔진(Jenkins) 네임스페이스와 JCasC 조각 라벨 (차트 config-reload sidecar 가 읽는다) */
+    val ciNamespace: String = "telos-jenkins",
+    val ciConfigLabel: String = "jenkins-jenkins-config",
+) {
+    val appsDomain: String get() = "apps.$domain"
+    val openbaoServer: String get() = "https://openbao.ops.$domain"
+}

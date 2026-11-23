@@ -19,3 +19,4 @@ telos:
       ca-cert-file: ${TELOS_STATE_DIR}/pki/ca.crt
       # 로컬 저장소는 private 개인 무료 계정이라 main 보호를 걸 수 없다 (design.md §3.13.10 E2, profiles/local/provisioner.yaml)
       branch-protection-required: false
+      domain: telos.internal

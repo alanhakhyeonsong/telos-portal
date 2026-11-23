@@ -6,12 +6,14 @@ import io.telos.portal.provisioner.application.port.inbound.ReconcileTenantInPor
 import io.telos.portal.provisioner.application.port.outbound.TenantCatalogOutPort
 import io.telos.portal.provisioner.application.service.components.AppNamespaceStep
 import io.telos.portal.provisioner.application.service.components.BuildNamespaceStep
+import io.telos.portal.provisioner.application.service.components.CiPipelineStep
 import io.telos.portal.provisioner.application.service.components.GitOpsRepositoryStep
 import io.telos.portal.provisioner.application.service.components.IdentityStep
 import io.telos.portal.provisioner.application.service.components.RegistryStep
 import io.telos.portal.provisioner.application.service.components.SigningAndAccessStep
 import io.telos.portal.provisioner.application.service.components.SourceRepositoryStep
 import io.telos.portal.provisioner.application.service.components.StepRunner.runSteps
+import io.telos.portal.provisioner.application.service.components.TargetClusterStep
 import io.telos.portal.provisioner.domain.exception.ProvisionerErrorCode
 import io.telos.portal.provisioner.domain.model.AppName
 import io.telos.portal.provisioner.domain.model.ReconcileAllReport
@@ -26,6 +28,7 @@ class ReconcileTenantUseCase(
     private val identity: IdentityStep,
     private val registry: RegistryStep,
     private val signing: SigningAndAccessStep,
+    private val targetCluster: TargetClusterStep,
     private val buildNamespace: BuildNamespaceStep,
     private val gitops: GitOpsRepositoryStep,
 ) : ReconcileTenantInPort {
@@ -49,6 +52,7 @@ class ReconcileTenantUseCase(
                 ReconcileStep.IDENTITY to { identity.run(spec, dryRun) },
                 ReconcileStep.CONTAINER_REGISTRY to { registry.run(spec, dryRun) },
                 ReconcileStep.SECRETS to { signing.run(spec, dryRun) },
+                ReconcileStep.TARGET_CLUSTER to { targetCluster.run(spec, dryRun) },
                 ReconcileStep.BUILD_NAMESPACE to { buildNamespace.run(spec, dryRun) },
                 ReconcileStep.GITOPS_REPOSITORY to { gitops.run(spec, dryRun) },
             ),
@@ -59,6 +63,7 @@ class ReconcileTenantUseCase(
 class ReconcileAppUseCase(
     private val catalog: TenantCatalogOutPort,
     private val source: SourceRepositoryStep,
+    private val ci: CiPipelineStep,
     private val namespaces: AppNamespaceStep,
 ) : ReconcileAppInPort {
     override fun reconcile(
@@ -80,6 +85,7 @@ class ReconcileAppUseCase(
             dryRun,
             listOf(
                 ReconcileStep.SOURCE_REPOSITORY to { source.run(spec, dryRun) },
+                ReconcileStep.CI_PIPELINE to { ci.run(spec, dryRun) },
                 ReconcileStep.APP_NAMESPACE to { namespaces.run(spec, dryRun) },
             ),
         )

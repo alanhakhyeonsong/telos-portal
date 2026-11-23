@@ -253,6 +253,7 @@ class ReconcileStepsTest {
         val cluster = mockk<ClusterOutPort>()
         val secrets = mockk<SecretsOutPort>(relaxed = true)
         every { cluster.apply("alpha", any(), any()) } returns ApplyOutcome.UNCHANGED
+        every { cluster.namespaceExists("alpha", "app-team-a-web") } returns true
         val app = AppSpec(TenantId("team-a"), AppName("web"), listOf("team-a"), listOf("alpha"), null)
         val path = AppNamespaceStep.argoNamespacesPath("alpha")
         val step = AppNamespaceStep(cluster, secrets, settings)
@@ -276,5 +277,20 @@ class ReconcileStepsTest {
         every { secrets.read(path) } returns null
         step.run(app, false).outcome shouldBe ReconcileOutcome.CREATED
         verify { secrets.write(path, mapOf("namespaces" to "app-team-a-web")) }
+    }
+
+    @Test
+    fun `앱 네임스페이스 - 드라이런에서 새 네임스페이스면 안의 리소스는 서버 dry-run 없이 생성 예정`() {
+        val cluster = mockk<ClusterOutPort>()
+        val secrets = mockk<SecretsOutPort>(relaxed = true)
+        val applied = mutableListOf<Map<String, Any?>>()
+        every { cluster.namespaceExists("alpha", "app-team-a-web") } returns false
+        every { cluster.apply("alpha", capture(applied), true) } returns ApplyOutcome.CREATED
+        every { secrets.read(any()) } returns mapOf("namespaces" to "app-team-a-web")
+        val app = AppSpec(TenantId("team-a"), AppName("web"), listOf("team-a"), listOf("alpha"), null)
+        val result = AppNamespaceStep(cluster, secrets, settings).run(app, true)
+        result.outcome shouldBe ReconcileOutcome.CREATED
+        applied.map { it["kind"] } shouldBe listOf("Namespace")
+        result.detail!! shouldContain "RoleBinding"
     }
 }
