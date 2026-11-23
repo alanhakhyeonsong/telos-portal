@@ -1,0 +1,76 @@
+package io.telos.portal.web
+
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.core.annotation.Order
+import org.springframework.http.HttpStatus
+import org.springframework.security.config.annotation.web.builders.HttpSecurity
+import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers
+import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.authentication.HttpStatusEntryPoint
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
+
+/**
+ * 보안 필터 체인 (design.md §3.11.5, ADR 0018).
+ * - BFF: Keycloak OIDC 로그인(code + PKCE), 세션 쿠키만 브라우저로 간다. /api 는 미인증이면 401(리다이렉트 없음).
+ *   CSRF 는 쿠키와 헤더(SPA 방식). 포털 API 와 로그인 경로 밖은 모두 거부한다(FE 는 별도 이미지 portal-web).
+ * - 프로비저너 관리 API(5-4, 127.0.0.1 전용, 인증 없음): 프로비저너 로컬 실행일 때만 연다. Management 배포에는 없다 (5-5 D2).
+ * - BFF 설정이 없으면(프로비저너만 실행) 나머지는 모두 거부한다.
+ */
+@Configuration(proxyBeanMethods = false)
+class SecurityConfig {
+    @Bean
+    @Order(1)
+    @ConditionalOnProperty(prefix = "telos.provisioner", name = ["openbao-url"])
+    fun provisionerAdminChain(http: HttpSecurity): SecurityFilterChain =
+        http
+            .securityMatcher("/internal/provisioner/**")
+            .authorizeHttpRequests { it.anyRequest().permitAll() }
+            .csrf { it.disable() }
+            .build()
+
+    @Bean
+    @Order(2)
+    @ConditionalOnProperty(prefix = "spring.security.oauth2.client.registration.keycloak", name = ["client-id"])
+    fun bffChain(
+        http: HttpSecurity,
+        clients: ClientRegistrationRepository,
+        @Value("\${telos.portal.post-login-path:/}") postLoginPath: String,
+    ): SecurityFilterChain {
+        // confidential client 라도 PKCE 를 붙인다. Keycloak client 가 S256 을 요구한다 (P1)
+        val authorizationRequests =
+            DefaultOAuth2AuthorizationRequestResolver(clients, "/oauth2/authorization").apply {
+                setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce())
+            }
+        val oidcLogout = OidcClientInitiatedLogoutSuccessHandler(clients).apply { setPostLogoutRedirectUri("{baseUrl}/") }
+        return http
+            .authorizeHttpRequests {
+                it.requestMatchers("/login/**", "/oauth2/**", "/error").permitAll()
+                it.requestMatchers("/api/**").authenticated()
+                it.anyRequest().denyAll()
+            }.oauth2Login {
+                it.authorizationEndpoint { e -> e.authorizationRequestResolver(authorizationRequests) }
+                it.defaultSuccessUrl(postLoginPath, true)
+            }.exceptionHandling {
+                it.defaultAuthenticationEntryPointFor(
+                    HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
+                    PathPatternRequestMatcher.pathPattern("/api/**"),
+                )
+            }.csrf { it.spa() }
+            .logout {
+                it.logoutUrl("/logout")
+                it.logoutSuccessHandler(oidcLogout)
+            }.build()
+    }
+
+    @Bean
+    @Order(3)
+    @ConditionalOnExpression("'\${spring.security.oauth2.client.registration.keycloak.client-id:}' == ''")
+    fun denyAllChain(http: HttpSecurity): SecurityFilterChain = http.authorizeHttpRequests { it.anyRequest().denyAll() }.build()
+}

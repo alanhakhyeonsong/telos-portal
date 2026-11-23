@@ -19,7 +19,8 @@ telos-portal/
 ├── core/common-<도구>/      # 도구 API 클라이언트. 업무 모듈을 모른다
 ├── core/test-architecture/ # 업무 모듈 공통 ArchUnit 규칙 (시험 전용)
 ├── provisioner/            # 업무 모듈: 팀·앱 단위 도구 설정 대조 (5-4)
-├── authz/ delivery/ runtime/ catalog/  # (5-5, 첫 코드가 들어갈 때 만든다) 인가·감사, 배포 기록·빌드·롤백, 런타임 조회, 앱·저장소 연결
+├── authz/                  # 업무 모듈: 로그인 신원 해석(/api/me)과 인가 (5-5)
+├── delivery/ runtime/ catalog/  # (5-5, 첫 코드가 들어갈 때 만든다) 배포 기록·빌드·롤백, 런타임 조회, 앱·저장소 연결
 ├── portal-app/             # 실행 jar. 업무 모듈을 조립한다
 └── frontend/               # (5-5) React + TypeScript, Vite
 ```
@@ -97,11 +98,12 @@ io.telos.portal.<모듈>/
 - 브라우저는 토큰을 갖지 않는다. `portal-api` 가 BFF 로 OIDC 로그인을 맡고 HttpOnly 세션 쿠키만 준다. 상태를 바꾸는 요청에는 CSRF 토큰을 붙인다. 도구 계정·토큰도 브라우저에 내려보내지 않는다(design.md §3.11.5).
 - BE·FE 는 배포 단위가 따로다. FE 가 쓰는 API 를 BE 가 먼저 깨지 않는다(추가는 자유, 제거·의미 변경은 FE 가 옮긴 뒤).
 - 다른 팀 리소스는 404, 자기 팀 리소스에서 권한이 없으면 403 이다. 화면은 둘을 다르게 다룬다(design.md §3.13.5).
+- 실행 모듈 프로필: `local` 은 프로비저너만(DB·세션 자동 설정 끔, 관리 API 외 거부), `portal-local` 은 BFF 로컬 개발. 포털 DB 스키마는 `portal-app` 의 Flyway(`db/migration`)가 소유한다.
 
 ## 7. 명령과 확인
 
 ```bash
-./gradlew build                    # 컴파일, ktlint, 단위·계약·ArchUnit 시험
+./gradlew build                    # 컴파일, ktlint, 단위·계약·ArchUnit 시험, portal-app 통합 시험(Testcontainers: Docker 가 떠 있어야 한다)
 ./gradlew ktlintFormat             # 코드 스타일 맞추기
 ./gradlew :provisioner:liveTest    # 로컬 프로필 읽기 스모크 (@Tag("live"))
 
@@ -111,6 +113,7 @@ make provisioner-login             # 머신 신원 준비
 make provision                     # 드라이런 (기본)
 make provision DRY_RUN=false       # 적용
 make verify-provisioner            # 등록, 멱등, 빌드·배포, 테넌트 간 거부
+make portal-dev                    # BFF 로컬 개발 실행 (127.0.0.1:18080, 프로필 portal-local, Ctrl-C 로 끝낸다)
 ```
 
 - 단계·어댑터를 바꾼 뒤에는 드라이런 결과를 먼저 보고, 적용 뒤 두 번째 실행 변경 0을 확인한다.

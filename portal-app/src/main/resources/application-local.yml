@@ -20,3 +20,13 @@ telos:
       # 로컬 저장소는 private 개인 무료 계정이라 main 보호를 걸 수 없다 (design.md §3.13.10 E2, profiles/local/provisioner.yaml)
       branch-protection-required: false
       domain: telos.internal
+# 프로비저너만 실행한다(make provision). BFF 의 DB·세션·로그인 자동 설정은 끈다 (5-5, BFF 는 portal-local 프로필)
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+      - org.springframework.boot.session.jdbc.autoconfigure.JdbcSessionAutoConfiguration
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
