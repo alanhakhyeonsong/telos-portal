@@ -1,0 +1,8 @@
+# 운영자 전용. 사용자 앱 권한과 분리한다 (계층에 들지 않는다)
+apiVersion: iam.telos.io/v1
+kind: Role
+metadata: { name: platform-operator }
+statements:
+  - effect: Allow
+    actions: ["platform:*"]
+    resources: ["trn:telos:*:*:platform/*"]

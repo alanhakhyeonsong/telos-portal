@@ -1,0 +1,8 @@
+# 팀 리소스 조회 (design.md §3.13.4·§3.13.5). *:Read 는 액션 이름이 Read 인 것만 맞는다(runtime:ReadLogs 는 아니다)
+apiVersion: iam.telos.io/v1
+kind: Role
+metadata: { name: viewer }
+statements:
+  - effect: Allow
+    actions: ["*:Read"]
+    resources: ["trn:telos:*:*:*/*"]

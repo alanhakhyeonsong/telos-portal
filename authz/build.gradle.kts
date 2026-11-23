@@ -9,4 +9,10 @@ dependencies {
     // 들어오는 어댑터가 로그인 세션의 OIDC 사용자에서 신원 클레임을 꺼낸다
     implementation("org.springframework.security:spring-security-oauth2-client")
     implementation("org.springframework.security:spring-security-web")
+    // 정책 원본(telos-gitops/iam) YAML 읽기와 조건식(CEL) 평가 (나가는 어댑터)
+    implementation(libs.cel)
+    // 감사 기록 (나가는 어댑터, 포털 DB)
+    implementation("org.springframework:spring-jdbc")
+    compileOnly("jakarta.servlet:jakarta.servlet-api")
+    implementation("tools.jackson.dataformat:jackson-dataformat-yaml")
 }

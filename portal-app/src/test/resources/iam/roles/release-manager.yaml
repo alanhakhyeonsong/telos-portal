@@ -1,0 +1,12 @@
+# developer + 승격, Prod 롤백 (Beta·Prod 는 PR 생성까지. 병합은 보호 브랜치 승인자) (2026-11-23 결정)
+apiVersion: iam.telos.io/v1
+kind: Role
+metadata: { name: release-manager }
+inherits: developer
+statements:
+  - effect: Allow
+    actions: ["deploy:Promote"]
+    resources: ["trn:telos:*:*:app/*"]
+  - effect: Allow
+    actions: ["deploy:Rollback"]
+    resources: ["trn:telos:prod:*:app/*"]

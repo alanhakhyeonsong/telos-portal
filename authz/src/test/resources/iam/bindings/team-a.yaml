@@ -1,0 +1,13 @@
+apiVersion: iam.telos.io/v1
+kind: PolicyBinding
+metadata: { name: team-a }
+tenant: team-a
+bindings:
+  - role: viewer
+    subjects: [{ kind: Group, name: tenant-team-a }]
+  - role: developer
+    subjects: [{ kind: User, name: dev }]
+  - role: release-manager
+    subjects: [{ kind: User, name: rm }]
+  - role: team-admin
+    subjects: [{ kind: User, name: admin }]

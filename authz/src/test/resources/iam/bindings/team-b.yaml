@@ -1,0 +1,7 @@
+apiVersion: iam.telos.io/v1
+kind: PolicyBinding
+metadata: { name: team-b }
+tenant: team-b
+bindings:
+  - role: developer
+    subjects: [{ kind: User, name: outsider }]

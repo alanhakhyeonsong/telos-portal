@@ -1,0 +1,6 @@
+apiVersion: iam.telos.io/v1
+kind: PolicyBinding
+metadata: { name: platform }
+bindings:
+  - role: platform-operator
+    subjects: [{ kind: Group, name: telos-operators }]

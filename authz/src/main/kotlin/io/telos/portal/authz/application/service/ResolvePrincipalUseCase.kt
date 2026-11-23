@@ -29,7 +29,7 @@ class ResolvePrincipalUseCase : ResolvePrincipalInPort {
                 .sortedBy { it.value }
                 .toList()
         val roles = claims.groups.mapNotNull { PLATFORM_GROUPS[it.removePrefix("/")] }.toSet()
-        return Principal(subject, username, teams, roles)
+        return Principal(subject, username, teams, roles, claims.groups.map { it.removePrefix("/") }.toSet())
     }
 
     private companion object {

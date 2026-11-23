@@ -30,5 +30,8 @@ server:
         secure: false
 telos:
   portal:
+    authz:
+      # telos-gitops 작업 사본의 iam/ (Management 배포는 Argo CD 가 넣은 ConfigMap 마운트, P7)
+      policy-dir: ${TELOS_PORTAL_POLICY_DIR}
     # FE(P6) 전에는 로그인 뒤 /api/me 로 보내 결과를 바로 본다
     post-login-path: /api/me

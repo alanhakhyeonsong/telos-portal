@@ -17,7 +17,7 @@ class PortalApplicationTest {
 
     @Test
     fun `애플리케이션 컨텍스트가 뜨고 Flyway 가 세션 스키마를 만든다`() {
-        jdbc.queryForObject("select count(*) from flyway_schema_history where success", Int::class.java) shouldBe 1
+        jdbc.queryForObject("select count(*) from flyway_schema_history where success", Int::class.java) shouldBe 2
         jdbc.queryForObject("select count(*) from spring_session", Int::class.java) shouldBe 0
     }
 }

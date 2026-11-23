@@ -1,0 +1,12 @@
+# release-manager + 구성원 바인딩 변경 PR, 저장소 연결 (2026-11-23 결정)
+apiVersion: iam.telos.io/v1
+kind: Role
+metadata: { name: team-admin }
+inherits: release-manager
+statements:
+  - effect: Allow
+    actions: ["iam:ManageBinding"]
+    resources: ["trn:telos:*:*:iam/*"]
+  - effect: Allow
+    actions: ["repo:Connect"]
+    resources: ["trn:telos:mgmt:*:app/*"]

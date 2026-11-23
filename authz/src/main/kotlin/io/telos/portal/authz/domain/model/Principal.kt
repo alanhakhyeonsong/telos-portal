@@ -9,4 +9,6 @@ data class Principal(
     val username: String,
     val teams: List<TenantId>,
     val platformRoles: Set<PlatformRole>,
+    /** 바인딩 subject(Group) 대조용 그룹 이름 (앞의 / 를 뗀 값) */
+    val groups: Set<String> = emptySet(),
 )

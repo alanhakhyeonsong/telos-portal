@@ -12,6 +12,8 @@ java = "25"
 wiremock = "3.13.2"
 jgit = "7.8.1.202611041320-r"
 fabric8 = "7.9.0"
+# 정책 조건식 (design.md §3.13.4, 2026-10-27 출시)
+cel = "0.15.0"
 
 [libraries]
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -27,4 +29,5 @@ springmockk = { module = "com.ninja-squad:springmockk", version.ref = "springmoc
 wiremock = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock" }
 jgit = { module = "org.eclipse.jgit:org.eclipse.jgit", version.ref = "jgit" }
 fabric8-client = { module = "io.fabric8:kubernetes-client", version.ref = "fabric8" }
+cel = { module = "dev.cel:cel", version.ref = "cel" }
 fabric8-server-mock = { module = "io.fabric8:kubernetes-server-mock", version.ref = "fabric8" }

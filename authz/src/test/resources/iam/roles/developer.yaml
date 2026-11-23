@@ -1,0 +1,12 @@
+# viewer + 빌드, Alpha·Beta 롤백, 런타임 로그·관측 조회. Prod 롤백은 Allow 를 주지 않는다 (계층 역할에는 Deny 를 두지 않는다)
+apiVersion: iam.telos.io/v1
+kind: Role
+metadata: { name: developer }
+inherits: viewer
+statements:
+  - effect: Allow
+    actions: ["build:Run", "build:Cancel", "runtime:ReadLogs", "observe:*"]
+    resources: ["trn:telos:*:*:app/*"]
+  - effect: Allow
+    actions: ["deploy:Rollback"]
+    resources: ["trn:telos:alpha:*:app/*", "trn:telos:beta:*:app/*"]

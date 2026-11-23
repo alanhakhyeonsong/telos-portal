@@ -3,4 +3,10 @@ package io.telos.portal.authz.domain.exception
 enum class AuthzErrorCode {
     /** 로그인 신원에 필수 값(subject, 사용자 이름)이 없다 */
     INVALID_IDENTITY,
+
+    /** 판정 요청의 리소스(TRN)나 액션 형식이 틀렸다 */
+    INVALID_RESOURCE,
+
+    /** 정책 원본이 규칙에 맞지 않는다 */
+    INVALID_POLICY,
 }
