@@ -1,0 +1,77 @@
+package io.telos.portal.common.kubernetes
+
+import io.fabric8.kubernetes.api.model.GenericKubernetesResource
+import io.fabric8.kubernetes.client.Config
+import io.fabric8.kubernetes.client.KubernetesClient
+import io.fabric8.kubernetes.client.KubernetesClientBuilder
+import java.io.File
+
+/**
+ * 클러스터 하나의 클라이언트 (프로비저너 SA 토큰 kubeconfig, ADR 0022). 컨텍스트를 명시해서만 만든다.
+ * 쓰기는 server-side apply, 필드 관리자 telos-provisioner. 임시 역할이 만든 필드를 넘겨받으려고 force 를 쓴다.
+ */
+class ClusterClient(
+    private val client: KubernetesClient,
+) : AutoCloseable {
+    private val serialization = client.kubernetesSerialization
+
+    fun namespaceExists(name: String): Boolean = client.namespaces().withName(name).get() != null
+
+    fun get(
+        apiVersion: String,
+        kind: String,
+        name: String,
+        namespace: String?,
+    ): Map<String, Any?>? {
+        val op = client.genericKubernetesResources(apiVersion, kind)
+        val found = (if (namespace != null) op.inNamespace(namespace).withName(name) else op.withName(name)).get()
+        return found?.let(::toMap)
+    }
+
+    fun apply(
+        manifest: Map<String, Any?>,
+        dryRun: Boolean,
+    ): ApplyResult {
+        val desired = serialization.convertValue(manifest, GenericKubernetesResource::class.java)
+        val before = get(desired.apiVersion, desired.kind, desired.metadata.name, desired.metadata.namespace)
+        val resource = client.resource(desired)
+        val applied =
+            (if (dryRun) resource.dryRun() else resource)
+                .fieldManager(FIELD_MANAGER)
+                .forceConflicts()
+                .serverSideApply()
+        val after = toMap(applied)
+        return when {
+            before == null -> ApplyResult.CREATED
+            normalize(before) == normalize(after) -> ApplyResult.UNCHANGED
+            else -> ApplyResult.UPDATED
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun toMap(resource: Any): Map<String, Any?> = serialization.convertValue(resource, Map::class.java) as Map<String, Any?>
+
+    override fun close() = client.close()
+
+    companion object {
+        const val FIELD_MANAGER = "telos-provisioner"
+        private val VOLATILE_METADATA = setOf("managedFields", "resourceVersion", "generation", "creationTimestamp", "uid", "selfLink")
+
+        fun fromKubeconfig(
+            path: String,
+            context: String,
+        ): ClusterClient {
+            val config = Config.fromKubeconfig(context, File(path))
+            return ClusterClient(KubernetesClientBuilder().withConfig(config).build())
+        }
+
+        /** 서버가 바꾸는 값(status, 버전, 관리 필드)을 빼고 비교한다 */
+        @Suppress("UNCHECKED_CAST")
+        fun normalize(obj: Map<String, Any?>): Map<String, Any?> {
+            val metadata = (obj["metadata"] as? Map<String, Any?>).orEmpty() - VOLATILE_METADATA
+            return obj - "status" + ("metadata" to metadata)
+        }
+    }
+}
+
+enum class ApplyResult { CREATED, UPDATED, UNCHANGED }

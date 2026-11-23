@@ -1,0 +1,149 @@
+package io.telos.portal.common.github
+
+import com.github.tomakehurst.wiremock.WireMockServer
+import com.github.tomakehurst.wiremock.client.WireMock.aResponse
+import com.github.tomakehurst.wiremock.client.WireMock.equalToJson
+import com.github.tomakehurst.wiremock.client.WireMock.get
+import com.github.tomakehurst.wiremock.client.WireMock.matching
+import com.github.tomakehurst.wiremock.client.WireMock.post
+import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
+import com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldNotContain
+import io.telos.portal.common.http.ToolApiException
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.interfaces.RSAPublicKey
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.Base64
+
+/** GitHub REST 계약 (2026-11-23 실측 응답 모양) */
+class GitHubAppClientTest {
+    private val server = WireMockServer(options().dynamicPort())
+    private val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+    private val now = Instant.parse("2026-11-23T03:00:00Z")
+    private val clock = Clock.fixed(now, ZoneOffset.UTC)
+    private lateinit var client: GitHubAppClient
+
+    @BeforeEach
+    fun start() {
+        server.start()
+        client = GitHubAppClient(server.baseUrl(), AppJwt("5881260", pkcs1Pem(), clock), clock)
+        server.stubFor(
+            post("/app/installations/77/access_tokens")
+                .withHeader("Authorization", matching("Bearer ey.*"))
+                .willReturn(aResponse().withStatus(201).withBody("""{"token":"ghs_x","expires_at":"2026-11-23T04:00:00Z"}""")),
+        )
+    }
+
+    @AfterEach
+    fun stop() = server.stop()
+
+    @Test
+    fun `JWT 는 RS256 으로 서명되고 iat 60초 앞, exp 9분 뒤다 (PKCS#1 키)`() {
+        val token = AppJwt("5881260", pkcs1Pem(), clock).create()
+        val (h, p, s) = token.split(".")
+        val verifier = Signature.getInstance("SHA256withRSA")
+        verifier.initVerify(keyPair.public as RSAPublicKey)
+        verifier.update("$h.$p".toByteArray())
+        verifier.verify(Base64.getUrlDecoder().decode(s)) shouldBe true
+        String(Base64.getUrlDecoder().decode(p)) shouldBe
+            """{"iat":${now.epochSecond - 60},"exp":${now.epochSecond + 540},"iss":"5881260"}"""
+    }
+
+    @Test
+    fun `PKCS#8 키도 받는다`() {
+        val pem =
+            "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder().encodeToString(keyPair.private.encoded) +
+                "\n-----END PRIVATE KEY-----"
+        AppJwt.parsePrivateKey(pem).encoded.contentEquals(keyPair.private.encoded) shouldBe true
+        AppJwt("1", pem, clock).toString() shouldNotContain "PRIVATE"
+    }
+
+    @Test
+    fun `설치 저장소는 설치 ID, 미설치는 null`() {
+        server.stubFor(
+            get("/repos/o/sample/installation").willReturn(aResponse().withBody("""{"id":77,"repository_selection":"selected"}""")),
+        )
+        server.stubFor(
+            get("/repos/o/platform/installation").willReturn(aResponse().withStatus(404).withBody("""{"message":"Not Found"}""")),
+        )
+        client.findInstallation("o", "sample") shouldBe 77L
+        client.findInstallation("o", "platform") shouldBe null
+    }
+
+    @Test
+    fun `보호 브랜치 판정 (보호됨, 보호 없음, 다른 404)`() {
+        server.stubFor(get("/repos/o/p/branches/main/protection").willReturn(aResponse().withBody("""{"url":"x"}""")))
+        server.stubFor(
+            get("/repos/o/n/branches/main/protection")
+                .willReturn(aResponse().withStatus(404).withBody("""{"message":"Branch not protected"}""")),
+        )
+        server.stubFor(
+            get("/repos/o/x/branches/main/protection").willReturn(aResponse().withStatus(404).withBody("""{"message":"Not Found"}""")),
+        )
+        client.isBranchProtected(77, "o", "p", "main") shouldBe true
+        client.isBranchProtected(77, "o", "n", "main") shouldBe false
+        shouldThrow<ToolApiException> { client.isBranchProtected(77, "o", "x", "main") }
+    }
+
+    @Test
+    fun `설치 토큰은 만료 5분 전까지 재사용한다`() {
+        server.stubFor(get("/repos/o/r/keys?per_page=100").willReturn(aResponse().withBody("[]")))
+        client.listDeployKeys(77, "o", "r")
+        client.listDeployKeys(77, "o", "r")
+        server.verify(1, postRequestedFor(urlEqualTo("/app/installations/77/access_tokens")))
+    }
+
+    @Test
+    fun `deploy key 목록과 등록`() {
+        server.stubFor(
+            get("/repos/o/r/keys?per_page=100")
+                .willReturn(
+                    aResponse().withBody(
+                        """[{"id":1,"title":"telos-local-argocd (read-only)","key":"ssh-ed25519 AAA","read_only":true}]""",
+                    ),
+                ),
+        )
+        server.stubFor(
+            post("/repos/o/r/keys")
+                .withRequestBody(equalToJson("""{"title":"t","key":"ssh-ed25519 BBB","read_only":false}"""))
+                .willReturn(aResponse().withStatus(201).withBody("""{"id":2,"title":"t","key":"ssh-ed25519 BBB","read_only":false}""")),
+        )
+        client.listDeployKeys(77, "o", "r") shouldBe listOf(GitHubDeployKey(1, "telos-local-argocd (read-only)", "ssh-ed25519 AAA", true))
+        client.addDeployKey(77, "o", "r", "t", "ssh-ed25519 BBB", false).id shouldBe 2L
+    }
+
+    /** JDK 가 만드는 PKCS#8 에서 PKCS#1 부분(OCTET STRING 내용)을 꺼내 GitHub 형식 PEM 을 만든다 */
+    private fun pkcs1Pem(): String {
+        val pkcs8 = keyPair.private.encoded
+        var i = 0
+
+        fun len(): Int {
+            val b = pkcs8[i++].toInt() and 0xff
+            if (b < 0x80) return b
+            var n = 0
+            repeat(b and 0x7f) { n = (n shl 8) or (pkcs8[i++].toInt() and 0xff) }
+            return n
+        }
+        i++ // SEQUENCE
+        len()
+        i++ // INTEGER version
+        val skip = len()
+        i += skip
+        i++ // SEQUENCE algorithm
+        val skipAlg = len()
+        i += skipAlg
+        i++ // OCTET STRING
+        val n = len()
+        val pkcs1 = pkcs8.copyOfRange(i, i + n)
+        return "-----BEGIN RSA PRIVATE KEY-----\n" + Base64.getMimeEncoder().encodeToString(pkcs1) + "\n-----END RSA PRIVATE KEY-----\n"
+    }
+}

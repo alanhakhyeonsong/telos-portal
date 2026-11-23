@@ -1,3 +1,13 @@
 plugins {
     id("telos.architecture-conventions")
 }
+
+dependencies {
+    implementation("org.springframework.boot:spring-boot-autoconfigure")
+    implementation(project(":common-openbao"))
+    implementation(project(":common-github"))
+    implementation(project(":common-harbor"))
+    implementation(project(":common-keycloak"))
+    implementation(project(":common-kubernetes"))
+    implementation(project(":common-git"))
+}

@@ -76,24 +76,24 @@ class HexagonalArchitectureTest {
             .verify()
 
     @Test
-    fun `inbound 포트는 InPort 로 끝나는 인터페이스다`() =
+    fun `inbound 의 인터페이스는 InPort 로 끝난다`() =
         classes()
             .that()
             .resideInAPackage("$BASE.application..port.inbound..")
+            .and()
+            .areInterfaces()
             .should()
-            .beInterfaces()
-            .andShould()
             .haveSimpleNameEndingWith("InPort")
             .verify()
 
     @Test
-    fun `outbound 포트는 OutPort 로 끝나는 인터페이스이고 inbound 를 참조하지 않는다`() {
+    fun `outbound 의 인터페이스는 OutPort 로 끝나고 inbound 를 참조하지 않는다`() {
         classes()
             .that()
             .resideInAPackage("$BASE.application..port.outbound..")
+            .and()
+            .areInterfaces()
             .should()
-            .beInterfaces()
-            .andShould()
             .haveSimpleNameEndingWith("OutPort")
             .allowEmptyShould(true)
             .verify()

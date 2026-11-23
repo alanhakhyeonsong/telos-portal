@@ -9,6 +9,9 @@ kotest = "6.2.6"
 mockk = "1.14.11"
 springmockk = "5.0.1"
 java = "21"
+wiremock = "3.13.2"
+jgit = "7.8.1.202611041320-r"
+fabric8 = "7.9.0"
 
 [libraries]
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -21,3 +24,7 @@ archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" 
 kotest-assertions = { module = "io.kotest:kotest-assertions-core", version.ref = "kotest" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 springmockk = { module = "com.ninja-squad:springmockk", version.ref = "springmockk" }
+wiremock = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock" }
+jgit = { module = "org.eclipse.jgit:org.eclipse.jgit", version.ref = "jgit" }
+fabric8-client = { module = "io.fabric8:kubernetes-client", version.ref = "fabric8" }
+fabric8-server-mock = { module = "io.fabric8:kubernetes-server-mock", version.ref = "fabric8" }

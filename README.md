@@ -26,15 +26,17 @@ flowchart LR
 | `gradle/libs.versions.toml` | 버전 카탈로그. 버전은 여기서만 정한다 |
 | `provisioner/` | 업무 모듈. 헥사고날 레이어·이름 규칙을 ArchUnit 시험(`architecture/HexagonalArchitectureTest`)이 빌드에서 강제한다 |
 | `portal-app/` | 실행 jar(`app.jar`). 업무 모듈을 조립한다 |
+| `core/common-<도구>` | 도구 API 클라이언트(http, openbao, github, harbor, keycloak, kubernetes, git). 레이어 규칙 밖이고, 실측한 API 모양을 계약 시험(WireMock, fabric8 목 서버, 로컬 Git)으로 고정한다 |
 
 - 모듈 이름(`provisioner`, `portal-app`)은 자리표시다. 이름은 따로 정한다.
-- 도구 클라이언트 공통 모듈(`core/common-<도구>`)은 어댑터를 만들 때(5-4 P4) 더한다.
+- 업무 모듈 어댑터는 `adapter/<기능>/<기술>Out` 이고 `telos.provisioner.*` 설정이 있을 때만 켠다. 도구 자격 증명은 AppRole 로그인 뒤 OpenBao `kv/platform/provisioner/<역할>` 에서 읽는다.
 
 ## 명령
 
 ```bash
 ./gradlew build          # 컴파일, ktlint, 단위·ArchUnit 시험
 ./gradlew ktlintFormat   # 코드 스타일 맞추기
+./gradlew :provisioner:liveTest   # 로컬 프로필 읽기 스모크 (@Tag("live"), port-forward·환경 변수가 필요하다)
 ```
 
 - JDK 21, Gradle wrapper 9.9.1(배포판 SHA-256 고정), Spring Boot 4.1.2, Kotlin 2.3.21.

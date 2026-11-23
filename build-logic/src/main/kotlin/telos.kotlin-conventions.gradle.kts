@@ -26,8 +26,21 @@ dependencies {
     testImplementation(libs.findLibrary("mockk").get())
 }
 
+// live: 실제 로컬 프로필 도구를 읽는 시험. 기본 빌드에서 빼고 liveTest 로만 돈다 (환경 변수는 실행 스크립트가 준다)
+tasks.named<Test>("test") {
+    useJUnitPlatform { excludeTags("live") }
+}
+
+val liveTest by tasks.registering(Test::class) {
+    description = "로컬 프로필 도구를 실제로 읽는 시험 (@Tag(\"live\"))"
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform { includeTags("live") }
+    outputs.upToDateWhen { false }
+}
+
 tasks.withType<Test>().configureEach {
-    useJUnitPlatform()
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
