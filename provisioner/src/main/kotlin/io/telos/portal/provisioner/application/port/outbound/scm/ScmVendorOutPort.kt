@@ -12,6 +12,9 @@ interface ScmVendorOutPort {
 
     fun listDeployKeys(repo: ScmRepository): List<DeployKey>
 
+    /** 이 저장소를 Git(HTTPS)로 읽고 쓸 단기 토큰. 벤더가 발급하고 호출자는 저장하지 않는다 */
+    fun gitAccessToken(repo: ScmRepository): String
+
     fun addDeployKey(
         repo: ScmRepository,
         key: NewDeployKey,

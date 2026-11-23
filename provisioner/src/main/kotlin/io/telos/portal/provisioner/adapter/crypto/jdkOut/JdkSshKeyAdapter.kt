@@ -1,7 +1,9 @@
 package io.telos.portal.provisioner.adapter.crypto.jdkOut
 
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.crypto.SshKeyOutPort
 import io.telos.portal.provisioner.application.port.outbound.crypto.SshKeyPair
+import org.springframework.stereotype.Component
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -13,9 +15,11 @@ import java.util.Base64
  * Ed25519 SSH 키 (JDK). 개인키는 OpenSSH 형식(openssh-key-v1, 암호 없음)이다. ssh-keygen -t ed25519 -N "" 과 같은 모양이고
  * Argo CD·Jenkins 가 그대로 읽는다. 공개키 추출은 키 종류와 무관하게 헤더의 공개키 블롭을 읽는다.
  */
-class JdkSshKeyAdapter(
-    private val random: SecureRandom = SecureRandom(),
-) : SshKeyOutPort {
+@Component
+@ProvisionerEnabled
+class JdkSshKeyAdapter : SshKeyOutPort {
+    private val random = SecureRandom()
+
     override fun publicKeyOf(privateKey: String): String {
         val blob = decode(privateKey)
         DataInputStream(blob.inputStream()).use { input ->

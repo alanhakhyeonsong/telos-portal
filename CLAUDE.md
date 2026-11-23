@@ -54,8 +54,26 @@ io.telos.portal.<모듈>/
   - 이름 규칙은 InPort, OutPort, UseCase 다.
   - 포트는 기능 하위 패키지에 둔다.
   - 단계는 `service.step` 에 둔다.
-  - domain 은 Spring 과 JPA 를 모른다.
+  - domain 은 Spring 과 JPA 를 모른다. application 은 스테레오타입(`@Service`, `@Component`)만 쓴다.
   - 패키지 사이에 순환이 없다.
+
+## 3-1. 의존성 주입
+
+- 유스케이스는 `application/service` 의 `*UseCase` 로 두고 `@Service` 를 단다. InPort 를 구현한다.
+- 나가는 어댑터(OutPort 구현)는 `adapter/<기능>/<기술>Out` 에 두고 `@Component` 를 단다.
+- 유스케이스가 쓰는 협력 객체(`service/step`, `service/support`)도 `@Component` 로 등록한다.
+- 쓰는 쪽은 생성자에서 **포트 인터페이스**로 받는다. 컨트롤러는 InPort, 유스케이스·단계·어댑터는 OutPort 다. 필드 주입(`@Autowired` 필드)은 쓰지 않는다.
+- 유스케이스와 OutPort 구현 클래스를 직접 만들거나 구현 타입으로 주입받지 않는다. 수동 `@Bean` 조립도 같다. 구현 타입으로 묶으면 포트 경계가 컨테이너에서 무너진다.
+- 설정 클래스(`adapter/common/config`)의 `@Bean` 은 도구 클라이언트, 설정 값, 그 밖의 인프라 객체만 만든다.
+  - 도구 클라이언트는 기동 때 OpenBao 에서 자격 증명을 읽어야 해서 여기서 만든다.
+  - 같은 타입 여러 개는 감싸는 클래스로 둔다. 예: `ClusterClients`. `Map` 을 빈으로 두면 Spring 이 같은 타입 빈을 이름 맵으로 모아 주입한다.
+- 조건부로 켜는 모듈은 메타 어노테이션 하나로 조건을 묶는다. 예: `@ProvisionerEnabled`, `@AuthzPolicyEnabled`.
+- 생성자 기본값은 시험용 값(`Clock` 등)에만 쓴다. `String` 같은 흔한 타입에는 기본값을 두지 않고 상수로 둔다.
+- 아래는 공통 ArchUnit 규칙이 강제한다.
+  - UseCase 는 `@Service` 이고 InPort 를 구현한다.
+  - OutPort 구현은 adapter 에 있고 `@Component` 계열이다.
+  - UseCase·OutPort 구현 클래스에 직접 의존하지 않는다.
+  - 필드 주입이 없다.
 
 ## 4. 파일 배치 규칙
 

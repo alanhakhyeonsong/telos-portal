@@ -9,6 +9,7 @@ import io.telos.portal.common.harbor.HarborClient
 import io.telos.portal.common.harbor.HarborMember
 import io.telos.portal.common.harbor.HarborRobot
 import io.telos.portal.common.harbor.HarborRobotSecret
+import io.telos.portal.provisioner.adapter.cluster.kubernetesOut.ClusterClients
 import io.telos.portal.provisioner.adapter.cluster.kubernetesOut.KubernetesClusterAdapter
 import io.telos.portal.provisioner.adapter.git.jgitOut.JGitRepositoryAdapter
 import io.telos.portal.provisioner.adapter.registry.harborOut.HarborContainerRegistryAdapter
@@ -18,6 +19,7 @@ import io.telos.portal.provisioner.application.port.outbound.registry.RegistryPr
 import io.telos.portal.provisioner.application.port.outbound.registry.RobotAccess
 import io.telos.portal.provisioner.application.port.outbound.registry.RobotSpec
 import io.telos.portal.provisioner.application.port.outbound.scm.ScmRepository
+import io.telos.portal.provisioner.application.port.outbound.scm.ScmVendorOutPort
 import org.junit.jupiter.api.Test
 
 class AdapterMappingTest {
@@ -55,7 +57,7 @@ class AdapterMappingTest {
 
     @Test
     fun `GitHub SSH 주소는 HTTPS 로 바꾸고 다른 주소는 그대로 둔다`() {
-        val adapter = JGitRepositoryAdapter({ "t" })
+        val adapter = JGitRepositoryAdapter(mockk<ScmVendorOutPort> { every { gitAccessToken(any()) } returns "t" })
         adapter.httpsUrl("git@github.com:o/telos-gitops.git") shouldBe "https://github.com/o/telos-gitops.git"
         adapter.httpsUrl("file:///tmp/x.git") shouldBe "file:///tmp/x.git"
     }
@@ -69,6 +71,6 @@ class AdapterMappingTest {
 
     @Test
     fun `설정에 없는 클러스터 ID 는 거부한다`() {
-        shouldThrow<IllegalArgumentException> { KubernetesClusterAdapter(emptyMap()).namespaceExists("nks-prod", "x") }
+        shouldThrow<IllegalArgumentException> { KubernetesClusterAdapter(ClusterClients(emptyMap())).namespaceExists("nks-prod", "x") }
     }
 }

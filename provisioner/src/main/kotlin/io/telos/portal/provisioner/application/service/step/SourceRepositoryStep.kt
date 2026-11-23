@@ -1,17 +1,21 @@
 package io.telos.portal.provisioner.application.service.step
 
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.service.support.ProvisionerSettings
 import io.telos.portal.provisioner.application.service.support.RepositoryConnector
 import io.telos.portal.provisioner.domain.model.AppSpec
 import io.telos.portal.provisioner.domain.model.ReconcileOutcome
 import io.telos.portal.provisioner.domain.model.ReconcileStep
 import io.telos.portal.provisioner.domain.model.StepResult
+import org.springframework.stereotype.Component
 
 /**
  * 앱 소스 저장소 연결 (D2 source.repo): Jenkins 읽기 deploy key 와 KV tenants/<t>/source-control/<a>.
  * Jenkins 는 이 키를 Controller 마운트가 아니라 앱 JCasC 조각(CiPipelineStep)의 Job DSL 이 KV 에서 읽는다 (5-4 P7).
  * 그래서 ExternalSecret telos-jenkins/scm-<t>-<a> 는 더 만들지 않는다
  */
+@Component
+@ProvisionerEnabled
 class SourceRepositoryStep(
     private val connector: RepositoryConnector,
     private val settings: ProvisionerSettings,

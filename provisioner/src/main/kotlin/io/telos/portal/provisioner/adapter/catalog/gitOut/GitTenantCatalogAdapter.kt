@@ -1,5 +1,7 @@
 package io.telos.portal.provisioner.adapter.catalog.gitOut
 
+import io.telos.portal.provisioner.ProvisionerEnabled
+import io.telos.portal.provisioner.adapter.common.config.ProvisionerToolsProperties
 import io.telos.portal.provisioner.application.port.outbound.catalog.TenantCatalogOutPort
 import io.telos.portal.provisioner.application.port.outbound.git.GitRepositoryOutPort
 import io.telos.portal.provisioner.application.port.outbound.git.RepositoryRef
@@ -8,14 +10,18 @@ import io.telos.portal.provisioner.domain.model.AppName
 import io.telos.portal.provisioner.domain.model.AppSpec
 import io.telos.portal.provisioner.domain.model.TenantId
 import io.telos.portal.provisioner.domain.model.TenantSpec
+import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode
 import tools.jackson.dataformat.yaml.YAMLMapper
 
 /** tenants/<id>.yaml 과 테넌트 저장소 apps/<app>/app.yaml 을 원격 main 에서 읽는다. 파일 이름과 id 가 다르면 거부한다. */
+@Component
+@ProvisionerEnabled
 class GitTenantCatalogAdapter(
     private val git: GitRepositoryOutPort,
-    private val platformRepo: RepositoryRef,
+    props: ProvisionerToolsProperties,
 ) : TenantCatalogOutPort {
+    private val platformRepo = RepositoryRef(props.platformRepo)
     private val yaml = YAMLMapper()
 
     override fun listTenants(): List<TenantSpec> =

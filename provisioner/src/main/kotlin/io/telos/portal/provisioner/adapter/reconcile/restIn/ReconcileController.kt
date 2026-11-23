@@ -1,5 +1,6 @@
 package io.telos.portal.provisioner.adapter.reconcile.restIn
 
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAllInPort
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppInPort
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileTenantInPort
@@ -7,7 +8,6 @@ import io.telos.portal.provisioner.domain.exception.InvalidIdentifierException
 import io.telos.portal.provisioner.domain.model.AppName
 import io.telos.portal.provisioner.domain.model.ReconcileReport
 import io.telos.portal.provisioner.domain.model.TenantId
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController
  */
 @RestController
 @RequestMapping("/internal/provisioner")
-@ConditionalOnProperty(prefix = "telos.provisioner", name = ["openbao-url"])
+@ProvisionerEnabled
 class ReconcileController(
     private val tenants: ReconcileTenantInPort,
     private val apps: ReconcileAppInPort,

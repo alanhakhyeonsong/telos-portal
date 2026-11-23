@@ -1,5 +1,6 @@
 package io.telos.portal.provisioner.application.service.support
 
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.crypto.SshKeyOutPort
 import io.telos.portal.provisioner.application.port.outbound.scm.NewDeployKey
 import io.telos.portal.provisioner.application.port.outbound.scm.ScmRepository
@@ -8,11 +9,14 @@ import io.telos.portal.provisioner.application.port.outbound.secrets.SecretsOutP
 import io.telos.portal.provisioner.application.service.step.StepChanges
 import io.telos.portal.provisioner.domain.exception.ProvisionerErrorCode
 import io.telos.portal.provisioner.domain.exception.ReconcileStepException
+import org.springframework.stereotype.Component
 
 /**
  * 저장소 연결 공통 (ADR 0022): App 설치 확인, main 보호 확인, deploy key 등록과 개인키 KV.
  * 넘겨받기: KV 에 개인키가 있으면 그 공개키가 등록됐는지만 본다(같은 저장소에 키가 둘 생기지 않게).
  */
+@Component
+@ProvisionerEnabled
 class RepositoryConnector(
     private val scm: ScmVendorOutPort,
     private val secrets: SecretsOutPort,

@@ -1,5 +1,6 @@
 package io.telos.portal.provisioner.application.service.step
 
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.registry.ContainerRegistryOutPort
 import io.telos.portal.provisioner.application.port.outbound.registry.RegistryProject
 import io.telos.portal.provisioner.application.port.outbound.registry.RegistryRobot
@@ -10,6 +11,7 @@ import io.telos.portal.provisioner.application.service.support.ProvisionerSettin
 import io.telos.portal.provisioner.domain.model.ReconcileStep
 import io.telos.portal.provisioner.domain.model.StepResult
 import io.telos.portal.provisioner.domain.model.TenantSpec
+import org.springframework.stereotype.Component
 import java.time.Clock
 import java.util.Base64
 
@@ -18,6 +20,8 @@ import java.util.Base64
  * KV 모양은 소비자 계약이다: ci-push 는 username·password, pull 은 .dockerconfigjson.
  * robot 은 KV 자격 증명과 이름이 맞으면 건드리지 않는다. 없거나 만료가 가까우면 지우고 다시 만든다(수정 권한을 주지 않았다)
  */
+@Component
+@ProvisionerEnabled
 class RegistryStep(
     private val registry: ContainerRegistryOutPort,
     private val secrets: SecretsOutPort,

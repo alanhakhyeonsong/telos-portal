@@ -1,5 +1,6 @@
 package io.telos.portal.provisioner.application.service.step
 
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.cluster.ClusterOutPort
 import io.telos.portal.provisioner.application.port.outbound.secrets.SecretsOutPort
 import io.telos.portal.provisioner.application.service.support.Manifests
@@ -8,12 +9,15 @@ import io.telos.portal.provisioner.domain.model.AppSpec
 import io.telos.portal.provisioner.domain.model.ReconcileStep
 import io.telos.portal.provisioner.domain.model.StepResult
 import io.telos.portal.provisioner.domain.model.appNamespace
+import org.springframework.stereotype.Component
 
 /**
  * 대상 클러스터 앱 네임스페이스와 그 안의 기본 리소스 (design.md §3.15.2, 값은 임시 역할과 같다).
  * Argo CD 감시 네임스페이스 목록(KV clusters/<id>/argocd-namespaces)에 앱 네임스페이스를 더한다.
  * 목록은 여러 테넌트가 함께 쓰므로 더하기만 한다(5-4 는 지우지 않는다). 토큰이 있는 clusters/<id>/argocd 는 읽지 않는다.
  */
+@Component
+@ProvisionerEnabled
 class AppNamespaceStep(
     private val cluster: ClusterOutPort,
     private val secrets: SecretsOutPort,

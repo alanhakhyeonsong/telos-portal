@@ -1,11 +1,17 @@
 package io.telos.portal.test.architecture
 
+import com.tngtech.archunit.base.DescribedPredicate
+import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
+import com.tngtech.archunit.lang.ArchCondition
 import com.tngtech.archunit.lang.ArchRule
+import com.tngtech.archunit.lang.ConditionEvents
+import com.tngtech.archunit.lang.SimpleConditionEvent
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields
 import com.tngtech.archunit.library.Architectures.layeredArchitecture
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import org.junit.jupiter.api.Test
@@ -144,6 +150,80 @@ abstract class HexagonalArchitectureRules(
             .should()
             .resideInAPackage("$base.application.service.step")
             .allowEmptyShould(true)
+            .verify()
+
+    // ---------------------------------------------------------------- 의존성 주입 (telos-portal CLAUDE.md §3)
+    // 유스케이스와 나가는 어댑터는 스테레오타입으로 등록하고, 쓰는 쪽은 생성자에서 포트 인터페이스로 받는다.
+    // 구현 클래스를 직접 만들거나 주입받으면(수동 @Bean 조립 포함) 포트 경계가 컨테이너에서 무너진다
+
+    private val useCaseImpl =
+        object : DescribedPredicate<JavaClass>("UseCase 구현") {
+            override fun test(c: JavaClass) =
+                !c.isInterface && c.packageName == "$base.application.service" && c.simpleName.endsWith("UseCase")
+        }
+
+    private val outPortImpl =
+        object : DescribedPredicate<JavaClass>("OutPort 구현") {
+            override fun test(c: JavaClass) =
+                !c.isInterface && c.allRawInterfaces.any { it.packageName.startsWith("$base.application.port.outbound") }
+        }
+
+    private fun topLevel(c: JavaClass): String = generateSequence(c) { it.enclosingClass.orElse(null) }.last().name
+
+    @Test
+    fun `UseCase 는 Service 로 등록하고 InPort 를 구현한다`() =
+        classes()
+            .that(useCaseImpl)
+            .should()
+            .beAnnotatedWith("org.springframework.stereotype.Service")
+            .andShould(
+                object : ArchCondition<JavaClass>("InPort 를 구현한다") {
+                    override fun check(
+                        item: JavaClass,
+                        events: ConditionEvents,
+                    ) {
+                        if (item.allRawInterfaces.none { it.packageName.startsWith("$base.application.port.inbound") }) {
+                            events.add(SimpleConditionEvent.violated(item, "${item.name} 가 InPort 를 구현하지 않는다"))
+                        }
+                    }
+                },
+            ).allowEmptyShould(true)
+            .verify()
+
+    @Test
+    fun `OutPort 구현은 adapter 에 두고 Component 계열로 등록한다`() =
+        classes()
+            .that(outPortImpl)
+            .should()
+            .resideInAPackage(adapter)
+            .andShould()
+            .beMetaAnnotatedWith("org.springframework.stereotype.Component")
+            .allowEmptyShould(true)
+            .verify()
+
+    @Test
+    fun `UseCase 와 OutPort 구현 클래스를 직접 만들거나 주입받지 않는다`() =
+        classes()
+            .should(
+                object : ArchCondition<JavaClass>("UseCase·OutPort 구현 대신 포트 인터페이스에 의존한다") {
+                    override fun check(
+                        item: JavaClass,
+                        events: ConditionEvents,
+                    ) {
+                        item.directDependenciesFromSelf
+                            .filter { d ->
+                                (useCaseImpl.test(d.targetClass) || outPortImpl.test(d.targetClass)) &&
+                                    topLevel(d.targetClass) != topLevel(item)
+                            }.forEach { events.add(SimpleConditionEvent.violated(it, it.description)) }
+                    }
+                },
+            ).verify()
+
+    @Test
+    fun `필드 주입을 쓰지 않는다 (생성자 주입)`() =
+        noFields()
+            .should()
+            .beAnnotatedWith("org.springframework.beans.factory.annotation.Autowired")
             .verify()
 
     @Test

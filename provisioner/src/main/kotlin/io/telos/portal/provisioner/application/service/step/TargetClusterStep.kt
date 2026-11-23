@@ -1,5 +1,6 @@
 package io.telos.portal.provisioner.application.service.step
 
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.cluster.ClusterOutPort
 import io.telos.portal.provisioner.application.port.outbound.secrets.SecretsOutPort
 import io.telos.portal.provisioner.application.service.support.Manifests
@@ -7,6 +8,7 @@ import io.telos.portal.provisioner.application.service.support.ProvisionerSettin
 import io.telos.portal.provisioner.domain.model.ReconcileStep
 import io.telos.portal.provisioner.domain.model.StepResult
 import io.telos.portal.provisioner.domain.model.TenantSpec
+import org.springframework.stereotype.Component
 
 /**
  * 대상 클러스터의 테넌트 오브젝트 (5-4 P7 결정 A안, design.md §3.14.1). 값은 Ansible target_platform_addons 와 같다.
@@ -16,6 +18,8 @@ import io.telos.portal.provisioner.domain.model.TenantSpec
  * - Gateway 리스너 tenant-<t> 와 인증서 (GitOps 저장소가 있는 테넌트만)
  * 정책 본문은 고정 템플릿이다. 대상 클러스터 승인 정책이 이름·모양을 다시 제한한다.
  */
+@Component
+@ProvisionerEnabled
 class TargetClusterStep(
     private val cluster: ClusterOutPort,
     private val secrets: SecretsOutPort,

@@ -1,5 +1,6 @@
 package io.telos.portal.provisioner.application.service.step
 
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.cluster.ClusterOutPort
 import io.telos.portal.provisioner.application.service.support.Manifests
 import io.telos.portal.provisioner.application.service.support.ProvisionerSettings
@@ -8,8 +9,11 @@ import io.telos.portal.provisioner.domain.model.ReconcileOutcome
 import io.telos.portal.provisioner.domain.model.ReconcileStep
 import io.telos.portal.provisioner.domain.model.StepResult
 import io.telos.portal.provisioner.domain.model.TenantSpec
+import org.springframework.stereotype.Component
 
 /** 테넌트 GitOps 저장소 연결: Argo CD 읽기 key, CI 게시 key, Argo CD 저장소 ExternalSecret */
+@Component
+@ProvisionerEnabled
 class GitOpsRepositoryStep(
     private val connector: RepositoryConnector,
     private val cluster: ClusterOutPort,

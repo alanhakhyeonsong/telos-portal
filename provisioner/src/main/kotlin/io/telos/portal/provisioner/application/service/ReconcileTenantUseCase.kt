@@ -1,5 +1,6 @@
 package io.telos.portal.provisioner.application.service
 
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileTenantInPort
 import io.telos.portal.provisioner.application.port.outbound.catalog.TenantCatalogOutPort
 import io.telos.portal.provisioner.application.service.step.BuildNamespaceStep
@@ -15,7 +16,10 @@ import io.telos.portal.provisioner.domain.model.ReconcileReport
 import io.telos.portal.provisioner.domain.model.ReconcileStep
 import io.telos.portal.provisioner.domain.model.ReconcileTarget
 import io.telos.portal.provisioner.domain.model.TenantId
+import org.springframework.stereotype.Service
 
+@Service
+@ProvisionerEnabled
 class ReconcileTenantUseCase(
     private val catalog: TenantCatalogOutPort,
     private val identity: IdentityStep,

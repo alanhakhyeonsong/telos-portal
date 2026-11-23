@@ -1,5 +1,6 @@
 package io.telos.portal.provisioner.application.service.step
 
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.cluster.ClusterOutPort
 import io.telos.portal.provisioner.application.port.outbound.cluster.ResourceRef
 import io.telos.portal.provisioner.application.port.outbound.scm.ScmRepository
@@ -11,6 +12,7 @@ import io.telos.portal.provisioner.domain.model.AppSpec
 import io.telos.portal.provisioner.domain.model.ReconcileOutcome
 import io.telos.portal.provisioner.domain.model.ReconcileStep
 import io.telos.portal.provisioner.domain.model.StepResult
+import org.springframework.stereotype.Component
 
 /**
  * 앱 빌드 Job (5-4 P7 결정: 프로비저너가 앱마다 JCasC 조각 ConfigMap). Jenkins config-reload sidecar 가 읽어 JCasC 를 다시 불러온다.
@@ -19,6 +21,8 @@ import io.telos.portal.provisioner.domain.model.StepResult
  * - 테넌트 폴더와 cloud 는 build-namespace 차트의 조각이 만든다(D4). 폴더가 없으면 이 단계는 실패한다
  * - Job DSL 은 SYSTEM 권한으로 돈다. 테넌트가 쓴 값(source.repo)은 형식을 검사한 뒤 owner/name 만 넣는다
  */
+@Component
+@ProvisionerEnabled
 class CiPipelineStep(
     private val cluster: ClusterOutPort,
     private val settings: ProvisionerSettings,

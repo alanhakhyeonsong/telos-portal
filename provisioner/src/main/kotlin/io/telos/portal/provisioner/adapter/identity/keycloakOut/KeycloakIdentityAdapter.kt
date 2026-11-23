@@ -2,9 +2,13 @@ package io.telos.portal.provisioner.adapter.identity.keycloakOut
 
 import io.telos.portal.common.keycloak.KeycloakAdminClient
 import io.telos.portal.common.keycloak.KeycloakGroup
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.identity.IdentityOutPort
 import io.telos.portal.provisioner.application.port.outbound.identity.TeamGroup
+import org.springframework.stereotype.Component
 
+@Component
+@ProvisionerEnabled
 class KeycloakIdentityAdapter(
     private val client: KeycloakAdminClient,
 ) : IdentityOutPort {

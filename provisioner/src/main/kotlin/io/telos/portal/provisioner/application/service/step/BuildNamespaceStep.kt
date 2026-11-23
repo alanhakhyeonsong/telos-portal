@@ -1,5 +1,6 @@
 package io.telos.portal.provisioner.application.service.step
 
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.cluster.ClusterOutPort
 import io.telos.portal.provisioner.application.service.support.Manifests
 import io.telos.portal.provisioner.application.service.support.ProvisionerSettings
@@ -8,8 +9,11 @@ import io.telos.portal.provisioner.domain.exception.ReconcileStepException
 import io.telos.portal.provisioner.domain.model.ReconcileStep
 import io.telos.portal.provisioner.domain.model.StepResult
 import io.telos.portal.provisioner.domain.model.TenantSpec
+import org.springframework.stereotype.Component
 
 /** 빌드 네임스페이스 ConfigMap telos-build-sources. 네임스페이스는 GitOps 가 만든다(없으면 실패) */
+@Component
+@ProvisionerEnabled
 class BuildNamespaceStep(
     private val cluster: ClusterOutPort,
     private val settings: ProvisionerSettings,

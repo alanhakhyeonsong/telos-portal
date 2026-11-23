@@ -1,10 +1,14 @@
 package io.telos.portal.provisioner.adapter.secrets.openbaoOut
 
 import io.telos.portal.common.openbao.OpenBaoClient
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.secrets.MachineRole
 import io.telos.portal.provisioner.application.port.outbound.secrets.SecretsOutPort
+import org.springframework.stereotype.Component
 
 /** OpenBao 구현. 클러스터 머신 인증 마운트는 jwt-telos-<CLUSTER_ID> (ADR 0016), 서명 키는 ecdsa-p256 (5-2) */
+@Component
+@ProvisionerEnabled
 class OpenBaoSecretsAdapter(
     private val client: OpenBaoClient,
 ) : SecretsOutPort {

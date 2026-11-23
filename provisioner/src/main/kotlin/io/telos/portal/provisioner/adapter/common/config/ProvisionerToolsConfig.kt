@@ -6,24 +6,21 @@ import io.telos.portal.common.harbor.HarborClient
 import io.telos.portal.common.keycloak.KeycloakAdminClient
 import io.telos.portal.common.kubernetes.ClusterClient
 import io.telos.portal.common.openbao.OpenBaoClient
-import io.telos.portal.provisioner.adapter.cluster.kubernetesOut.KubernetesClusterAdapter
-import io.telos.portal.provisioner.adapter.git.jgitOut.JGitRepositoryAdapter
-import io.telos.portal.provisioner.adapter.identity.keycloakOut.KeycloakIdentityAdapter
-import io.telos.portal.provisioner.adapter.registry.harborOut.HarborContainerRegistryAdapter
-import io.telos.portal.provisioner.adapter.scm.githubOut.GitHubScmVendorAdapter
-import io.telos.portal.provisioner.adapter.secrets.openbaoOut.OpenBaoSecretsAdapter
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import io.telos.portal.provisioner.ProvisionerEnabled
+import io.telos.portal.provisioner.adapter.cluster.kubernetesOut.ClusterClients
+import io.telos.portal.provisioner.application.service.support.ProvisionerSettings
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.io.File
 
 /**
- * 도구 클라이언트와 OutPort 어댑터 조립. telos.provisioner.openbao-url 이 있을 때만 켠다(로컬 실행 설정).
+ * 도구 클라이언트와 대조 설정 값. 프로비저너 로컬 실행일 때만 켠다 (ADR 0022).
  * 순서: 래핑 secret_id 로 AppRole 로그인 → KV 에서 도구 계정 자격 증명 → 도구 클라이언트.
+ * 유스케이스·단계·어댑터는 여기서 만들지 않는다. 스테레오타입으로 등록되고 생성자에서 포트로 주입받는다 (CLAUDE.md §3)
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(prefix = "telos.provisioner", name = ["openbao-url"])
+@ProvisionerEnabled
 @EnableConfigurationProperties(ProvisionerToolsProperties::class)
 class ProvisionerToolsConfig {
     @Bean(destroyMethod = "revokeSelf")
@@ -36,43 +33,54 @@ class ProvisionerToolsConfig {
     }
 
     @Bean
-    fun secretsAdapter(openBao: OpenBaoClient) = OpenBaoSecretsAdapter(openBao)
-
-    @Bean
-    fun containerRegistryAdapter(
+    fun harborClient(
         props: ProvisionerToolsProperties,
         openBao: OpenBaoClient,
-    ): HarborContainerRegistryAdapter {
+    ): HarborClient {
         val c = credentials(openBao, "container-registry")
-        return HarborContainerRegistryAdapter(HarborClient(props.harborUrl, c.getValue("username"), c.getValue("password")))
+        return HarborClient(props.harborUrl, c.getValue("username"), c.getValue("password"))
     }
 
     @Bean
-    fun identityAdapter(
+    fun keycloakAdminClient(
         props: ProvisionerToolsProperties,
         openBao: OpenBaoClient,
-    ): KeycloakIdentityAdapter {
+    ): KeycloakAdminClient {
         val c = credentials(openBao, "identity")
-        return KeycloakIdentityAdapter(
-            KeycloakAdminClient(props.keycloakUrl, props.keycloakRealm, c.getValue("clientId"), c.getValue("clientSecret")),
+        return KeycloakAdminClient(props.keycloakUrl, props.keycloakRealm, c.getValue("clientId"), c.getValue("clientSecret"))
+    }
+
+    @Bean
+    fun gitHubAppClient(
+        props: ProvisionerToolsProperties,
+        openBao: OpenBaoClient,
+    ): GitHubAppClient {
+        val c = credentials(openBao, "source-control")
+        return GitHubAppClient(props.githubApiUrl, AppJwt(c.getValue("appId"), c.getValue("privateKey")))
+    }
+
+    @Bean
+    fun clusterClients(props: ProvisionerToolsProperties) =
+        ClusterClients(props.clusters.mapValues { (_, context) -> ClusterClient.fromKubeconfig(props.kubeconfig, context) })
+
+    @Bean
+    fun provisionerSettings(props: ProvisionerToolsProperties): ProvisionerSettings {
+        val s = props.settings
+        return ProvisionerSettings(
+            profile = s.profile,
+            managementCluster = s.managementCluster,
+            targetClusters = s.targetClusters,
+            deployEnvCluster = s.deployEnvCluster,
+            registryHost = s.registryHost,
+            // 기존 ConfigMap 과 같게 끝 줄바꿈 없이 (Ansible file lookup)
+            caCertificate = File(s.caCertFile).readText().trimEnd('\n'),
+            knownHosts = s.knownHosts,
+            branchProtectionRequired = s.branchProtectionRequired,
+            domain = s.domain,
+            imageVerifyAction = s.imageVerifyAction,
+            sbomVerifyAction = s.sbomVerifyAction,
         )
     }
-
-    @Bean
-    fun scmVendorAdapter(
-        props: ProvisionerToolsProperties,
-        openBao: OpenBaoClient,
-    ): GitHubScmVendorAdapter {
-        val c = credentials(openBao, "source-control")
-        return GitHubScmVendorAdapter(GitHubAppClient(props.githubApiUrl, AppJwt(c.getValue("appId"), c.getValue("privateKey"))))
-    }
-
-    @Bean
-    fun gitRepositoryAdapter(scm: GitHubScmVendorAdapter) = JGitRepositoryAdapter(scm::gitToken)
-
-    @Bean(destroyMethod = "")
-    fun clusterAdapter(props: ProvisionerToolsProperties) =
-        KubernetesClusterAdapter(props.clusters.mapValues { (_, context) -> ClusterClient.fromKubeconfig(props.kubeconfig, context) })
 
     private fun credentials(
         openBao: OpenBaoClient,

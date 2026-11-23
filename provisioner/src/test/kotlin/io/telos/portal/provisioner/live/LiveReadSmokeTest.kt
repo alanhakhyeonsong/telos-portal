@@ -5,8 +5,14 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
+import io.telos.portal.provisioner.adapter.cluster.kubernetesOut.KubernetesClusterAdapter
 import io.telos.portal.provisioner.adapter.common.config.ProvisionerToolsConfig
 import io.telos.portal.provisioner.adapter.common.config.ProvisionerToolsProperties
+import io.telos.portal.provisioner.adapter.git.jgitOut.JGitRepositoryAdapter
+import io.telos.portal.provisioner.adapter.identity.keycloakOut.KeycloakIdentityAdapter
+import io.telos.portal.provisioner.adapter.registry.harborOut.HarborContainerRegistryAdapter
+import io.telos.portal.provisioner.adapter.scm.githubOut.GitHubScmVendorAdapter
+import io.telos.portal.provisioner.adapter.secrets.openbaoOut.OpenBaoSecretsAdapter
 import io.telos.portal.provisioner.application.port.outbound.cluster.ResourceRef
 import io.telos.portal.provisioner.application.port.outbound.git.RepositoryRef
 import io.telos.portal.provisioner.application.port.outbound.scm.ScmRepository
@@ -38,14 +44,14 @@ class LiveReadSmokeTest {
         )
     private val config = ProvisionerToolsConfig()
     private val openBao = config.openBaoClient(props)
-    private val scm = config.scmVendorAdapter(props, openBao)
+    private val scm = GitHubScmVendorAdapter(config.gitHubAppClient(props, openBao))
 
     @AfterAll
     fun revoke() = openBao.revokeSelf()
 
     @Test
     fun `비밀 저장소 - 테넌트 자격 증명 키 모양 (값은 보지 않는다)`() {
-        val secrets = config.secretsAdapter(openBao)
+        val secrets = OpenBaoSecretsAdapter(openBao)
         // pull 은 5-1 이관 때 Secret 모양 그대로다. 원시 값 정리는 넘겨받기(P5)에서 한다
         secrets.read("tenants/team-sample/container-registry/pull")!!.keys shouldBe setOf(".dockerconfigjson")
         secrets.read("tenants/team-sample/container-registry/ci-push")!!.keys shouldBe setOf("username", "password")
@@ -54,7 +60,7 @@ class LiveReadSmokeTest {
 
     @Test
     fun `레지스트리 - 테넌트 프로젝트와 robot, 운영자 그룹 멤버`() {
-        val registry = config.containerRegistryAdapter(props, openBao)
+        val registry = HarborContainerRegistryAdapter(config.harborClient(props, openBao))
         val project = registry.findProject("team-sample")!!
         registry.listRobots(project).map { it.name } shouldContain "ci-push"
         registry.listGroupMembers(project).map { it.group } shouldContain "telos-viewers"
@@ -63,7 +69,7 @@ class LiveReadSmokeTest {
 
     @Test
     fun `신원 - 시스템 그룹은 보이지 않는다`() {
-        config.identityAdapter(props, openBao).findGroup("telos-operators") shouldBe null
+        KeycloakIdentityAdapter(config.keycloakAdminClient(props, openBao)).findGroup("telos-operators") shouldBe null
     }
 
     @Test
@@ -77,14 +83,14 @@ class LiveReadSmokeTest {
 
     @Test
     fun `Git - 원하는 상태(tenants 파일, app 목록)를 원격에서 읽는다`() {
-        val git = config.gitRepositoryAdapter(scm)
+        val git = JGitRepositoryAdapter(scm)
         git.readFile(RepositoryRef("git@github.com:$owner/telos-gitops.git"), "tenants/team-sample.yaml")!! shouldContain "id: team-sample"
         git.listDirectories(RepositoryRef("git@github.com:$owner/telos-gitops-team-sample.git"), "apps") shouldContain "sample-app"
     }
 
     @Test
     fun `클러스터 - 빌드 ConfigMap 과 앱 네임스페이스`() {
-        val cluster = config.clusterAdapter(props)
+        val cluster = KubernetesClusterAdapter(config.clusterClients(props))
         cluster.namespaceExists("alpha", "app-team-sample-sample-app") shouldBe true
         cluster.get("mgmt", ResourceRef("v1", "ConfigMap", "telos-build-sources", "telos-build-team-sample")) shouldNotBe null
     }

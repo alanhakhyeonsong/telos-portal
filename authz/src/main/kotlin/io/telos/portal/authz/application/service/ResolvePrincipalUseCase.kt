@@ -6,6 +6,7 @@ import io.telos.portal.authz.domain.exception.InvalidIdentityException
 import io.telos.portal.authz.domain.model.PlatformRole
 import io.telos.portal.authz.domain.model.Principal
 import io.telos.portal.authz.domain.model.TenantId
+import org.springframework.stereotype.Service
 
 /**
  * 그룹 클레임을 팀과 플랫폼 역할로 해석한다.
@@ -13,6 +14,7 @@ import io.telos.portal.authz.domain.model.TenantId
  * - 플랫폼 역할: telos-operators → OPERATOR, telos-viewers → VIEWER
  * - 기계 그룹(telos-portal-*)과 그 밖의 그룹은 무시한다. 사람 세션이 기계 그룹 권한을 얻지 않게 한다
  */
+@Service
 class ResolvePrincipalUseCase : ResolvePrincipalInPort {
     override fun resolve(claims: IdentityClaims): Principal {
         val subject = claims.subject?.takeIf { it.isNotBlank() } ?: throw InvalidIdentityException("로그인 신원에 subject 가 없다")

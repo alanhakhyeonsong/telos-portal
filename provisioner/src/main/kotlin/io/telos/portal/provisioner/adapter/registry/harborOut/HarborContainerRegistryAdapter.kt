@@ -2,6 +2,7 @@ package io.telos.portal.provisioner.adapter.registry.harborOut
 
 import io.telos.portal.common.harbor.HarborClient
 import io.telos.portal.common.harbor.HarborRobot
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.registry.ContainerRegistryOutPort
 import io.telos.portal.provisioner.application.port.outbound.registry.GroupMember
 import io.telos.portal.provisioner.application.port.outbound.registry.MemberRole
@@ -10,7 +11,10 @@ import io.telos.portal.provisioner.application.port.outbound.registry.RegistryRo
 import io.telos.portal.provisioner.application.port.outbound.registry.RobotAccess
 import io.telos.portal.provisioner.application.port.outbound.registry.RobotCredential
 import io.telos.portal.provisioner.application.port.outbound.registry.RobotSpec
+import org.springframework.stereotype.Component
 
+@Component
+@ProvisionerEnabled
 class HarborContainerRegistryAdapter(
     private val client: HarborClient,
 ) : ContainerRegistryOutPort {

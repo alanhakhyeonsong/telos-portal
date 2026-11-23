@@ -1,13 +1,17 @@
 package io.telos.portal.provisioner.application.service.step
 
+import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.secrets.MachineRole
 import io.telos.portal.provisioner.application.port.outbound.secrets.SecretsOutPort
 import io.telos.portal.provisioner.application.service.support.ProvisionerSettings
 import io.telos.portal.provisioner.domain.model.ReconcileStep
 import io.telos.portal.provisioner.domain.model.StepResult
 import io.telos.portal.provisioner.domain.model.TenantSpec
+import org.springframework.stereotype.Component
 
 /** 테넌트 서명 키, 대상 클러스터별 ESO 정책·머신 역할 (D3). 본문은 고정 템플릿이다 */
+@Component
+@ProvisionerEnabled
 class SigningAndAccessStep(
     private val secrets: SecretsOutPort,
     private val settings: ProvisionerSettings,
