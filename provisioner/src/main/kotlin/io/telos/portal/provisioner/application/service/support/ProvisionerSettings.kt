@@ -42,6 +42,13 @@ data class ProvisionerSettings(
     /** CI 엔진(Jenkins) 네임스페이스와 JCasC 조각 라벨 (차트 config-reload sidecar 가 읽는다) */
     val ciNamespace: String = "telos-jenkins",
     val ciConfigLabel: String = "jenkins-jenkins-config",
+    /**
+     * 포털 런타임 조회 (5-5, design.md §3.13.6). 대상 클러스터의 SA·조회 ClusterRole 은 Ansible 이 만들고,
+     * 프로비저너는 앱 네임스페이스마다 같은 이름 RoleBinding 으로 묶는다(VAP 가 이 모양만 허용한다)
+     */
+    val portalNamespace: String = "telos-portal",
+    val portalRuntimeRole: String = "telos-portal-runtime-read",
+    val portalRuntimeServiceAccount: String = "telos-portal-runtime",
 ) {
     val appsDomain: String get() = "apps.$domain"
     val openbaoServer: String get() = "https://openbao.ops.$domain"

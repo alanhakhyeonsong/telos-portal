@@ -105,6 +105,21 @@ class AppNamespaceStep(
                 "subjects" to listOf(mapOf("kind" to "ServiceAccount", "name" to "argocd-deployer", "namespace" to "telos-argocd")),
             ),
             mapOf(
+                "apiVersion" to "rbac.authorization.k8s.io/v1",
+                "kind" to "RoleBinding",
+                "metadata" to Manifests.meta(settings.portalRuntimeRole, ns),
+                "roleRef" to
+                    mapOf("apiGroup" to "rbac.authorization.k8s.io", "kind" to "ClusterRole", "name" to settings.portalRuntimeRole),
+                "subjects" to
+                    listOf(
+                        mapOf(
+                            "kind" to "ServiceAccount",
+                            "name" to settings.portalRuntimeServiceAccount,
+                            "namespace" to settings.portalNamespace,
+                        ),
+                    ),
+            ),
+            mapOf(
                 "apiVersion" to "v1",
                 "kind" to "ResourceQuota",
                 "metadata" to Manifests.meta("app-quota", ns),

@@ -293,4 +293,21 @@ class ReconcileStepsTest {
         applied.map { it["kind"] } shouldBe listOf("Namespace")
         result.detail!! shouldContain "RoleBinding"
     }
+
+    @Test
+    fun `앱 네임스페이스 - 포털 런타임 조회 RoleBinding 은 조회 ClusterRole 을 포털 런타임 SA 에게만 묶는다`() {
+        val cluster = mockk<ClusterOutPort>()
+        val secrets = mockk<SecretsOutPort>(relaxed = true)
+        val applied = mutableListOf<Map<String, Any?>>()
+        every { cluster.namespaceExists("alpha", "app-team-a-web") } returns true
+        every { cluster.apply("alpha", capture(applied), false) } returns ApplyOutcome.UNCHANGED
+        every { secrets.read(any()) } returns mapOf("namespaces" to "app-team-a-web")
+        val app = AppSpec(TenantId("team-a"), AppName("web"), listOf("team-a"), listOf("alpha"), null)
+        AppNamespaceStep(cluster, secrets, settings).run(app, false)
+        val rb = applied.single { it["kind"] == "RoleBinding" && (it["metadata"] as Map<*, *>)["name"] == "telos-portal-runtime-read" }
+        (rb["metadata"] as Map<*, *>)["namespace"] shouldBe "app-team-a-web"
+        rb["roleRef"] shouldBe
+            mapOf("apiGroup" to "rbac.authorization.k8s.io", "kind" to "ClusterRole", "name" to "telos-portal-runtime-read")
+        rb["subjects"] shouldBe listOf(mapOf("kind" to "ServiceAccount", "name" to "telos-portal-runtime", "namespace" to "telos-portal"))
+    }
 }
