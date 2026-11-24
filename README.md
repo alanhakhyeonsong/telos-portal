@@ -22,7 +22,7 @@ flowchart LR
 
 | 경로 | 내용 |
 |---|---|
-| `frontend/` (예정) | FE (React + TypeScript, Vite). API 계약(OpenAPI)에서 타입을 만든다. 5-5 에서 더한다 |
+| `frontend/` | FE (React + TypeScript, Vite, React Router, TanStack Query, Radix). API 타입은 BE OpenAPI 문서에서 만든다. 명령은 CLAUDE.md §6·§7 |
 | `build-logic/` | 컨벤션 플러그인 `telos.kotlin-conventions`, `telos.spring-library-conventions`, `telos.architecture-conventions`, `telos.spring-app-conventions` |
 | `gradle/libs.versions.toml` | 버전 카탈로그. 버전은 여기서만 정한다 |
 | `provisioner/` | 업무 모듈. 헥사고날 레이어·이름 규칙을 공통 ArchUnit 규칙(`core/test-architecture`)이 빌드에서 강제한다 |

@@ -24,7 +24,7 @@ telos-portal/
 ├── runtime/               # 업무 모듈: 런타임 조회 (5-5 P5d, 대상 클러스터 조회 SA)
 ├── catalog/               # (5-5, 첫 코드가 들어갈 때 만든다) 앱·저장소 연결
 ├── portal-app/             # 실행 jar. 업무 모듈을 조립한다
-└── frontend/               # (5-5) React + TypeScript, Vite
+└── frontend/               # (5-5 P6) React + TypeScript, Vite. 화면 시험은 Playwright
 ```
 
 ## 3. 패키지 규칙 (업무 모듈)
@@ -164,7 +164,7 @@ io.telos.portal.<모듈>/
 
 \* 프로비저너 대조 단계 코드는 지금 관리 API 에서 problem+json 이 아니라 대조 보고서(422)의 `failure.code` 로 나간다. 표의 상태는 같은 코드를 요청 처리 중 바로 던질 때의 매핑이다. 팀 관리자 앱 대조 `POST /api/teams/{team}/apps/{app}/reconcile`(5-5 P5f)은 실패 단계 코드를 이 표대로 problem+json 으로 준다. 운영 대조 `POST /api/platform/.../reconcile`(5-5 P5g)은 관리 API 와 같이 대조 보고서(실패 있으면 422)를 준다.
 
-- 알려진 모호한 경우(FE 를 만들 때 분기를 정한다, 5-5 P6): 로그아웃 뒤 `/api` POST 는 CSRF 쿠키가 지워져 401 이 아니라 403 `CSRF_INVALID` 다. 그룹 클레임은 있는데 subject·사용자 이름이 빠진 세션은 401 `INVALID_IDENTITY` 라, "401 이면 로그인" 으로만 분기하면 SSO 가 같은 토큰을 돌려줘 반복될 수 있다.
+- 모호했던 경우와 FE 분기(5-5 P6 에서 정함): 로그아웃 뒤 `/api` POST 는 CSRF 쿠키가 지워져 401 이 아니라 403 `CSRF_INVALID` 다. FE 는 `GET /api/me` 로 토큰을 새로 받아 한 번만 다시 보낸다. 그룹 클레임은 있는데 subject·사용자 이름이 빠진 세션은 401 `INVALID_IDENTITY` 다. FE 는 401 이면 자동으로 로그인으로 보내지 않고 로그인 화면(버튼)을 보여 반복을 막는다.
 
 **성공 응답**
 - 봉투(`{data, error}`) 없이 리소스를 그대로 준다. 응답 타입은 `adapter/<기능>/restIn/<기능>Responses.kt` 의 `*Response` 이고 도메인 모델을 그대로 내보내지 않는다(ArchUnit).
@@ -192,7 +192,27 @@ io.telos.portal.<모듈>/
 - 브라우저는 토큰을 갖지 않는다. `portal-api` 가 BFF 로 OIDC 로그인을 맡고 HttpOnly 세션 쿠키만 준다. 상태를 바꾸는 요청에는 CSRF 토큰을 붙인다. 도구 계정·토큰도 브라우저에 내려보내지 않는다(design.md §3.11.5).
 - BE·FE 는 배포 단위가 따로다. FE 가 쓰는 API 를 BE 가 먼저 깨지 않는다(추가는 자유, 제거·의미 변경은 FE 가 옮긴 뒤).
 - 다른 팀 리소스는 404, 자기 팀 리소스에서 권한이 없으면 403 이다. 화면은 둘을 다르게 다룬다(design.md §3.13.5).
-- 실행 모듈 프로필: `local` 은 프로비저너만(DB·세션 자동 설정 끔, 관리 API 외 거부), `portal-local` 은 BFF 로컬 개발. 포털 DB 스키마는 `portal-app` 의 Flyway(`db/migration`)가 소유한다.
+- 실행 모듈 프로필: `local` 은 프로비저너만(DB·세션 자동 설정 끔, 관리 API 외 거부, 프로필 그룹으로 `provisioner` 를 함께 켠다), `portal-local` 은 BFF 로컬 개발, `provisioner` 는 프로비저너 도구 설정(`portal-local,provisioner` 로 BFF 와 함께 켤 수 있다. 이때 인증 없는 관리 API 는 닫힌다). 포털 DB 스키마는 `portal-app` 의 Flyway(`db/migration`)가 소유한다.
+
+**구조와 규칙 (P6)**
+
+| 경로 | 내용 |
+|---|---|
+| `src/api/` | `client.ts`(openapi-fetch, CSRF 헤더, 오류 → `ApiError`), `queries.ts`(TanStack Query 훅과 키), `sse.ts`(로그 SSE), `schema.d.ts`(생성 파일) |
+| `src/design/` | 디자인 토큰(`tokens.css`, 밝음·어두움)과 공통 컴포넌트(`components/`). 색·간격·모서리는 토큰 이름으로만 쓴다 |
+| `src/features/<화면>/` | 화면과 그 CSS Module. 화면 하나가 쓰는 하위 컴포넌트는 같은 폴더에 둔다 |
+| `src/lib/` | 상태 문구·색(`status.ts`), 시각·크기 표기(`format.ts`), 화면 판정 TRN(`authz.ts`) |
+| `openapi/portal-api.json` | BE 문서 사본(커밋한다). FE 는 BE 없이도 빌드된다 |
+| `e2e/` | Playwright 역할별 화면 시험. API 는 `mock.ts` 가 역할표(§3.13.5)대로 흉내 낸다 |
+
+- API 가 바뀌면 `./gradlew :portal-app:test --tests '*OpenApiDocTest'` 뒤 `npm run api:sync` 로 사본과 타입을 함께 갱신한다. Kotlin DTO 는 null 이 아닌 필드가 늘 있어 생성 타입은 필드를 모두 필수로 보고, null 가능 필드만 `| null` 이다.
+- 화면 판정: 탭·메뉴는 그 제품에 허용 액션이 있을 때만 보이고, 버튼은 권한이나 상태가 맞지 않으면 보이되 비활성(`GuardedButton`, 툴팁에 사유)이다. 운영 메뉴와 다른 팀 리소스는 숨긴다.
+- 422 대조 보고서는 오류가 아니라 결과다(`reconcileReport`). 롤백 대상은 BE `RollbackPlanner` 와 같은 규칙(지금 것이 아닌 `DEPLOYED`, GitOps 리비전 있음)으로만 고른다.
+- 로그(빌드·Pod)는 텍스트 노드로만 넣는다(`dangerouslySetInnerHTML` 금지). 외부 링크(PR)는 `noopener,noreferrer` 로 연다.
+- 로그아웃은 `POST /logout` + `Accept: application/json` → `{redirectUrl}` 로 브라우저를 옮긴다(fetch 는 Keycloak 으로 가는 302 를 따라가지 못한다).
+- CSS Module 안에서 서로 다른 요소에 같은 상태 클래스(`.done`, `.now`)를 쓰지 않는다. 합성 선택자(`.a.done`)가 다른 요소에 새어 나간다(배포 타임라인에서 겪음).
+- React 규칙(eslint react-hooks 7): 렌더 중 ref 쓰기, effect 안의 동기 setState 를 쓰지 않는다. 상태를 비울 때는 `key` 로 다시 붙이고, 비동기 흐름은 이벤트 처리기 안에서 이어간다.
+- 의존성은 정확한 버전으로 고정하고(`.npmrc save-exact`) 설치는 `npm ci` 다. 새 패키지는 나온 지 2주 넘은 버전을 쓴다. TypeScript 는 typescript-eslint·openapi-typescript 가 5.x 까지만 지원해 5.9 다.
 
 ## 7. 명령과 확인
 
@@ -208,6 +228,14 @@ make provision                     # 드라이런 (기본)
 make provision DRY_RUN=false       # 적용
 make verify-provisioner            # 등록, 멱등, 빌드·배포, 테넌트 간 거부
 make portal-dev                    # BFF 로컬 개발 실행 (127.0.0.1:18080, 프로필 portal-local, Ctrl-C 로 끝낸다)
+make portal-dev WEB=true           # FE 개발 서버(127.0.0.1:18080)와 BFF(18081)를 함께 (Vite 가 /api·로그인 경로를 넘긴다)
+make portal-dev PROVISIONER=true   # 대조 실행(운영·팀 관리자 앱 대조)까지 켠다
+
+# FE (frontend/, Node 는 mise.toml 버전)
+cd frontend && npm ci
+npm run check                      # eslint, tsc, vitest, vite build
+npm run e2e                        # Playwright 역할별 화면 시험 (처음 한 번 npx playwright install chromium)
+npm run api:sync                   # BE OpenAPI 문서 → openapi/ 사본, src/api/schema.d.ts
 ```
 
 - 단계·어댑터를 바꾼 뒤에는 드라이런 결과를 먼저 보고, 적용 뒤 두 번째 실행 변경 0을 확인한다.
