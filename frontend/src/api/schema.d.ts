@@ -128,6 +128,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/teams/{team}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["members"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/teams/{team}/apps/{app}/images": {
         parameters: {
             query?: never;
@@ -373,6 +389,23 @@ export interface components {
             reports: components["schemas"]["ReconcileResponse"][];
             /** Format: int32 */
             failures: number;
+        };
+        MemberResponse: {
+            kind: string;
+            name: string;
+            roles: string[];
+            policies: string[];
+        };
+        RoleResponse: {
+            name: string;
+            inherits: string | null;
+        };
+        TeamMembersResponse: {
+            team: string;
+            policyRevision: string | null;
+            teamGroup: string;
+            members: components["schemas"]["MemberResponse"][];
+            roles: components["schemas"]["RoleResponse"][];
         };
         CursorPageImageResponse: {
             items: components["schemas"]["ImageResponse"][];
@@ -802,6 +835,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReconcileAllResponse"];
+                };
+            };
+        };
+    };
+    members: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamMembersResponse"];
                 };
             };
         };

@@ -129,3 +129,22 @@ test('좁은 화면에서도 가로로 넘치지 않는다 @mobile', async ({ pa
     expect(overflow, path).toBeLessThanOrEqual(0)
   }
 })
+
+test('조회자: 구성원 메뉴에서 팀의 역할별 구성원과 제한 정책을 본다 @mobile', async ({ page }) => {
+  await mockApi(page, 'viewer')
+  await page.goto('/apps')
+  await page.getByRole('link', { name: '구성원' }).first().click()
+  await expect(page).toHaveURL(/\/teams\/team-a\/members$/)
+  await expect(page.getByRole('heading', { name: /팀 관리자/ })).toBeVisible()
+  await expect(page.getByTestId('member-USER-dev')).toContainText('제한 no-prod-logs')
+  await expect(page.getByTestId('member-GROUP-tenant-team-a')).toContainText('팀 전원')
+})
+
+test('운영자에게는 구성원 메뉴가 없고, 다른 팀 구성원 주소는 찾을 수 없다', async ({ page }) => {
+  await mockApi(page, 'operator')
+  await page.goto('/platform')
+  await expect(page.getByTestId('tenant-team-a')).toBeVisible()
+  await expect(page.getByRole('link', { name: '구성원' })).toHaveCount(0)
+  await page.goto('/teams/team-a/members')
+  await expect(page.getByRole('heading', { name: '찾는 화면이 없어요' })).toBeVisible()
+})

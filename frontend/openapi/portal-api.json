@@ -339,6 +339,32 @@
         }
       }
     },
+    "/api/teams/{team}/members" : {
+      "get" : {
+        "tags" : [ "team-members-controller" ],
+        "operationId" : "members",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamMembersResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/teams/{team}/apps/{app}/images" : {
       "get" : {
         "tags" : [ "image-controller" ],
@@ -967,6 +993,66 @@
           "failures" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "MemberResponse" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "roles" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "policies" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "RoleResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "inherits" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "TeamMembersResponse" : {
+        "type" : "object",
+        "properties" : {
+          "team" : {
+            "type" : "string"
+          },
+          "policyRevision" : {
+            "type" : [ "string", "null" ]
+          },
+          "teamGroup" : {
+            "type" : "string"
+          },
+          "members" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MemberResponse"
+            }
+          },
+          "roles" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RoleResponse"
+            }
           }
         }
       },

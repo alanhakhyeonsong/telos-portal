@@ -12,6 +12,7 @@ export const keys = {
   runtime: (team: string, app: string, env: string) => ['runtime', team, app, env] as const,
   connection: (team: string, app: string) => ['connection', team, app] as const,
   tenants: ['tenants'] as const,
+  members: (team: string) => ['members', team] as const,
 }
 
 type AppPath = { team: string; app: string }
@@ -123,6 +124,15 @@ export function useTenants(enabled: boolean) {
     queryKey: keys.tenants,
     enabled,
     queryFn: () => call(() => api.GET('/api/platform/tenants')),
+  })
+}
+
+/** 팀 구성원 (iam:Read). 원본은 정책 바인딩이다 */
+export function useMembers(team: string | undefined) {
+  return useQuery({
+    queryKey: keys.members(team ?? ''),
+    enabled: Boolean(team),
+    queryFn: () => call(() => api.GET('/api/teams/{team}/members', { params: { path: { team: team ?? '' } } })),
   })
 }
 

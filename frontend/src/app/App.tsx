@@ -28,6 +28,7 @@ export const routes = [
           { path: 'apps', element: page(() => import('@/features/apps/AppListPage'), 'AppListPage') },
           { path: 'apps/:team/:app', element: page(() => import('@/features/apps/AppDetailPage'), 'AppDetailPage') },
           { path: 'apps/:team/:app/connection', element: page(() => import('@/features/connect/ConnectionPage'), 'ConnectionPage') },
+          { path: 'teams/:team/members', element: page(() => import('@/features/members/MembersPage'), 'MembersPage') },
           { path: 'connect', element: page(() => import('@/features/connect/ConnectPage'), 'ConnectPage') },
           { path: 'platform', element: page(() => import('@/features/platform/PlatformPage'), 'PlatformPage') },
           { path: '*', element: <NotFoundPage /> },

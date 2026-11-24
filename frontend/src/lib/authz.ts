@@ -10,6 +10,8 @@ export const trn = {
   app: (cluster: string, team: string, app: string) => `trn:telos:${cluster}:${team}:app/${app}`,
   /** 팀에 새 앱을 연결할 수 있는지 (정책은 app/* 에 걸려 있어 이름 하나로 판정한다) */
   teamConnect: (team: string) => `trn:telos:${MANAGEMENT_CLUSTER}:${team}:app/connect-preview`,
+  /** 팀 구성원 (정책 원본이 Management 의 포털에 있다) */
+  teamMembers: (team: string) => `trn:telos:${MANAGEMENT_CLUSTER}:${team}:iam/members`,
   platform: () => `trn:telos:${MANAGEMENT_CLUSTER}:*:platform/tenants`,
 }
 

@@ -116,6 +116,28 @@ export async function mockApi(page: Page, role: Role | null): Promise<Recorded[]
         failure: null,
       })
 
+    const members = /^\/api\/teams\/([^/]+)\/members$/.exec(path)
+    if (members) {
+      if (members[1] !== TEAM) return problem(404, 'NOT_FOUND', '없음')
+      if (role === 'operator') return problem(403, 'ACCESS_DENIED', '권한 없음')
+      return json({
+        team: TEAM,
+        policyRevision: 'abc',
+        teamGroup: `tenant-${TEAM}`,
+        members: [
+          { kind: 'USER', name: 'admin', roles: ['team-admin'], policies: [] },
+          { kind: 'USER', name: 'dev', roles: ['developer'], policies: ['no-prod-logs'] },
+          { kind: 'GROUP', name: `tenant-${TEAM}`, roles: ['viewer'], policies: [] },
+        ],
+        roles: [
+          { name: 'team-admin', inherits: 'release-manager' },
+          { name: 'release-manager', inherits: 'developer' },
+          { name: 'developer', inherits: 'viewer' },
+          { name: 'viewer', inherits: null },
+        ],
+      })
+    }
+
     const m = /^\/api\/teams\/([^/]+)\/apps(?:\/([^/]+))?(\/.*)?$/.exec(path)
     if (!m) return problem(404, 'NOT_FOUND', '없음')
     const [, team, app, rest = ''] = m
