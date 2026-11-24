@@ -1,12 +1,19 @@
 .gradle/
-build/
+# Gradle 산출물. 루트 기준으로만 무시한다(소스 패키지 이름이 build 인 경우가 있다: delivery adapter/build, port/inbound/build)
+/build/
+/*/build/
+/core/*/build/
 .kotlin/
 .idea/
 *.iml
-out/
+/out/
+/*/out/
+/core/*/out/
 .DS_Store
 # 로컬 상태(비밀값)는 저장소 밖 $HOME/.telos/<프로필>/ 에 둔다
 # IDE(Eclipse·VS Code Java) 빌드 산출물
-bin/
+/bin/
+/*/bin/
+/core/*/bin/
 # HTTP Client 비밀값 (세션 쿠키, CSRF 토큰)
 http/http-client.private.env.json
