@@ -1,0 +1,72 @@
+package io.telos.portal.common.argocd
+
+import io.telos.portal.common.http.JsonHttp
+import tools.jackson.databind.JsonNode
+import java.time.Instant
+
+/**
+ * Argo CD 조회 클라이언트 (포털 조회 계정 telos-portal-cd-read, Keycloak OIDC 토큰, 5-5 P1). 인증은 Bearer 토큰 공급자로 받는다.
+ * 2026-11-24 실측(v3, 다중 소스 Application): status.sync.revisions 는 spec.sources 와 같은 순서다(차트 버전, values 저장소 커밋).
+ * values 저장소 리비전은 그 저장소 main 의 최신 커밋이라 앱과 관계없는 커밋일 수도 있다
+ */
+class ArgoCdClient(
+    baseUrl: String,
+    bearer: () -> String,
+) {
+    private val http = JsonHttp(baseUrl, { mapOf("Authorization" to "Bearer ${bearer()}") })
+
+    /** 라벨 선택자에 맞는 Application. 조회 권한 밖의 Application 은 Argo CD 가 빼고 준다 */
+    fun applications(selector: String): List<ArgoApplication> =
+        http
+            .send("GET", "/api/v1/applications?selector=${JsonHttp.encode(selector)}")
+            .json()
+            .path("items")
+            .values()
+            .map(::toApplication)
+
+    /**
+     * 이름으로 Application 하나. 없거나 조회 권한 밖이면 null.
+     * Argo CD 는 권한 밖 Application 의 존재를 알리지 않으려고 없는 이름에도 403 을 준다 (2026-11-24 실측)
+     */
+    fun application(name: String): ArgoApplication? {
+        val r = http.send("GET", "/api/v1/applications/${JsonHttp.encode(name)}", accept = setOf(FORBIDDEN, NOT_FOUND))
+        return if (r.status == FORBIDDEN || r.status == NOT_FOUND) null else toApplication(r.json())
+    }
+
+    private fun toApplication(a: JsonNode): ArgoApplication {
+        val status = a.path("status")
+        val spec = a.path("spec")
+        val sources =
+            if (spec.has("sources")) {
+                spec["sources"].values().map { ArgoSource(it.path("repoURL").asString(""), it.text("ref")) }
+            } else {
+                listOf(ArgoSource(spec.path("source").path("repoURL").asString(""), null))
+            }
+        val sync = status.path("sync")
+        return ArgoApplication(
+            name = a["metadata"]["name"].asString(),
+            labels = a["metadata"].path("labels").properties().associate { (k, v) -> k to v.asString() },
+            sources = sources,
+            syncStatus = sync.text("status"),
+            syncRevisions =
+                if (sync.has(
+                        "revisions",
+                    )
+                ) {
+                    sync["revisions"].values().map { it.asString() }
+                } else {
+                    listOfNotNull(sync.text("revision"))
+                },
+            healthStatus = status.path("health").text("status"),
+            operationPhase = status.path("operationState").text("phase"),
+            reconciledAt = status.text("reconciledAt")?.let(Instant::parse),
+        )
+    }
+
+    private fun JsonNode.text(field: String): String? = path(field).takeUnless { it.isNull || it.isMissingNode }?.asString()
+
+    private companion object {
+        const val FORBIDDEN = 403
+        const val NOT_FOUND = 404
+    }
+}

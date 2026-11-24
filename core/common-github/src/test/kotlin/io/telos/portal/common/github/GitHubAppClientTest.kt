@@ -146,4 +146,32 @@ class GitHubAppClientTest {
         val pkcs1 = pkcs8.copyOfRange(i, i + n)
         return "-----BEGIN RSA PRIVATE KEY-----\n" + Base64.getMimeEncoder().encodeToString(pkcs1) + "\n-----END RSA PRIVATE KEY-----\n"
     }
+
+    @Test
+    fun `파일 원문은 raw 형식으로 읽고 없으면 null 이다`() {
+        server.stubFor(
+            get(urlEqualTo("/repos/o/telos-gitops-team-sample/contents/apps/sample-app/envs/alpha/values-image.yaml?ref=98bf2c1"))
+                .withHeader("Accept", matching("application/vnd\\.github\\.raw\\+json"))
+                .withHeader("Authorization", matching("Bearer ghs_x"))
+                .willReturn(aResponse().withBody("trace:\n  sourceSha: abc\n")),
+        )
+        server.stubFor(
+            get(urlEqualTo("/repos/o/telos-gitops-team-sample/contents/apps/nope/values-image.yaml?ref=98bf2c1"))
+                .willReturn(aResponse().withStatus(404).withBody("""{"message":"Not Found"}""")),
+        )
+        client.rawFile(77, "o", "telos-gitops-team-sample", "apps/sample-app/envs/alpha/values-image.yaml", "98bf2c1") shouldBe
+            "trace:\n  sourceSha: abc\n"
+        client.rawFile(77, "o", "telos-gitops-team-sample", "apps/nope/values-image.yaml", "98bf2c1") shouldBe null
+    }
+
+    @Test
+    fun `커밋 관계는 compare status 이고 없는 커밋은 null 이다`() {
+        server.stubFor(
+            get(urlEqualTo("/repos/o/r/compare/aaa...bbb?per_page=1"))
+                .willReturn(aResponse().withBody("""{"status":"ahead","ahead_by":2,"behind_by":0}""")),
+        )
+        server.stubFor(get(urlEqualTo("/repos/o/r/compare/000...bbb?per_page=1")).willReturn(aResponse().withStatus(404)))
+        client.compareStatus(77, "o", "r", "aaa", "bbb") shouldBe "ahead"
+        client.compareStatus(77, "o", "r", "000", "bbb") shouldBe null
+    }
 }

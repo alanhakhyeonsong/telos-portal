@@ -43,7 +43,8 @@ class JsonHttp(
                 .header("Accept", JSON)
                 .method(method, payload)
         if (body != null) builder.header("Content-Type", contentType)
-        (headers() + extra).forEach { (k, v) -> builder.header(k, v) }
+        // 같은 이름은 뒤 값으로 바꾼다 (extra 의 Accept 가 기본 JSON 을 대신한다)
+        (headers() + extra).forEach { (k, v) -> builder.setHeader(k, v) }
         val response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString())
         val status = response.statusCode()
         if (status !in SUCCESS && status !in accept) {

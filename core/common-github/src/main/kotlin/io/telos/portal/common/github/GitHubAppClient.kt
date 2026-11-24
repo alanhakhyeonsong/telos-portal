@@ -75,6 +75,45 @@ class GitHubAppClient(
         return GitHubDeployKey(k["id"].asLong(), k["title"].asString(), k["key"].asString(), k["read_only"].asBoolean())
     }
 
+    /**
+     * 저장소 파일 원문 (contents API, raw 형식). ref 는 커밋 SHA·브랜치. 파일·ref 가 없으면 null.
+     * 2026-11-24 실측: 설치 토큰으로 200 과 파일 원문, 없는 경로 404
+     */
+    fun rawFile(
+        installationId: Long,
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String,
+    ): String? {
+        val segments = path.split('/').joinToString("/") { enc(it) }
+        val r =
+            api { token(installationId) }.send(
+                "GET",
+                "/repos/${enc(owner)}/${enc(repo)}/contents/$segments?ref=${enc(ref)}",
+                accept = setOf(NOT_FOUND),
+                extra = mapOf("Accept" to RAW),
+            )
+        return if (r.status == NOT_FOUND) null else r.body
+    }
+
+    /**
+     * 두 커밋의 관계 (compare API status: ahead, behind, identical, diverged). head 가 base 를 포함하면 ahead 또는 identical 이다.
+     * 커밋이 없으면 null. 2026-11-24 실측: 없는 커밋 404
+     */
+    fun compareStatus(
+        installationId: Long,
+        owner: String,
+        repo: String,
+        base: String,
+        head: String,
+    ): String? {
+        val r =
+            api { token(installationId) }
+                .send("GET", "/repos/${enc(owner)}/${enc(repo)}/compare/${enc(base)}...${enc(head)}?per_page=1", accept = setOf(NOT_FOUND))
+        return if (r.status == NOT_FOUND) null else r.json().path("status").asString(null)
+    }
+
     /** Git HTTPS 읽기(JGit)용 설치 토큰. 사용자 이름은 x-access-token */
     fun token(installationId: Long): String {
         val cached = tokens[installationId]
@@ -94,6 +133,7 @@ class GitHubAppClient(
 
     private companion object {
         const val API_VERSION = "2022-11-28"
+        const val RAW = "application/vnd.github.raw+json"
         const val NOT_FOUND = 404
         const val REFRESH_BEFORE_SECONDS = 300L
 
