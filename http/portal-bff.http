@@ -82,6 +82,26 @@ POST {{baseUrl}}/api/teams/team-sample/apps/sample-app/reconcile
 Cookie: TELOS_SESSION={{session}}; XSRF-TOKEN={{xsrf}}
 X-XSRF-TOKEN: {{xsrf}}
 
+### 운영 > 테넌트 목록 (platform:Read, 운영자). 원본은 Argo CD 테넌트 프로젝트 tenant-<id>
+GET {{baseUrl}}/api/platform/tenants
+Cookie: TELOS_SESSION={{session}}
+
+### 운영 > 테넌트 대조 (platform:Reconcile). 기본은 드라이런이고 dryRun=false 일 때만 적용한다. 실패가 있으면 422 와 대조 보고서
+### 프로비저너를 켠 실행(make portal-dev PROVISIONER=true)에서만 동작한다. 꺼져 있으면 503 PROVISIONER_DISABLED, 적용이 겹치면 409 RECONCILE_IN_PROGRESS
+POST {{baseUrl}}/api/platform/tenants/team-sample/reconcile?dryRun=true
+Cookie: TELOS_SESSION={{session}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+### 운영 > 앱 대조 (platform:Reconcile)
+POST {{baseUrl}}/api/platform/tenants/team-sample/apps/sample-app/reconcile?dryRun=true
+Cookie: TELOS_SESSION={{session}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+### 운영 > 전체 대조 (platform:Reconcile). failures 는 실패한 대상 수
+POST {{baseUrl}}/api/platform/reconcile?dryRun=true
+Cookie: TELOS_SESSION={{session}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
 ### 오류 형식 확인: 미인증 → 401 UNAUTHENTICATED
 GET {{baseUrl}}/api/me
 
