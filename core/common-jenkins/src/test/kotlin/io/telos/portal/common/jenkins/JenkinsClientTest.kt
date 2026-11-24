@@ -4,6 +4,7 @@ import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import com.github.tomakehurst.wiremock.client.WireMock.equalTo
 import com.github.tomakehurst.wiremock.client.WireMock.get
+import com.github.tomakehurst.wiremock.client.WireMock.post
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import io.kotest.matchers.nulls.shouldBeNull
@@ -73,6 +74,75 @@ class JenkinsClientTest {
                 ),
         )
         client.artifactJson(path, 42, "deploy.json")!!["gitopsCommit"].asString() shouldBe "abc"
+    }
+
+    @Test
+    fun `실행은 큐 항목 ID, 큐 항목은 시작되면 빌드 번호를 준다`() {
+        server.stubFor(
+            post(urlPathEqualTo("/job/team-sample/job/sample-app/job/main/buildWithParameters"))
+                .withQueryParam("delay", equalTo("0sec"))
+                .willReturn(aResponse().withStatus(201).withHeader("Location", "https://jenkins.ops.telos.internal/queue/item/82/")),
+        )
+        server.stubFor(
+            get(urlPathEqualTo("/queue/item/82/api/json")).willReturn(
+                aResponse().withBody(
+                    """{"_class":"hudson.model.Queue${'$'}LeftItem","id":82,"blocked":false,"buildable":false,"cancelled":false,"why":null,
+                       "task":{"name":"main","url":"https://jenkins.ops.telos.internal/job/team-sample/job/sample-app/job/main/"},
+                       "executable":{"_class":"org.jenkinsci.plugins.workflow.job.WorkflowRun","number":9}}""",
+                ),
+            ),
+        )
+        server.stubFor(
+            get(urlPathEqualTo("/queue/item/83/api/json"))
+                .willReturn(
+                    aResponse().withBody("""{"id":83,"cancelled":false,"why":"Waiting for next available executor","executable":null}"""),
+                ),
+        )
+        server.stubFor(get(urlPathEqualTo("/queue/item/1/api/json")).willReturn(aResponse().withStatus(404)))
+        server.stubFor(
+            post(urlPathEqualTo("/job/team-sample/job/nope/job/main/buildWithParameters")).willReturn(aResponse().withStatus(404)),
+        )
+        client.buildWithParameters(path) shouldBe 82
+        client.buildWithParameters(listOf("team-sample", "nope", "main")).shouldBeNull()
+        client.queueItem(82) shouldBe
+            JenkinsQueueItem(82, false, 9, "https://jenkins.ops.telos.internal/job/team-sample/job/sample-app/job/main/")
+        client.queueItem(83) shouldBe JenkinsQueueItem(83, false, null, "")
+        client.queueItem(1).shouldBeNull()
+    }
+
+    @Test
+    fun `중단은 302 면 true, 없는 빌드는 false 다`() {
+        server.stubFor(post(urlPathEqualTo("/job/team-sample/job/sample-app/job/main/9/stop")).willReturn(aResponse().withStatus(302)))
+        server.stubFor(post(urlPathEqualTo("/job/team-sample/job/sample-app/job/main/99999/stop")).willReturn(aResponse().withStatus(404)))
+        client.stop(path, 9) shouldBe true
+        client.stop(path, 99999) shouldBe false
+    }
+
+    @Test
+    fun `로그는 X-Text-Size 를 다음 위치로, X-More-Data 로 진행 중을 안다`() {
+        server.stubFor(
+            get(urlPathEqualTo("/job/team-sample/job/sample-app/job/main/42/logText/progressiveText"))
+                .withQueryParam("start", equalTo("0"))
+                .willReturn(aResponse().withHeader("X-Text-Size", "11").withHeader("X-More-Data", "true").withBody("hello\nworld")),
+        )
+        server.stubFor(
+            get(urlPathEqualTo("/job/team-sample/job/sample-app/job/main/42/logText/progressiveText"))
+                .withQueryParam("start", equalTo("11"))
+                .willReturn(aResponse().withHeader("X-Text-Size", "11").withBody("")),
+        )
+        server.stubFor(
+            get(
+                urlPathEqualTo("/job/team-sample/job/sample-app/job/main/9999/logText/progressiveText"),
+            ).willReturn(aResponse().withStatus(404)),
+        )
+        val first = client.progressiveText(path, 42, 0)!!
+        first.text shouldBe "hello\nworld"
+        first.next shouldBe 11
+        first.more shouldBe true
+        val last = client.progressiveText(path, 42, 11)!!
+        last.more shouldBe false
+        last.text shouldBe ""
+        client.progressiveText(path, 9999, 0).shouldBeNull()
     }
 
     private companion object {

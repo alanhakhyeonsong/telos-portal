@@ -29,3 +29,30 @@ data class HarborMember(
     val group: String,
     val roleId: Int,
 )
+
+data class HarborArtifact(
+    val digest: String,
+    val mediaType: String,
+    val tags: List<String>,
+    /** ISO-8601 (예: 2026-11-23T13:14:38.642Z) */
+    val pushTime: String,
+    val size: Long,
+    /** accessory 종류 (예: signature.cosign) */
+    val accessoryTypes: List<String>,
+    val vulnerabilities: HarborVulnerabilities?,
+)
+
+data class HarborArtifactPage(
+    val items: List<HarborArtifact>,
+    val hasNext: Boolean,
+)
+
+data class HarborVulnerabilities(
+    val status: String,
+    val severity: String,
+    val critical: Int,
+    val high: Int,
+    val medium: Int,
+    val low: Int,
+    val total: Int,
+)

@@ -1,6 +1,7 @@
 package io.telos.portal.common.jenkins
 
 import io.telos.portal.common.http.JsonHttp
+import io.telos.portal.common.http.ToolApiException
 import tools.jackson.databind.JsonNode
 import java.time.Instant
 
@@ -55,9 +56,72 @@ class JenkinsClient(
         return if (r.status == NOT_FOUND) null else r.json()
     }
 
+    /**
+     * 파라미터 Job 실행(기본값). 큐 항목 ID 를 돌려준다. Job 이 없으면 null.
+     * delay=0sec: 대기 시간 안의 같은 Job 요청을 Jenkins 가 합치지 않게 한다(2026-11-24 실측: 연달아 부르면 큐 항목이 따로 생긴다)
+     */
+    fun buildWithParameters(jobPath: List<String>): Long? {
+        val r = http.send("POST", "${job(jobPath)}/buildWithParameters?delay=0sec", accept = setOf(NOT_FOUND))
+        if (r.status == NOT_FOUND) return null
+        val location = r.header("Location") ?: throw ToolApiException("POST", "${job(jobPath)}/buildWithParameters", r.status)
+        return QUEUE_ID
+            .find(location)
+            ?.groupValues
+            ?.get(1)
+            ?.toLong()
+            ?: throw ToolApiException("POST", "${job(jobPath)}/buildWithParameters", r.status)
+    }
+
+    /** 큐 항목. 빌드가 시작되면 executableNumber 가 있다. 항목이 큐에서 지워졌으면(시작 뒤 몇 분) null */
+    fun queueItem(id: Long): JenkinsQueueItem? {
+        val r = http.send("GET", "/queue/item/$id/api/json", accept = setOf(NOT_FOUND))
+        if (r.status == NOT_FOUND) return null
+        val j = r.json()
+        return JenkinsQueueItem(
+            id = j["id"].asLong(),
+            cancelled = j.path("cancelled").asBoolean(false),
+            executableNumber =
+                j
+                    .path("executable")
+                    .path("number")
+                    .takeIf { it.isNumber }
+                    ?.asLong(),
+            taskUrl = j.path("task").path("url").asString(""),
+        )
+    }
+
+    /** 빌드 중단. 받아들이면(302) true, 빌드가 없으면 false. 끝난 빌드도 302 다 */
+    fun stop(
+        jobPath: List<String>,
+        number: Long,
+    ): Boolean = http.send("POST", "${job(jobPath)}/$number/stop", accept = setOf(FOUND, NOT_FOUND)).status != NOT_FOUND
+
+    /**
+     * 빌드 로그를 start 바이트부터 읽는다(progressiveText). 빌드가 없으면 null.
+     * 2026-11-24 실측: X-Text-Size 가 다음 start, 진행 중이면 X-More-Data: true. 본문에 Jenkins 주석(ESC[8mha:...ESC[0m)이 섞인다
+     */
+    fun progressiveText(
+        jobPath: List<String>,
+        number: Long,
+        start: Long,
+    ): JenkinsLogChunk? {
+        val r =
+            http.send(
+                "GET",
+                "${job(jobPath)}/$number/logText/progressiveText?start=$start",
+                accept = setOf(NOT_FOUND),
+                extra = mapOf("Accept" to "text/plain"),
+            )
+        if (r.status == NOT_FOUND) return null
+        val next = r.header("X-Text-Size")?.toLongOrNull() ?: start
+        return JenkinsLogChunk(r.body, next, r.header("X-More-Data").toBoolean())
+    }
+
     private fun job(path: List<String>): String = path.joinToString("") { "/job/${JsonHttp.encode(it)}" }
 
     private companion object {
         const val NOT_FOUND = 404
+        const val FOUND = 302
+        val QUEUE_ID = Regex("/queue/item/(\\d+)/?$")
     }
 }
