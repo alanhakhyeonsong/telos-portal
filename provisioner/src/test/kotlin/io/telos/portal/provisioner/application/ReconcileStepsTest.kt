@@ -31,6 +31,7 @@ import io.telos.portal.provisioner.application.service.step.SigningAndAccessStep
 import io.telos.portal.provisioner.application.service.step.StepChanges
 import io.telos.portal.provisioner.application.service.support.ProvisionerSettings
 import io.telos.portal.provisioner.application.service.support.RepositoryConnector
+import io.telos.portal.provisioner.domain.exception.CatalogInvalidException
 import io.telos.portal.provisioner.domain.exception.ProvisionerErrorCode
 import io.telos.portal.provisioner.domain.exception.ReconcileStepException
 import io.telos.portal.provisioner.domain.model.AppName
@@ -309,6 +310,25 @@ class ReconcileStepsTest {
         rb["roleRef"] shouldBe
             mapOf("apiGroup" to "rbac.authorization.k8s.io", "kind" to "ClusterRole", "name" to "telos-portal-runtime-read")
         rb["subjects"] shouldBe listOf(mapOf("kind" to "ServiceAccount", "name" to "telos-portal-runtime", "namespace" to "telos-portal"))
+    }
+
+    @Test
+    fun `앱 네임스페이스 - 다른 프로필 클러스터 id 는 무시한다 (N6 계약 D1)`() {
+        val cluster = mockk<ClusterOutPort>(relaxed = true)
+        val secrets = mockk<SecretsOutPort>(relaxed = true)
+        every { cluster.namespaceExists("alpha", any()) } returns true
+        every { cluster.apply("alpha", any(), false) } returns ApplyOutcome.UNCHANGED
+        every { secrets.read(any()) } returns mapOf("namespaces" to "app-team-a-web")
+        val app = AppSpec(TenantId("team-a"), AppName("web"), listOf("team-a"), listOf("alpha", "alpha-kr1"), null)
+        AppNamespaceStep(cluster, secrets, settings).run(app, false)
+        verify(exactly = 0) { cluster.apply("alpha-kr1", any(), any(), any()) }
+        verify(exactly = 0) { cluster.namespaceExists("alpha-kr1", any()) }
+        verify(exactly = 0) { secrets.read(AppNamespaceStep.argoNamespacesPath("alpha-kr1")) }
+        verify(atLeast = 1) { cluster.apply("alpha", any(), false, any()) }
+
+        // 아는 클러스터가 하나도 없으면 원본 데이터 오류다
+        val other = app.copy(clusters = listOf("alpha-kr1"))
+        shouldThrow<CatalogInvalidException> { AppNamespaceStep(cluster, secrets, settings).run(other, false) }
     }
 
     @Test

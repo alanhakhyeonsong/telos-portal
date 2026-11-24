@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component
  * - ClusterSecretStore openbao-<t>: 그 테넌트 앱 네임스페이스만, ESO 역할 eso-<t>
  * - Kyverno 레지스트리 자격 증명 telos-kyverno/registry-pull-<t>
  * - 서명 검증 ImageValidatingPolicy telos-verify-<t>, SBOM attestation ClusterPolicy telos-sbom-<t> (공개키는 Transit cosign-<t>)
- * - Gateway 리스너 tenant-<t> 와 인증서 (GitOps 저장소가 있는 테넌트만)
+ * - Gateway 리스너 tenant-<t> 와 인증서 (GitOps 저장소가 있는 테넌트만). 인증서는 설정 tenant-tls-source 에 따라
+ *   대상 클러스터 cert-manager Certificate(issuer) 또는 OpenBao 에서 받는 ExternalSecret(external) 이다 (N6 계약 D2)
  * 정책 본문은 고정 템플릿이다. 대상 클러스터 승인 정책이 이름·모양을 다시 제한한다.
  */
 @Component
@@ -52,7 +53,7 @@ class TargetClusterStep(
                 changes.created("$target 검증 정책 telos-verify-$t·telos-sbom-$t (서명 키 생성 뒤)")
             }
             if (tenant.gitopsRepo != null) {
-                apply(certificate(t))
+                apply(tenantTls(t, target))
                 // 리스너는 테넌트마다 필드 관리자를 나눈다 (telos-provisioner-tenant-<t>). 같은 관리자면 다른 테넌트 리스너를 지운다
                 apply(gatewayListener(t), owner = "tenant-$t")
             }
@@ -257,6 +258,16 @@ class TargetClusterStep(
                 ),
         )
 
+    /** 테넌트 리스너 인증서 Secret public-<t>-tls 를 채우는 오브젝트. 이름과 리스너 certificateRefs 는 출처와 상관없이 같다 */
+    fun tenantTls(
+        t: String,
+        target: String,
+    ): Map<String, Any?> =
+        when (settings.tenantTlsSource) {
+            ProvisionerSettings.TenantTlsSource.ISSUER -> certificate(t)
+            ProvisionerSettings.TenantTlsSource.EXTERNAL -> tlsExternalSecret(t, target)
+        }
+
     fun certificate(t: String): Map<String, Any?> =
         mapOf(
             "apiVersion" to "cert-manager.io/v1",
@@ -269,6 +280,37 @@ class TargetClusterStep(
                     "dnsNames" to listOf(tenantHost(t)),
                 ),
         )
+
+    /**
+     * Management 의 Certificate·PushSecret 이 OpenBao kv/clusters/<target>/tls/public-<t> 에 넣은 인증서를 받는다 (N6 계약 D2).
+     * 스토어 openbao-gateway 는 Ansible 이 만들고 네임스페이스 telos-gateway 만 쓸 수 있다. OpenBao 역할 eso-gateway 가 그 클러스터 경로만 읽는다
+     */
+    fun tlsExternalSecret(
+        t: String,
+        target: String,
+    ): Map<String, Any?> {
+        val key = "clusters/$target/tls/$TLS_KV_PREFIX$t"
+        return mapOf(
+            "apiVersion" to "external-secrets.io/v1",
+            "kind" to "ExternalSecret",
+            "metadata" to Manifests.meta(tlsSecret(t), settings.gatewayNamespace, tenantLabels(t)),
+            "spec" to
+                mapOf(
+                    "refreshInterval" to settings.esRefreshInterval,
+                    "secretStoreRef" to mapOf("kind" to "ClusterSecretStore", "name" to GATEWAY_SECRET_STORE),
+                    "target" to
+                        mapOf(
+                            "name" to tlsSecret(t),
+                            "creationPolicy" to "Owner",
+                            "template" to mapOf("type" to "kubernetes.io/tls"),
+                        ),
+                    "data" to
+                        listOf(TLS_CRT, TLS_KEY).map {
+                            mapOf("secretKey" to it, "remoteRef" to mapOf("key" to key, "property" to it))
+                        },
+                ),
+        )
+    }
 
     /**
      * 공유 Gateway 에 테넌트 리스너 하나만 server-side apply 한다(listeners 는 name 키 목록이라 리스너마다 소유자가 따로다).
@@ -314,5 +356,13 @@ class TargetClusterStep(
 
     companion object {
         const val KYVERNO_NAMESPACE = "telos-kyverno"
+
+        /** 대상 클러스터 telos-gateway 전용 스토어 (Ansible target_platform_addons, N6 계약 D2) */
+        const val GATEWAY_SECRET_STORE = "openbao-gateway"
+
+        /** KV 경로 이름 앞부분. Management 의 telos-tenant 차트 PushSecret remoteKey 와 같아야 한다 */
+        private const val TLS_KV_PREFIX = "public-"
+        private const val TLS_CRT = "tls.crt"
+        private const val TLS_KEY = "tls.key"
     }
 }

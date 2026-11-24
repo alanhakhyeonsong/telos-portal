@@ -1,0 +1,14 @@
+# Management 배포: nhncloud 프로필 Management(mgmt-kr1, N6 계약 D1). 공통 값은 portal-deploy(프로필 그룹, application.yml)다.
+# 배포 값: SPRING_PROFILES_ACTIVE=portal-mgmt-kr1 (telos-gitops-platform apps/portal-api/envs/mgmt-kr1/values.yaml),
+# 비밀값 파일 runtime-kubeconfig-alpha-kr1 (OpenBao KV platform/portal/runtime/alpha-kr1)
+# 공통 파일의 sso.${TELOS_DOMAIN} 에 쓰는 기본 도메인. 환경 변수 TELOS_DOMAIN 이 있으면 그것이 먼저다
+TELOS_DOMAIN: telos-srep.cloud
+telos:
+  portal:
+    delivery:
+      ci-environment: alpha-kr1
+      management-cluster: mgmt-kr1
+    runtime:
+      kubeconfig: /secrets/runtime-kubeconfig-alpha-kr1
+      clusters:
+        alpha-kr1: telos-nhncloud-alpha-kr1

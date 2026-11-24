@@ -11,7 +11,7 @@ Telos 포털 저장소다(BE·FE 모노레포, ADR 0018). 첫 업무 모듈은 5
 - **배포 경로** (5-5 P7, D4): 포털은 플랫폼 테넌트 `platform` 의 앱 `portal-api`·`portal-web` 이다. 사용자 앱과 같은 경로를 탄다.
   - 이 저장소 main push → Jenkins Job `platform/portal-api`·`platform/portal-web` 실행(자동 빌드 없음, 포털·수동) → 서명·SBOM → GitOps 저장소 `telos-gitops-platform` 의 `apps/<app>/envs/mgmt/values-image.yaml` 커밋 → Argo CD 가 mgmt 의 `app-platform-portal-{api,web}` 에 배포.
   - 앱 values(자원, 라우트, 비밀값 목록)는 `telos-gitops-platform`, 실행 바탕(네임스페이스, 인가 정책 ConfigMap, 스토어 `openbao-portal`, 서명 검증 `telos-verify-portal`)은 `telos-gitops/clusters/mgmt/portal` 에 있다.
-  - 실행 프로필은 `portal-mgmt`(`application-portal-mgmt.yml`)다. 비밀값은 `/secrets`(파일 이름 = Spring 속성 이름), 인가 정책은 `/policy`, 프로필 CA 는 `TELOS_EXTRA_CA_FILE`(기동 때 `/tmp` 신뢰 저장소, `ExtraTrust`).
+  - 실행 프로필은 Management 클러스터 id 를 붙인 `portal-<id>` 다: 로컬 `portal-mgmt`, nhncloud `portal-mgmt-kr1`. 공통 값은 프로필 그룹으로 묶이는 `portal-deploy`(`application-portal-deploy.yml`)이고, 클러스터 파일에는 빌드 환경·Management id·런타임 조회 클러스터만 둔다(Map 속성은 프로필 사이에서 합쳐진다). 비밀값은 `/secrets`(파일 이름 = Spring 속성 이름), 인가 정책은 `/policy`, 프로필 CA 는 `TELOS_EXTRA_CA_FILE`(기동 때 `/tmp` 신뢰 저장소, `ExtraTrust`).
   - Management 포털에는 프로비저너가 없다(D2, 머신 신원 이관은 6단계). 대조 API 는 503 `PROVISIONER_DISABLED` 다.
 - 모듈 이름 `provisioner`, `portal-app` 은 자리표시다. 이름을 바꾸는 것은 사용자가 정한다.
 
@@ -196,7 +196,7 @@ io.telos.portal.<모듈>/
 - 브라우저는 토큰을 갖지 않는다. `portal-api` 가 BFF 로 OIDC 로그인을 맡고 HttpOnly 세션 쿠키만 준다. 상태를 바꾸는 요청에는 CSRF 토큰을 붙인다. 도구 계정·토큰도 브라우저에 내려보내지 않는다(design.md §3.11.5).
 - BE·FE 는 배포 단위가 따로다. FE 가 쓰는 API 를 BE 가 먼저 깨지 않는다(추가는 자유, 제거·의미 변경은 FE 가 옮긴 뒤).
 - 다른 팀 리소스는 404, 자기 팀 리소스에서 권한이 없으면 403 이다. 화면은 둘을 다르게 다룬다(design.md §3.13.5).
-- 실행 모듈 프로필: `portal-mgmt` 는 Management 배포(위 §1), `local` 은 프로비저너만(DB·세션 자동 설정 끔, 관리 API 외 거부, 프로필 그룹으로 `provisioner` 를 함께 켠다), `portal-local` 은 BFF 로컬 개발, `provisioner` 는 프로비저너 도구 설정(`portal-local,provisioner` 로 BFF 와 함께 켤 수 있다. 이때 인증 없는 관리 API 는 닫힌다). 포털 DB 스키마는 `portal-app` 의 Flyway(`db/migration`)가 소유한다.
+- 실행 모듈 프로필: `portal-mgmt` 는 Management 배포(위 §1), `local` 은 프로비저너만(DB·세션 자동 설정 끔, 관리 API 외 거부, 프로필 그룹으로 `provisioner` 를 함께 켠다), `portal-local` 은 BFF 로컬 개발, `provisioner` 는 프로비저너 공통 도구 설정(`portal-local,provisioner` 로 BFF 와 함께 켤 수 있다. 이때 인증 없는 관리 API 는 닫힌다), `provisioner-<프로필>`(`local`, `nhncloud`)은 클러스터·대조 설정이다(`make provision` 은 `local,provisioner-$TELOS_PROFILE`, `portal-local` 은 `provisioner-local` 을 묶는다, N6 계약). 포털 DB 스키마는 `portal-app` 의 Flyway(`db/migration`)가 소유한다.
 
 **구조와 규칙 (P6)**
 

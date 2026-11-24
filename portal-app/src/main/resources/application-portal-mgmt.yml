@@ -1,62 +1,13 @@
-# Management 배포 (5-5 P7, D4). 표준 앱 차트로 네임스페이스 app-platform-portal-api 에 뜬다.
-# 비밀값은 차트 secrets.files(ExternalSecret, 스토어 openbao-portal)가 /secrets 에 파일로 넣는다. 파일 이름이 Spring 속성 이름이다(configtree).
-# 인가 정책은 ConfigMap telos-portal-policy(원본 telos-gitops iam/)를 /policy 에 붙인다(차트 config.existing). 프로필 CA 는 TELOS_EXTRA_CA_FILE
-spring:
-  config:
-    import: "optional:configtree:/secrets/"
-  datasource:
-    # 공유 PostgreSQL(CNPG). 전송 구간 암호화는 하고 서버 인증서 검증(verify-full, CNPG CA)은 후속이다 (Keycloak 과 같은 수준)
-    url: jdbc:postgresql://telos-postgresql-rw.telos-postgresql.svc:5432/portal?sslmode=require
-    username: portal
-  security:
-    oauth2:
-      client:
-        registration:
-          keycloak:
-            client-id: telos-portal
-            client-authentication-method: client_secret_basic
-            authorization-grant-type: authorization_code
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
-            scope: [openid, profile, email, groups]
-        provider:
-          keycloak:
-            issuer-uri: https://sso.${TELOS_DOMAIN:telos.internal}/realms/telos
-server:
-  # 컨테이너는 모든 주소에서 받는다 (Service·Gateway 뒤). 기본값 127.0.0.1 은 로컬 실행용이다
-  address: 0.0.0.0
-  port: 8080
-  # Gateway(Envoy)가 TLS 를 끝낸다. X-Forwarded-Proto 를 믿어야 OIDC redirect_uri 가 https://portal.<도메인> 으로 만들어진다
-  forward-headers-strategy: native
-  shutdown: graceful
-# readiness 에 포털 DB 를 넣는다
-management:
-  endpoint:
-    health:
-      group:
-        readiness:
-          include: readinessState,db
+# Management 배포: 로컬 프로필 Management(mgmt). 공통 값은 portal-deploy(프로필 그룹, application.yml)다.
+# 배포 값: SPRING_PROFILES_ACTIVE=portal-mgmt (telos-gitops-platform apps/portal-api/values.yaml)
 telos:
   portal:
-    authz:
-      policy-dir: /policy
     delivery:
-      enabled: true
-      # 도구는 클러스터 안 Service 로 부른다 (ops Gateway 앞단 SSO 를 거치지 않는다, 맥락노트 P4)
-      jenkins-url: http://jenkins.telos-jenkins.svc:8080
-      argocd-url: http://argocd-server.telos-argocd.svc
-      harbor-url: http://harbor-core.telos-harbor.svc
-      keycloak-url: https://sso.${TELOS_DOMAIN:telos.internal}
+      # CI 자동 배포 환경과 빌드가 도는 Management 클러스터 (trn:telos:<이 값>:...)
       ci-environment: alpha
       management-cluster: mgmt
-      ci-branch: main
-      ci-library-remotes:
-        - git@github.com:alanhakhyeonsong/telos-platform.git
-      poll:
-        enabled: true
     # 대상 클러스터 런타임 조회: Ansible 이 만든 kubeconfig(포털 런타임 조회 SA 토큰, OpenBao KV platform/portal/runtime/<CLUSTER_ID>)
     runtime:
       kubeconfig: /secrets/runtime-kubeconfig-alpha
       clusters:
         alpha: telos-local-alpha
-    post-login-path: /
-spring.lifecycle.timeout-per-shutdown-phase: 20s

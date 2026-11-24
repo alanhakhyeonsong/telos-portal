@@ -1,0 +1,18 @@
+# 프로비저너 프로필 값: local (k3d). provision.sh 가 SPRING_PROFILES_ACTIVE=local,provisioner-local 로 켠다 (N6 계약)
+telos:
+  provisioner:
+    clusters:
+      mgmt: telos-local-mgmt
+      alpha: telos-local-alpha
+    settings:
+      profile: local
+      management-cluster: mgmt
+      target-clusters: [alpha]
+      deploy-env-cluster: alpha
+      registry-host: harbor.telos.internal
+      ca-cert-file: ${TELOS_STATE_DIR}/pki/ca.crt
+      # 로컬 저장소는 private 개인 무료 계정이라 main 보호를 걸 수 없다 (design.md §3.13.10 E2, profiles/local/provisioner.yaml)
+      branch-protection-required: false
+      domain: telos.internal
+      # 대상 클러스터 cert-manager 가 ClusterIssuer telos-ca 로 테넌트 인증서를 발급한다
+      tenant-tls-source: issuer

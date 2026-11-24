@@ -39,7 +39,9 @@ class PlatformReconcileController(
     private val tenants: ObjectProvider<ReconcileTenantInPort>,
     private val apps: ObjectProvider<ReconcileAppInPort>,
     private val all: ObjectProvider<ReconcileAllInPort>,
-    @param:Value("\${telos.portal.delivery.management-cluster:mgmt}") private val managementCluster: String,
+    // 포털 BFF 값이 없으면(프로비저너만 켠 실행) 프로비저너 프로필 값, 둘 다 없으면 로컬 Management (N6 계약 D1)
+    @param:Value("\${telos.portal.delivery.management-cluster:\${telos.provisioner.settings.management-cluster:mgmt}}")
+    private val managementCluster: String,
 ) {
     @PostMapping("/tenants/{tenant}/reconcile")
     fun tenant(

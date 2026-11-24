@@ -1,0 +1,19 @@
+# 프로비저너 프로필 값: nhncloud (NKS). provision.sh 가 SPRING_PROFILES_ACTIVE=local,provisioner-nhncloud 로 켠다 (N6 계약)
+telos:
+  provisioner:
+    clusters:
+      mgmt-kr1: telos-nhncloud-mgmt-kr1
+      alpha-kr1: telos-nhncloud-alpha-kr1
+    settings:
+      profile: nhncloud
+      management-cluster: mgmt-kr1
+      target-clusters: [alpha-kr1]
+      deploy-env-cluster: alpha-kr1
+      registry-host: harbor.telos-srep.cloud
+      # 빌드 Pod 의 ca.crt (SSL_CERT_FILE·SSL_CERT_DIR 를 대체한다). 공개 루트(certifi) + Let's Encrypt 루트 묶음이다 (Ansible 이 만든다).
+      # Let's Encrypt 루트만 두면 github.com·Maven Central 같은 다른 호스트 검증이 깨진다
+      ca-cert-file: ${TELOS_STATE_DIR}/pki/build-ca-bundle.pem
+      branch-protection-required: false
+      domain: telos-srep.cloud
+      # 테넌트 인증서는 Management 가 발급해 OpenBao 로 보내고, 대상 클러스터는 ExternalSecret(스토어 openbao-gateway)으로 받는다 (D2)
+      tenant-tls-source: external

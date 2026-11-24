@@ -1,0 +1,57 @@
+# Management 배포 공통 (5-5 P7, D4). 표준 앱 차트로 네임스페이스 app-platform-portal-api 에 뜬다.
+# 직접 켜지 않는다. 클러스터 프로필 portal-<Management CLUSTER_ID>(portal-mgmt, portal-mgmt-kr1)가 프로필 그룹으로 묶는다(application.yml).
+# 클러스터마다 다른 값(빌드 환경, Management id, 런타임 조회 클러스터)은 그 파일에 둔다. Map 속성이 프로필 사이에서 합쳐지기 때문이다.
+# 비밀값은 차트 secrets.files(ExternalSecret, 스토어 openbao-portal)가 /secrets 에 파일로 넣는다. 파일 이름이 Spring 속성 이름이다(configtree).
+# 인가 정책은 ConfigMap telos-portal-policy(원본 telos-gitops iam/)를 /policy 에 붙인다(차트 config.existing). 프로필 CA 는 TELOS_EXTRA_CA_FILE
+spring:
+  config:
+    import: "optional:configtree:/secrets/"
+  datasource:
+    # 공유 PostgreSQL(CNPG). 전송 구간 암호화는 하고 서버 인증서 검증(verify-full, CNPG CA)은 후속이다 (Keycloak 과 같은 수준)
+    url: jdbc:postgresql://telos-postgresql-rw.telos-postgresql.svc:5432/portal?sslmode=require
+    username: portal
+  security:
+    oauth2:
+      client:
+        registration:
+          keycloak:
+            client-id: telos-portal
+            client-authentication-method: client_secret_basic
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            scope: [openid, profile, email, groups]
+        provider:
+          keycloak:
+            issuer-uri: https://sso.${TELOS_DOMAIN:telos.internal}/realms/telos
+server:
+  # 컨테이너는 모든 주소에서 받는다 (Service·Gateway 뒤). 기본값 127.0.0.1 은 로컬 실행용이다
+  address: 0.0.0.0
+  port: 8080
+  # Gateway(Envoy)가 TLS 를 끝낸다. X-Forwarded-Proto 를 믿어야 OIDC redirect_uri 가 https://portal.<도메인> 으로 만들어진다
+  forward-headers-strategy: native
+  shutdown: graceful
+# readiness 에 포털 DB 를 넣는다
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db
+telos:
+  portal:
+    authz:
+      policy-dir: /policy
+    delivery:
+      enabled: true
+      # 도구는 클러스터 안 Service 로 부른다 (ops Gateway 앞단 SSO 를 거치지 않는다, 맥락노트 P4)
+      jenkins-url: http://jenkins.telos-jenkins.svc:8080
+      argocd-url: http://argocd-server.telos-argocd.svc
+      harbor-url: http://harbor-core.telos-harbor.svc
+      keycloak-url: https://sso.${TELOS_DOMAIN:telos.internal}
+      ci-branch: main
+      ci-library-remotes:
+        - git@github.com:alanhakhyeonsong/telos-platform.git
+      poll:
+        enabled: true
+    post-login-path: /
+spring.lifecycle.timeout-per-shutdown-phase: 20s

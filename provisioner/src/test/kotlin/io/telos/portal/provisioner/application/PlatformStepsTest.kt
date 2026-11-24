@@ -69,6 +69,83 @@ class PlatformStepsTest {
     }
 
     @Test
+    fun `대상 클러스터 - issuer 출처는 telos-ca Certificate 로 리스너 인증서를 발급한다`() {
+        val cert = TargetClusterStep(mockk(), mockk(), settings).tenantTls("team-a", "alpha")
+        cert["kind"] shouldBe "Certificate"
+        cert["metadata"] shouldBe
+            mapOf(
+                "name" to "public-team-a-tls",
+                "namespace" to "telos-gateway",
+                "labels" to mapOf("telos.io/tenant" to "team-a", "telos.io/managed-by" to "telos-provisioner"),
+            )
+        cert["spec"] shouldBe
+            mapOf(
+                "secretName" to "public-team-a-tls",
+                "issuerRef" to mapOf("kind" to "ClusterIssuer", "name" to "telos-ca"),
+                "dnsNames" to listOf("*.team-a.apps.telos.internal"),
+            )
+    }
+
+    @Test
+    fun `대상 클러스터 - external 출처는 Certificate 대신 openbao-gateway ExternalSecret 이고 리스너는 그대로다 (N6 계약 D2)`() {
+        val nhncloud =
+            settings.copy(
+                profile = "nhncloud",
+                managementCluster = "mgmt-kr1",
+                targetClusters = listOf("alpha-kr1"),
+                deployEnvCluster = "alpha-kr1",
+                domain = "telos-srep.cloud",
+                tenantTlsSource = ProvisionerSettings.TenantTlsSource.EXTERNAL,
+            )
+        val cluster = mockk<ClusterOutPort>()
+        val secrets = mockk<SecretsOutPort>()
+        val applied = mutableListOf<Map<String, Any?>>()
+        every { secrets.signingPublicKey("cosign-team-a") } returns "PEM"
+        every { cluster.apply("alpha-kr1", capture(applied), false, any()) } returns ApplyOutcome.UNCHANGED
+        TargetClusterStep(cluster, secrets, nhncloud).run(tenant.copy(targetClusters = listOf("alpha", "alpha-kr1")), false)
+        kinds(applied) shouldBe
+            listOf("ClusterSecretStore", "ExternalSecret", "ImageValidatingPolicy", "ClusterPolicy", "ExternalSecret", "Gateway")
+        verify(exactly = 0) { cluster.apply("alpha", any(), any(), any()) }
+
+        val es = applied[4]
+        es["apiVersion"] shouldBe "external-secrets.io/v1"
+        es["metadata"] shouldBe
+            mapOf(
+                "name" to "public-team-a-tls",
+                "namespace" to "telos-gateway",
+                "labels" to mapOf("telos.io/tenant" to "team-a", "telos.io/managed-by" to "telos-provisioner"),
+            )
+        es["spec"] shouldBe
+            mapOf(
+                "refreshInterval" to "1h",
+                "secretStoreRef" to mapOf("kind" to "ClusterSecretStore", "name" to "openbao-gateway"),
+                "target" to
+                    mapOf(
+                        "name" to "public-team-a-tls",
+                        "creationPolicy" to "Owner",
+                        "template" to mapOf("type" to "kubernetes.io/tls"),
+                    ),
+                "data" to
+                    listOf(
+                        mapOf(
+                            "secretKey" to "tls.crt",
+                            "remoteRef" to mapOf("key" to "clusters/alpha-kr1/tls/public-team-a", "property" to "tls.crt"),
+                        ),
+                        mapOf(
+                            "secretKey" to "tls.key",
+                            "remoteRef" to mapOf("key" to "clusters/alpha-kr1/tls/public-team-a", "property" to "tls.key"),
+                        ),
+                    ),
+            )
+
+        // 리스너 이름·인증서 참조는 출처와 상관없이 같다
+        @Suppress("UNCHECKED_CAST")
+        val listener = ((applied[5]["spec"] as Map<String, Any?>)["listeners"] as List<Map<String, Any?>>).single()
+        listener["hostname"] shouldBe "*.team-a.apps.telos-srep.cloud"
+        listener["tls"] shouldBe mapOf("mode" to "Terminate", "certificateRefs" to listOf(mapOf("name" to "public-team-a-tls")))
+    }
+
+    @Test
     fun `대상 클러스터 - 서명 키가 아직 없으면(드라이런) 검증 정책은 보고만, GitOps 저장소가 없으면 Gateway 없음`() {
         val cluster = mockk<ClusterOutPort>()
         val secrets = mockk<SecretsOutPort>()

@@ -30,8 +30,9 @@ class AppNamespaceStep(
         val changes = StepChanges(ReconcileStep.APP_NAMESPACE)
         val t = app.tenant.value
         val ns = appNamespace(app.tenant, app.name)
-        // Management(플랫폼 테넌트 포털)의 앱 네임스페이스는 telos-gitops 가 만든다 (5-5 P7, 프로비저너 Management 권한을 넓히지 않는다)
-        app.clusters.filter { it != settings.managementCluster }.forEach { target ->
+        // 이 프로필이 아는 클러스터만 (N6 계약 D1, 다른 프로필 id 는 무시). Management(플랫폼 테넌트 포털)의 앱 네임스페이스는
+        // telos-gitops 가 만든다 (5-5 P7, 프로비저너 Management 권한을 넓히지 않는다)
+        settings.appNamespaceTargetsOf(app).forEach { target ->
             // 새 네임스페이스는 서버 dry-run 이 그 안의 리소스를 거부한다(네임스페이스 없음). 드라이런이면 생성 예정으로만 보고한다
             val newNamespace = dryRun && !cluster.namespaceExists(target, ns)
             manifests(t, app.name.value, ns).forEach { m ->

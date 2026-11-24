@@ -30,7 +30,9 @@ class AppReconcileController(
     private val guard: AccessGuard,
     private val gate: ReconcileGate,
     private val apps: ObjectProvider<ReconcileAppInPort>,
-    @param:Value("\${telos.portal.delivery.management-cluster:mgmt}") private val managementCluster: String,
+    // 포털 BFF 값이 없으면(프로비저너만 켠 실행) 프로비저너 프로필 값, 둘 다 없으면 로컬 Management (N6 계약 D1)
+    @param:Value("\${telos.portal.delivery.management-cluster:\${telos.provisioner.settings.management-cluster:mgmt}}")
+    private val managementCluster: String,
 ) {
     @PostMapping("/api/teams/{team}/apps/{app}/reconcile")
     fun reconcile(

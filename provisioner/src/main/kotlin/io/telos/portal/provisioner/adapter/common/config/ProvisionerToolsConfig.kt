@@ -66,6 +66,12 @@ class ProvisionerToolsConfig {
     @Bean
     fun provisionerSettings(props: ProvisionerToolsProperties): ProvisionerSettings {
         val s = props.settings
+        // 프로필별 파일(application-provisioner-<프로필>.yml)을 켜지 않으면 클러스터 값이 비거나 어긋난다. 기동에서 멈춘다
+        require(s.profile.isNotBlank()) { "telos.provisioner.settings.profile 이 비었다 (프로필 provisioner-<프로필> 을 켰는지 확인)" }
+        val missing = (s.targetClusters + s.managementCluster).filter { it.isBlank() || it !in props.clusters }
+        require(missing.isEmpty() && s.targetClusters.isNotEmpty()) {
+            "프로필 ${s.profile} 의 Management·대상 클러스터가 telos.provisioner.clusters 에 없다: ${missing.joinToString()}"
+        }
         return ProvisionerSettings(
             profile = s.profile,
             managementCluster = s.managementCluster,
@@ -79,6 +85,7 @@ class ProvisionerToolsConfig {
             domain = s.domain,
             imageVerifyAction = s.imageVerifyAction,
             sbomVerifyAction = s.sbomVerifyAction,
+            tenantTlsSource = s.tenantTlsSource,
         )
     }
 
