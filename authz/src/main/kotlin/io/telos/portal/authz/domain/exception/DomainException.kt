@@ -24,3 +24,9 @@ class InvalidResourceException(
 class InvalidPolicyException(
     message: String,
 ) : DomainException(AuthzErrorCode.INVALID_POLICY, message)
+
+/** 자기 팀 리소스에 대한 요청을 정책이 허용하지 않는다 (API 는 403). 메시지는 고정 문구다(일치 정책·사유를 알리지 않는다) */
+class ForbiddenResourceException : DomainException(AuthzErrorCode.ACCESS_DENIED, "이 작업을 할 권한이 없습니다")
+
+/** 다른 팀 리소스다 (API 는 404). 없는 리소스와 같은 문구로 답한다 */
+class ResourceNotFoundException : DomainException(AuthzErrorCode.NOT_FOUND, "리소스를 찾을 수 없습니다")

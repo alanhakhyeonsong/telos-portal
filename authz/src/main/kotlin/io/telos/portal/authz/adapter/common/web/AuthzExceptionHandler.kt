@@ -34,6 +34,8 @@ class AuthzExceptionHandler {
             AuthzErrorCode.INVALID_IDENTITY -> HttpStatus.UNAUTHORIZED
             AuthzErrorCode.INVALID_RESOURCE -> HttpStatus.BAD_REQUEST
             AuthzErrorCode.INVALID_POLICY -> HttpStatus.INTERNAL_SERVER_ERROR
+            AuthzErrorCode.ACCESS_DENIED -> HttpStatus.FORBIDDEN
+            AuthzErrorCode.NOT_FOUND -> HttpStatus.NOT_FOUND
         }
 
     private companion object {

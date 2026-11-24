@@ -10,4 +10,10 @@ enum class AuthzErrorCode {
 
     /** 정책 원본이 규칙에 맞지 않는다 */
     INVALID_POLICY,
+
+    /** 자기 팀 리소스인데 허용하는 정책이 없다 (명시적 거부, 일치 없음, 정책 미적재) */
+    ACCESS_DENIED,
+
+    /** 다른 팀 리소스다. 존재를 알리지 않도록 없는 것과 같게 답한다 (design.md §3.13.5) */
+    NOT_FOUND,
 }

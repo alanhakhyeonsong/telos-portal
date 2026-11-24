@@ -9,4 +9,11 @@ interface AuthorizeInPort {
      * action·resource 형식이 틀리면 InvalidResourceException (이 경우도 감사 기록에 남는다)
      */
     fun authorize(query: AuthorizeQuery): Decision
+
+    /**
+     * authorize 와 같이 판정하고 기록한 뒤, 허용이 아니면 예외로 끝낸다. 업무 모듈 API 가 요청 처리 앞에서 부른다.
+     * OTHER_TEAM 이면 ResourceNotFoundException(404), 그 밖의 거부는 ForbiddenResourceException(403),
+     * 형식이 틀리면 InvalidResourceException(400)
+     */
+    fun require(query: AuthorizeQuery)
 }

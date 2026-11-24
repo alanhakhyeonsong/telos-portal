@@ -7,7 +7,9 @@ import io.telos.portal.authz.application.port.outbound.audit.AuditEntry
 import io.telos.portal.authz.application.port.outbound.audit.AuditOutPort
 import io.telos.portal.authz.application.service.support.PolicyEvaluator
 import io.telos.portal.authz.application.service.support.PolicyStore
+import io.telos.portal.authz.domain.exception.ForbiddenResourceException
 import io.telos.portal.authz.domain.exception.InvalidResourceException
+import io.telos.portal.authz.domain.exception.ResourceNotFoundException
 import io.telos.portal.authz.domain.model.Action
 import io.telos.portal.authz.domain.model.Decision
 import io.telos.portal.authz.domain.model.DecisionReason
@@ -41,6 +43,15 @@ class AuthorizeUseCase(
             }
         record(query, decision.reason.name, decision.matched, set?.revision)
         return decision
+    }
+
+    override fun require(query: AuthorizeQuery) {
+        val decision = authorize(query)
+        when (decision.reason) {
+            DecisionReason.ALLOW -> return
+            DecisionReason.OTHER_TEAM -> throw ResourceNotFoundException()
+            DecisionReason.EXPLICIT_DENY, DecisionReason.NO_MATCHING_POLICY, DecisionReason.NO_POLICY -> throw ForbiddenResourceException()
+        }
     }
 
     private fun record(

@@ -17,8 +17,10 @@ import io.telos.portal.authz.application.service.support.PolicyStore
 import io.telos.portal.authz.application.service.support.PolicyValidator
 import io.telos.portal.authz.application.support.FakeConditions
 import io.telos.portal.authz.application.support.PolicyFixtures
+import io.telos.portal.authz.domain.exception.ForbiddenResourceException
 import io.telos.portal.authz.domain.exception.InvalidPolicyException
 import io.telos.portal.authz.domain.exception.InvalidResourceException
+import io.telos.portal.authz.domain.exception.ResourceNotFoundException
 import io.telos.portal.authz.domain.model.DecisionReason
 
 /** OutPort(정책 원본, 감사)만 목으로 두고 평가기·저장소는 실제 것을 쓴다 (CLAUDE.md §7 시험 지침) */
@@ -67,6 +69,29 @@ class AuthorizeUseCaseTest :
                 }
             }
 
+            When("require 로 자기 팀 허용 리소스를 판정하면") {
+                Then("예외 없이 끝난다") {
+                    authorize.require(AuthorizeQuery(dev, "deploy:Read", "trn:telos:alpha:team-a:app/web", "r1"))
+                }
+            }
+
+            When("require 로 다른 팀 리소스를 판정하면") {
+                Then("ResourceNotFoundException(404) 이고 판정은 기록된다") {
+                    shouldThrow<ResourceNotFoundException> {
+                        authorize.require(AuthorizeQuery(dev, "deploy:Read", "trn:telos:alpha:team-b:app/web", "r2"))
+                    }
+                    verify { audit.record(match { it.requestId == "r2" && it.decision == "OTHER_TEAM" }) }
+                }
+            }
+
+            When("require 로 자기 팀 리소스의 허용 없는 액션을 판정하면") {
+                Then("ForbiddenResourceException(403) 이다") {
+                    shouldThrow<ForbiddenResourceException> {
+                        authorize.require(AuthorizeQuery(dev, "deploy:Rollback", "trn:telos:prod:team-a:app/web", "r3"))
+                    }
+                }
+            }
+
             When("감사 기록이 실패해도") {
                 every { audit.record(any()) } throws IllegalStateException("db down")
                 val d = authorize.authorize(AuthorizeQuery(dev, "deploy:Read", "trn:telos:alpha:team-a:app/web", "t4"))
@@ -83,6 +108,13 @@ class AuthorizeUseCaseTest :
                 Then("NO_POLICY 로 거부하고(fail closed) 남긴다") {
                     d.reason shouldBe DecisionReason.NO_POLICY
                     verify { audit.record(match { it.decision == "NO_POLICY" && it.policyRevision == null }) }
+                }
+            }
+            When("require 로 판정하면") {
+                Then("ForbiddenResourceException(403) 이다") {
+                    shouldThrow<ForbiddenResourceException> {
+                        authorize.require(AuthorizeQuery(dev, "deploy:Read", "trn:telos:alpha:team-a:app/web", "t6"))
+                    }
                 }
             }
         }
