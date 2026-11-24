@@ -40,6 +40,7 @@ class ProvisionerExceptionHandler {
             ProvisionerErrorCode.SCM_APP_NOT_INSTALLED,
             ProvisionerErrorCode.BRANCH_NOT_PROTECTED,
             ProvisionerErrorCode.CI_ENGINE_NOT_READY,
+            ProvisionerErrorCode.RECONCILE_IN_PROGRESS,
             -> HttpStatus.CONFLICT
             ProvisionerErrorCode.SOURCE_REPOSITORY_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT
             ProvisionerErrorCode.PROVISIONER_DISABLED -> HttpStatus.SERVICE_UNAVAILABLE

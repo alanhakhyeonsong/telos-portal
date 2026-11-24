@@ -29,3 +29,6 @@ class ReconcileStepException(
 /** 프로비저너가 꺼진 실행에서 대조를 요청했다 (API 는 503) */
 class ProvisionerDisabledException :
     DomainException(ProvisionerErrorCode.PROVISIONER_DISABLED, "프로비저너가 켜져 있지 않아 대조를 실행할 수 없습니다. 플랫폼 운영자에게 요청하세요")
+
+/** 다른 대조 적용이 끝나지 않았다 (API 는 409). 드라이런은 막지 않는다 */
+class ReconcileInProgressException : DomainException(ProvisionerErrorCode.RECONCILE_IN_PROGRESS, "다른 대조 적용이 진행 중입니다. 끝난 뒤 다시 요청하세요")

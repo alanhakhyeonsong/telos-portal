@@ -1,26 +1,8 @@
-# 로컬 프로필 (k3d). 도구 주소(port-forward)·상태 디렉토리는 실행 스크립트가 환경 변수로 준다
+# 프로비저너만 실행한다(make provision). 프로비저너 설정은 프로필 provisioner 이고 application.yml 의 프로필 그룹이 함께 켠다.
+# 인증 없는 관리 API(/internal/provisioner)는 이 실행에서만 연다. BFF 의 DB·세션·로그인 자동 설정은 끈다 (5-5, BFF 는 portal-local 프로필)
 telos:
   provisioner:
-    openbao-url: ${TELOS_OPENBAO_URL}
-    harbor-url: ${TELOS_HARBOR_URL}
-    keycloak-url: ${TELOS_KEYCLOAK_URL}
-    wrap-file: ${TELOS_PROVISIONER_DIR}/openbao-secret-id.wrap
-    kubeconfig: ${TELOS_PROVISIONER_DIR}/kubeconfig
-    clusters:
-      mgmt: telos-local-mgmt
-      alpha: telos-local-alpha
-    platform-repo: git@github.com:alanhakhyeonsong/telos-gitops.git
-    settings:
-      profile: local
-      management-cluster: mgmt
-      target-clusters: [alpha]
-      deploy-env-cluster: alpha
-      registry-host: harbor.telos.internal
-      ca-cert-file: ${TELOS_STATE_DIR}/pki/ca.crt
-      # 로컬 저장소는 private 개인 무료 계정이라 main 보호를 걸 수 없다 (design.md §3.13.10 E2, profiles/local/provisioner.yaml)
-      branch-protection-required: false
-      domain: telos.internal
-# 프로비저너만 실행한다(make provision). BFF 의 DB·세션·로그인 자동 설정은 끈다 (5-5, BFF 는 portal-local 프로필)
+    admin-api-enabled: true
 spring:
   autoconfigure:
     exclude:

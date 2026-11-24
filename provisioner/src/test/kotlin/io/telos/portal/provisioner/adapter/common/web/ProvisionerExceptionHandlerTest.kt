@@ -24,6 +24,7 @@ class ProvisionerExceptionHandlerTest {
                 ProvisionerErrorCode.CI_ENGINE_NOT_READY to 409,
                 ProvisionerErrorCode.SOURCE_REPOSITORY_INVALID to 422,
                 ProvisionerErrorCode.PROVISIONER_DISABLED to 503,
+                ProvisionerErrorCode.RECONCILE_IN_PROGRESS to 409,
                 ProvisionerErrorCode.TOOL_API_FAILED to 502,
             )
         expected.keys shouldBe ProvisionerErrorCode.entries.toSet()

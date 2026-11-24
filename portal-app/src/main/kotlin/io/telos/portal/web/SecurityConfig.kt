@@ -1,5 +1,6 @@
 package io.telos.portal.web
 
+import io.telos.portal.provisioner.ProvisionerAdminApiEnabled
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -20,7 +21,8 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
  * 보안 필터 체인 (design.md §3.11.5, ADR 0018).
  * - BFF: Keycloak OIDC 로그인(code + PKCE), 세션 쿠키만 브라우저로 간다. /api 는 미인증이면 401(리다이렉트 없음).
  *   CSRF 는 쿠키와 헤더(SPA 방식). 포털 API 와 로그인 경로 밖은 모두 거부한다(FE 는 별도 이미지 portal-web).
- * - 프로비저너 관리 API(5-4, 127.0.0.1 전용, 인증 없음): 프로비저너 로컬 실행일 때만 연다. Management 배포에는 없다 (5-5 D2).
+ * - 프로비저너 관리 API(5-4, 127.0.0.1 전용, 인증 없음): make provision 실행(admin-api-enabled)일 때만 연다. BFF 와 함께 프로비저너를 켠
+ *   실행과 Management 배포에는 없다 (5-5 D2, P5g). 운영자 대조는 /api/platform (platform:Reconcile).
  * - 도구 이벤트 수신(/hooks 아래, 5-5 P4): 출처별 토큰(HookTokenFilter). 브라우저가 쓰지 않아 세션·CSRF 가 없다. 출처마다 자기 경로만 연다.
  * - BFF 설정이 없으면(프로비저너만 실행) 나머지는 모두 거부한다.
  */
@@ -28,7 +30,7 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 class SecurityConfig {
     @Bean
     @Order(1)
-    @ConditionalOnProperty(prefix = "telos.provisioner", name = ["openbao-url"])
+    @ProvisionerAdminApiEnabled
     fun provisionerAdminChain(http: HttpSecurity): SecurityFilterChain =
         http
             .securityMatcher("/internal/provisioner/**")
