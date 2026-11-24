@@ -40,7 +40,23 @@ class ArgoCdClient(
     fun project(name: String): ArgoProject? {
         val r = http.send("GET", "/api/v1/projects/${JsonHttp.encode(name)}", accept = setOf(FORBIDDEN, NOT_FOUND))
         if (r.status == FORBIDDEN || r.status == NOT_FOUND) return null
-        val spec = r.json().path("spec")
+        return toProject(name, r.json())
+    }
+
+    /** 조회할 수 있는 AppProject 전부. 조회 권한 밖의 프로젝트는 Argo CD 가 빼고 준다 (applications 와 같다) */
+    fun projects(): List<ArgoProject> =
+        http
+            .send("GET", "/api/v1/projects")
+            .json()
+            .path("items")
+            .values()
+            .mapNotNull { p -> p.path("metadata").text("name")?.let { toProject(it, p) } }
+
+    private fun toProject(
+        name: String,
+        p: JsonNode,
+    ): ArgoProject {
+        val spec = p.path("spec")
         return ArgoProject(
             name = name,
             sourceRepos = spec.path("sourceRepos").values().map { it.asString() },

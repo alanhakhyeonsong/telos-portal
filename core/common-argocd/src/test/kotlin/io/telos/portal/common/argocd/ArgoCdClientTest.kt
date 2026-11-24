@@ -118,4 +118,23 @@ class ArgoCdClientTest {
         p.destinationNames shouldBe listOf("alpha")
         client.project("tenant-nope").shouldBeNull()
     }
+
+    @Test
+    fun `AppProject 목록은 이름이 있는 항목만 주고, items 가 null 이면 빈 목록이다`() {
+        server.stubFor(
+            get(urlPathEqualTo("/api/v1/projects")).willReturn(
+                aResponse().withBody(
+                    """{"metadata":{},"items":[{"metadata":{"name":"platform-mgmt"},"spec":{"sourceRepos":["*"]}},
+                       {"metadata":{"name":"tenant-team-sample"},"spec":{"sourceRepos":["git@github.com:o/g.git"],
+                       "destinations":[{"name":"alpha","namespace":"app-team-sample-*"}]}},{"metadata":{}}]}""",
+                ),
+            ),
+        )
+        val ps = client.projects()
+        ps.map { it.name } shouldBe listOf("platform-mgmt", "tenant-team-sample")
+        ps[1].destinationNames shouldBe listOf("alpha")
+        server.resetAll()
+        server.stubFor(get(urlPathEqualTo("/api/v1/projects")).willReturn(aResponse().withBody("""{"metadata":{},"items":null}""")))
+        client.projects() shouldBe emptyList()
+    }
 }

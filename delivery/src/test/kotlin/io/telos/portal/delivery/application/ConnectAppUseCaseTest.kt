@@ -82,6 +82,8 @@ class ConnectAppUseCaseTest :
         val projects =
             object : TenantProjectOutPort {
                 override fun project(tenant: TenantId) = TenantProject(repo, listOf(alpha, beta)).takeIf { tenant == team }
+
+                override fun projects() = mapOf(team to TenantProject(repo, listOf(alpha, beta)))
             }
 
         fun apps(envs: List<EnvironmentId> = emptyList()) =

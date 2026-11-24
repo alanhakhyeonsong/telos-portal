@@ -1,5 +1,6 @@
 package io.telos.portal.delivery.adapter.cd.argocdOut
 
+import io.telos.portal.common.argocd.ArgoProject
 import io.telos.portal.delivery.DeliveryPollEnabled
 import io.telos.portal.delivery.adapter.common.config.DeliveryToolClients
 import io.telos.portal.delivery.application.port.outbound.cd.TenantProject
@@ -20,8 +21,25 @@ import org.springframework.stereotype.Component
 class ArgoCdTenantProjectAdapter(
     private val tools: DeliveryToolClients,
 ) : TenantProjectOutPort {
-    override fun project(tenant: TenantId): TenantProject? {
-        val p = tools.argoCd.project("$PREFIX$tenant") ?: return null
+    override fun project(tenant: TenantId): TenantProject? = tools.argoCd.project("$PREFIX$tenant")?.let(::toTenantProject)
+
+    override fun projects(): Map<TenantId, TenantProject> =
+        tools.argoCd
+            .projects()
+            .filter { it.name.startsWith(PREFIX) }
+            .mapNotNull { p ->
+                val tenant =
+                    try {
+                        TenantId(p.name.removePrefix(PREFIX))
+                    } catch (e: InvalidIdentifierException) {
+                        log.warn("테넌트 프로젝트 이름 형식 오류로 건너뜀 project={} message={}", p.name, e.message)
+                        return@mapNotNull null
+                    }
+                toTenantProject(p)?.let { tenant to it }
+            }.sortedBy { it.first.value }
+            .toMap()
+
+    private fun toTenantProject(p: ArgoProject): TenantProject? {
         val repos =
             p.sourceRepos.mapNotNull { url ->
                 GITHUB_URL.matchEntire(url)?.let { GitRepository(it.groupValues[1], it.groupValues[2]) }

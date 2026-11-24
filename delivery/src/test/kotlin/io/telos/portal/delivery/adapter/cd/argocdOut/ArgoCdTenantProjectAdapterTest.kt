@@ -48,4 +48,24 @@ class ArgoCdTenantProjectAdapterTest {
         adapter.project(TenantId("team-two")).shouldBeNull()
         adapter.project(TenantId("team-none")).shouldBeNull()
     }
+
+    @Test
+    fun `목록은 tenant- 프로젝트 중 형식이 맞고 GitHub 저장소가 하나인 것만 팀 ID 순으로 준다`() {
+        server.stubFor(
+            get(urlPathEqualTo("/api/v1/projects")).willReturn(
+                aResponse().withBody(
+                    """{"items":[
+                      {"metadata":{"name":"tenant-team-z"},"spec":{"sourceRepos":["git@github.com:o/z.git"],"destinations":[{"name":"alpha"}]}},
+                      {"metadata":{"name":"platform-mgmt"},"spec":{"sourceRepos":["git@github.com:o/p.git"]}},
+                      {"metadata":{"name":"tenant-Bad_Name"},"spec":{"sourceRepos":["git@github.com:o/b.git"]}},
+                      {"metadata":{"name":"tenant-team-two"},"spec":{"sourceRepos":["git@github.com:o/a.git","git@github.com:o/b.git"]}},
+                      {"metadata":{"name":"tenant-team-a"},"spec":{"sourceRepos":["git@github.com:o/a.git"]}}]}""",
+                ),
+            ),
+        )
+        val all = ArgoCdTenantProjectAdapter(ToolStubs.clients(server.baseUrl())).projects()
+        all.keys.toList() shouldBe listOf(TenantId("team-a"), TenantId("team-z"))
+        all.getValue(TenantId("team-z")) shouldBe TenantProject(GitRepository("o", "z"), listOf(EnvironmentId("alpha")))
+        all.getValue(TenantId("team-a")).environments shouldBe emptyList()
+    }
 }

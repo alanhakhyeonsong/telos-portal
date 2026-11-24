@@ -6,4 +6,7 @@ import io.telos.portal.delivery.domain.model.TenantId
 interface TenantProjectOutPort {
     /** 팀 프로젝트. 없거나 GitHub GitOps 저장소가 정확히 하나가 아니면 null. 도구 호출이 실패하면 ToolApiException */
     fun project(tenant: TenantId): TenantProject?
+
+    /** 조회할 수 있는 팀 프로젝트 전부(팀 ID 순). 형식이 틀리거나 GitHub GitOps 저장소가 정확히 하나가 아닌 것은 뺀다 */
+    fun projects(): Map<TenantId, TenantProject>
 }
