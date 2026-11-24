@@ -2,13 +2,13 @@ package io.telos.portal.authz.application.service
 
 import io.telos.portal.authz.AuthzPolicyEnabled
 import io.telos.portal.authz.application.port.inbound.permissions.PermissionsInPort
+import io.telos.portal.authz.application.port.inbound.permissions.PermissionsResult
+import io.telos.portal.authz.application.port.inbound.permissions.ResourcePermissionsResult
 import io.telos.portal.authz.application.service.support.PolicyEvaluator
 import io.telos.portal.authz.application.service.support.PolicyStore
 import io.telos.portal.authz.domain.exception.InvalidResourceException
 import io.telos.portal.authz.domain.model.ActionCatalog
-import io.telos.portal.authz.domain.model.PermissionsView
 import io.telos.portal.authz.domain.model.Principal
-import io.telos.portal.authz.domain.model.ResourcePermissions
 import io.telos.portal.authz.domain.model.Trn
 import org.springframework.stereotype.Service
 
@@ -25,25 +25,27 @@ class PermissionsUseCase(
     override fun permissions(
         principal: Principal,
         resources: List<String>,
-    ): PermissionsView {
+    ): PermissionsResult {
         if (resources.size > MAX_RESOURCES) throw InvalidResourceException("리소스는 한 번에 ${MAX_RESOURCES}개까지")
         val parsed = resources.distinct().map { it to Trn.parse(it) }
         val set = store.current()
         if (set == null) {
-            return PermissionsView(
+            return PermissionsResult(
                 null,
                 ActionCatalog.PRODUCTS.associateWith { false },
-                parsed.map { (raw, trn) -> ResourcePermissions(raw, emptyList(), ActionCatalog.forType(trn.type).map { it.toString() }) },
+                parsed.map { (raw, trn) ->
+                    ResourcePermissionsResult(raw, emptyList(), ActionCatalog.forType(trn.type).map { it.toString() })
+                },
             )
         }
-        return PermissionsView(
+        return PermissionsResult(
             policyRevision = set.revision,
             products = evaluator.products(set, principal),
             resources =
                 parsed.map { (raw, trn) ->
                     val (allowed, denied) =
                         ActionCatalog.forType(trn.type).partition { evaluator.evaluate(set, principal, it, trn).allowed }
-                    ResourcePermissions(raw, allowed.map { it.toString() }, denied.map { it.toString() })
+                    ResourcePermissionsResult(raw, allowed.map { it.toString() }, denied.map { it.toString() })
                 },
         )
     }

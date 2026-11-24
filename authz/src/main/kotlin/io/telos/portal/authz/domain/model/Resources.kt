@@ -6,14 +6,17 @@ import io.telos.portal.authz.domain.exception.InvalidResourceException
 /**
  * 리소스 이름 TRN: trn:telos:<CLUSTER_ID>:<team>:<type>/<name> (design.md §3.13.4).
  * 팀 리소스(app, iam, console)는 팀이 구체 값이어야 한다. 플랫폼 리소스(platform)는 팀 자리에 * 를 쓴다.
+ * 생성자는 닫고 parse·of 로만 만든다(규칙을 건너뛴 TRN 이 평가기에 들어오지 않게)
  */
-data class Trn(
+@ConsistentCopyVisibility
+data class Trn private constructor(
     val cluster: String,
     val team: String,
     val type: String,
     val name: String,
 ) {
-    val isTeamResource: Boolean get() = type in TEAM_TYPES
+    /** 팀 리소스면 true (다른 팀 판정 대상) */
+    val teamResource: Boolean get() = type in TEAM_TYPES
 
     override fun toString() = "trn:telos:$cluster:$team:$type/$name"
 
@@ -25,11 +28,20 @@ data class Trn(
         fun parse(value: String): Trn {
             val parts = parts(value) ?: throw InvalidResourceException("TRN 형식이 아니다: ${value.take(MAX_ECHO)}")
             val (cluster, team, type, name) = parts
+            return of(cluster, team, type, name)
+        }
+
+        fun of(
+            cluster: String,
+            team: String,
+            type: String,
+            name: String,
+        ): Trn {
             val valid =
                 SEGMENT.matches(cluster) &&
                     SEGMENT.matches(name) &&
-                    ((type in TEAM_TYPES && SEGMENT.matches(team)) || (type in PLATFORM_TYPES && team == "*"))
-            if (!valid) throw InvalidResourceException("TRN 값이 규칙에 맞지 않는다: ${value.take(MAX_ECHO)}")
+                    ((type in TEAM_TYPES && SEGMENT.matches(team)) || (type in PLATFORM_TYPES && team == PLATFORM_TEAM))
+            if (!valid) throw InvalidResourceException("TRN 값이 규칙에 맞지 않는다: ${"trn:telos:$cluster:$team:$type/$name".take(MAX_ECHO)}")
             return Trn(cluster, team, type, name)
         }
 
@@ -43,12 +55,14 @@ data class Trn(
         }
 
         private const val PREFIX = "trn:telos:"
+        private const val PLATFORM_TEAM = "*"
         private const val MAX_ECHO = 120
     }
 }
 
-/** 정책의 리소스 패턴. 각 자리(클러스터, 팀, 종류, 이름)는 값 또는 * 다 */
-data class TrnPattern(
+/** 정책의 리소스 패턴. 각 자리(클러스터, 팀, 종류, 이름)는 값 또는 * 다. parse 로만 만든다 */
+@ConsistentCopyVisibility
+data class TrnPattern private constructor(
     val cluster: String,
     val team: String,
     val type: String,
@@ -72,8 +86,9 @@ data class TrnPattern(
     }
 }
 
-/** 액션 product:Verb (design.md §3.13.4 표). 판정 요청에는 구체 값만 온다 */
-data class Action(
+/** 액션 product:Verb (design.md §3.13.4 표). 판정 요청에는 구체 값만 온다. parse 로만 만든다 */
+@ConsistentCopyVisibility
+data class Action private constructor(
     val product: String,
     val verb: String,
 ) {
@@ -81,19 +96,21 @@ data class Action(
 
     companion object {
         private val PART = Regex("^[a-zA-Z][a-zA-Z]{0,39}$")
+        private const val MAX_ECHO = 80
 
         fun parse(value: String): Action {
             val p = value.split(':')
             if (p.size != 2 || !PART.matches(p[0]) || !PART.matches(p[1])) {
-                throw InvalidResourceException("액션 형식이 아니다: ${value.take(80)}")
+                throw InvalidResourceException("액션 형식이 아니다: ${value.take(MAX_ECHO)}")
             }
             return Action(p[0], p[1])
         }
     }
 }
 
-/** 정책의 액션 패턴. product·Verb 각각 값 또는 *. *:Read 는 이름이 Read 인 액션만 맞는다(ReadLogs 는 아니다) */
-data class ActionPattern(
+/** 정책의 액션 패턴. product·Verb 각각 값 또는 *. *:Read 는 이름이 Read 인 액션만 맞는다(ReadLogs 는 아니다). parse 로만 만든다 */
+@ConsistentCopyVisibility
+data class ActionPattern private constructor(
     val product: String,
     val verb: String,
 ) {

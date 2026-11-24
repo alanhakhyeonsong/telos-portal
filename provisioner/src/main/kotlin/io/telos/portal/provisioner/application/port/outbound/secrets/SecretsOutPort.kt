@@ -5,6 +5,7 @@ interface SecretsOutPort {
     /** KV 값. 없으면 null. 값은 로그·예외에 넣지 않는다 */
     fun read(path: String): Map<String, String>?
 
+    /** KV 값을 통째로 쓴다(새 버전). 값은 로그·예외에 넣지 않는다 */
     fun write(
         path: String,
         data: Map<String, String>,
@@ -13,6 +14,7 @@ interface SecretsOutPort {
     /** 테넌트 서명 키 (D3). 내보내기 불가로 만든다 */
     fun signingKeyExists(name: String): Boolean
 
+    /** 내보내기 불가 서명 키를 만든다 */
     fun createSigningKey(name: String)
 
     /** 서명 키 최신 버전 공개키(PEM). 키가 없으면 null. 대상 클러스터 이미지 검증 정책에 넣는다 */
@@ -21,6 +23,7 @@ interface SecretsOutPort {
     /** 접근 정책 본문. 없으면 null */
     fun readPolicy(name: String): String?
 
+    /** 접근 정책 본문을 쓴다(덮어쓰기) */
     fun writePolicy(
         name: String,
         body: String,
@@ -32,6 +35,7 @@ interface SecretsOutPort {
         role: String,
     ): MachineRole?
 
+    /** 머신 인증 역할을 쓴다(덮어쓰기) */
     fun writeMachineRole(
         cluster: String,
         role: String,

@@ -1,5 +1,6 @@
 package io.telos.portal.authz.domain.exception
 
+/** 인가 모듈 오류 코드. HTTP 상태는 들어오는 어댑터의 예외 처리기가 정한다 (도메인은 HTTP 를 모른다) */
 enum class AuthzErrorCode {
     /** 로그인 신원에 필수 값(subject, 사용자 이름)이 없다 */
     INVALID_IDENTITY,

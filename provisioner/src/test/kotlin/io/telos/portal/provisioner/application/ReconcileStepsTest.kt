@@ -150,7 +150,7 @@ class ReconcileStepsTest {
         shouldThrow<ReconcileStepException> { connector(scm, mockk(), mockk()).check("git@github.com:o/telos-gitops-team-a.git") }
             .code shouldBe ProvisionerErrorCode.SCM_APP_NOT_INSTALLED
         every { scm.findInstallation(repo) } returns ScmInstallation(7)
-        every { scm.isBranchProtected(repo, "main") } returns false
+        every { scm.branchProtected(repo, "main") } returns false
         shouldThrow<ReconcileStepException> {
             connector(
                 scm,

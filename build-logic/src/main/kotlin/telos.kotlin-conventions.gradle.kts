@@ -23,6 +23,7 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation(libs.findLibrary("kotest-assertions").get())
+    testImplementation(libs.findLibrary("kotest-runner").get())
     testImplementation(libs.findLibrary("mockk").get())
 }
 

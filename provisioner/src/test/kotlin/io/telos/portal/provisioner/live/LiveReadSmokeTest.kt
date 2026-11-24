@@ -77,7 +77,7 @@ class LiveReadSmokeTest {
         val repo = ScmRepository(owner, "telos-gitops-team-sample")
         scm.findInstallation(repo) shouldNotBe null
         scm.findInstallation(ScmRepository(owner, "telos-platform")) shouldBe null
-        scm.isBranchProtected(repo, "main") shouldBe false
+        scm.branchProtected(repo, "main") shouldBe false
         scm.listDeployKeys(repo).shouldNotBeEmpty()
     }
 

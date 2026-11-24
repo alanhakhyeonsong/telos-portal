@@ -21,10 +21,10 @@ class GitHubScmVendorAdapter(
     override fun findInstallation(repo: ScmRepository): ScmInstallation? =
         (installations[repo] ?: client.findInstallation(repo.owner, repo.name)?.also { installations[repo] = it })?.let(::ScmInstallation)
 
-    override fun isBranchProtected(
+    override fun branchProtected(
         repo: ScmRepository,
         branch: String,
-    ): Boolean = client.isBranchProtected(installationOf(repo), repo.owner, repo.name, branch)
+    ): Boolean = client.branchProtected(installationOf(repo), repo.owner, repo.name, branch)
 
     override fun listDeployKeys(repo: ScmRepository): List<DeployKey> =
         client.listDeployKeys(installationOf(repo), repo.owner, repo.name).map { DeployKey(it.id, it.title, it.key, it.readOnly) }

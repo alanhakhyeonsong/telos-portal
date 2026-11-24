@@ -1,6 +1,5 @@
 package io.telos.portal.authz.adapter.me.restIn
 
-import io.telos.portal.authz.application.port.inbound.me.IdentityClaims
 import io.telos.portal.authz.application.port.inbound.me.ResolvePrincipalInPort
 import io.telos.portal.authz.domain.exception.InvalidIdentityException
 import org.springframework.http.HttpStatus
@@ -21,17 +20,8 @@ class MeController(
     @GetMapping("/me")
     fun me(
         @AuthenticationPrincipal user: OidcUser,
-    ): MeResponse =
-        MeResponse.from(
-            principals.resolve(
-                IdentityClaims(user.subject, user.preferredUsername, user.getClaimAsStringList(GROUPS_CLAIM).orEmpty()),
-            ),
-        )
+    ): MeResponse = MeResponse.from(principals.resolve(user.toIdentityClaims()))
 
     @ExceptionHandler(InvalidIdentityException::class)
     fun invalid(e: InvalidIdentityException) = ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ErrorResponse(e.code.name, e.message))
-
-    private companion object {
-        const val GROUPS_CLAIM = "groups"
-    }
 }

@@ -24,6 +24,8 @@ ktlint-gradle-plugin = { module = "org.jlleitschuh.gradle:ktlint-gradle", versio
 spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
 archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
 kotest-assertions = { module = "io.kotest:kotest-assertions-core", version.ref = "kotest" }
+# 유스케이스 단위 시험 BehaviorSpec (Given/When/Then). JUnit Platform 에서 Jupiter 시험과 함께 돈다
+kotest-runner = { module = "io.kotest:kotest-runner-junit5", version.ref = "kotest" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 springmockk = { module = "com.ninja-squad:springmockk", version.ref = "springmockk" }
 wiremock = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock" }

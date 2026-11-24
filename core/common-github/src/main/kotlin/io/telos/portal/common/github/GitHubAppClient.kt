@@ -30,7 +30,7 @@ class GitHubAppClient(
         return if (r.status == NOT_FOUND) null else r.json()["id"].asLong()
     }
 
-    fun isBranchProtected(
+    fun branchProtected(
         installationId: Long,
         owner: String,
         repo: String,

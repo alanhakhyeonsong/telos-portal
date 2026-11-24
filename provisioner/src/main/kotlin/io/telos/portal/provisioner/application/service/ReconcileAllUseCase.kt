@@ -2,6 +2,7 @@ package io.telos.portal.provisioner.application.service
 
 import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAllInPort
+import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppCommand
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppInPort
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileTenantInPort
 import io.telos.portal.provisioner.application.port.outbound.catalog.TenantCatalogOutPort
@@ -22,7 +23,12 @@ class ReconcileAllUseCase(
         catalog.listTenants().forEach { tenant ->
             val tenantReport = tenants.reconcile(tenant.id, dryRun)
             reports += tenantReport
-            if (tenantReport.succeeded) catalog.listApps(tenant).forEach { reports += apps.reconcile(tenant.id, it.name, dryRun) }
+            if (tenantReport.succeeded) {
+                catalog.listApps(tenant).forEach {
+                    reports +=
+                        apps.reconcile(ReconcileAppCommand(tenant.id, it.name, dryRun))
+                }
+            }
         }
         return ReconcileAllReport(dryRun, reports)
     }

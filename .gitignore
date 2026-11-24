@@ -6,3 +6,7 @@ build/
 out/
 .DS_Store
 # 로컬 상태(비밀값)는 저장소 밖 $HOME/.telos/<프로필>/ 에 둔다
+# IDE(Eclipse·VS Code Java) 빌드 산출물
+bin/
+# HTTP Client 비밀값 (세션 쿠키, CSRF 토큰)
+http/http-client.private.env.json

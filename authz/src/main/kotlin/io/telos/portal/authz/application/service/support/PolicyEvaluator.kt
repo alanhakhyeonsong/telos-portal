@@ -38,7 +38,7 @@ class PolicyEvaluator(
         resource: Trn,
     ): Decision {
         val teams = principal.teams.map { it.value }.toSet()
-        if (resource.isTeamResource && resource.team !in teams && PlatformRole.OPERATOR !in principal.platformRoles) {
+        if (resource.teamResource && resource.team !in teams && PlatformRole.OPERATOR !in principal.platformRoles) {
             return Decision(DecisionReason.OTHER_TEAM)
         }
         val statements = applicableStatements(set, principal, teams, resource)

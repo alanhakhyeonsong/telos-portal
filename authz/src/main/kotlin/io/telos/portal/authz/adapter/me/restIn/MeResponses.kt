@@ -1,9 +1,9 @@
 package io.telos.portal.authz.adapter.me.restIn
 
-import io.telos.portal.authz.domain.model.PermissionsView
+import io.telos.portal.authz.application.port.inbound.permissions.PermissionsResult
 import io.telos.portal.authz.domain.model.Principal
 
-/** GET /api/me 응답. 토큰·세션 값은 담지 않는다 */
+/** GET /api/me 응답. 토큰·세션 값은 담지 않는다. */
 data class MeResponse(
     val subject: String,
     val username: String,
@@ -31,7 +31,7 @@ data class PermissionsResponse(
 
         fun from(
             p: Principal,
-            v: PermissionsView,
+            v: PermissionsResult,
         ) = PermissionsResponse(
             p.subject,
             p.teams.map { it.value },

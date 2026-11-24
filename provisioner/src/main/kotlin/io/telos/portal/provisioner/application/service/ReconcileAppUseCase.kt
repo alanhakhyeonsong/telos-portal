@@ -1,6 +1,7 @@
 package io.telos.portal.provisioner.application.service
 
 import io.telos.portal.provisioner.ProvisionerEnabled
+import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppCommand
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppInPort
 import io.telos.portal.provisioner.application.port.outbound.catalog.TenantCatalogOutPort
 import io.telos.portal.provisioner.application.service.step.AppNamespaceStep
@@ -8,12 +9,10 @@ import io.telos.portal.provisioner.application.service.step.CiPipelineStep
 import io.telos.portal.provisioner.application.service.step.SourceRepositoryStep
 import io.telos.portal.provisioner.application.service.step.StepRunner.runSteps
 import io.telos.portal.provisioner.domain.exception.ProvisionerErrorCode
-import io.telos.portal.provisioner.domain.model.AppName
 import io.telos.portal.provisioner.domain.model.ReconcileFailure
 import io.telos.portal.provisioner.domain.model.ReconcileReport
 import io.telos.portal.provisioner.domain.model.ReconcileStep
 import io.telos.portal.provisioner.domain.model.ReconcileTarget
-import io.telos.portal.provisioner.domain.model.TenantId
 import org.springframework.stereotype.Service
 
 @Service
@@ -24,11 +23,8 @@ class ReconcileAppUseCase(
     private val ci: CiPipelineStep,
     private val namespaces: AppNamespaceStep,
 ) : ReconcileAppInPort {
-    override fun reconcile(
-        tenant: TenantId,
-        app: AppName,
-        dryRun: Boolean,
-    ): ReconcileReport {
+    override fun reconcile(command: ReconcileAppCommand): ReconcileReport {
+        val (tenant, app, dryRun) = command
         val target = ReconcileTarget.App(tenant, app)
 
         fun fail(

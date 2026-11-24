@@ -28,7 +28,7 @@ class RepositoryConnector(
         val repo = ScmRepository.fromUrl(url)
         scm.findInstallation(repo)
             ?: throw ReconcileStepException(ProvisionerErrorCode.SCM_APP_NOT_INSTALLED, "${repo.owner}/${repo.name} 에 프로비저너 App 이 없다")
-        if (scm.isBranchProtected(repo, settings.gitopsBranch)) return repo to null
+        if (scm.branchProtected(repo, settings.gitopsBranch)) return repo to null
         if (settings.branchProtectionRequired) {
             throw ReconcileStepException(
                 ProvisionerErrorCode.BRANCH_NOT_PROTECTED,

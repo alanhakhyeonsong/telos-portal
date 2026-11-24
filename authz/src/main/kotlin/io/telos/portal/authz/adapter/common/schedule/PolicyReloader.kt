@@ -3,6 +3,7 @@ package io.telos.portal.authz.adapter.common.schedule
 import io.telos.portal.authz.AuthzPolicyEnabled
 import io.telos.portal.authz.application.port.outbound.audit.AuditOutPort
 import io.telos.portal.authz.application.service.support.PolicyStore
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -19,8 +20,6 @@ class PolicyReloader(
     private val audit: AuditOutPort,
     @param:Value("\${telos.portal.authz.audit-retention-months:12}") private val retentionMonths: Int,
 ) {
-    private val log = System.getLogger(PolicyReloader::class.java.name)
-
     init {
         reload()
     }
@@ -29,11 +28,12 @@ class PolicyReloader(
     fun reload() {
         val r = store.reload()
         when {
-            r.changed -> log.log(System.Logger.Level.INFO, "정책 적재 revision=${r.revision}")
+            r.changed -> log.info("정책 적재 revision={}", r.revision)
             r.errors.isNotEmpty() ->
-                log.log(
-                    System.Logger.Level.WARNING,
-                    "정책 적재 거부 (유지 revision=${r.revision ?: "없음"}): ${r.errors.joinToString("; ").take(MAX_LOG)}",
+                log.warn(
+                    "정책 적재 거부 keptRevision={} errors={}",
+                    r.revision ?: NONE,
+                    r.errors.joinToString("; ").take(MAX_LOG),
                 )
         }
     }
@@ -42,6 +42,8 @@ class PolicyReloader(
     fun maintainAudit() = audit.maintain(Instant.now(), retentionMonths)
 
     private companion object {
+        val log = LoggerFactory.getLogger(PolicyReloader::class.java)
+        const val NONE = "none"
         const val MAX_LOG = 500
     }
 }

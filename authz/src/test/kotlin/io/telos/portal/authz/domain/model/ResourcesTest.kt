@@ -8,8 +8,9 @@ import org.junit.jupiter.api.Test
 class ResourcesTest {
     @Test
     fun `TRN 은 팀 리소스면 팀이 구체 값, 플랫폼 리소스면 팀 자리에 별표`() {
-        Trn.parse("trn:telos:alpha:team-a:app/web") shouldBe Trn("alpha", "team-a", "app", "web")
-        Trn.parse("trn:telos:mgmt:*:platform/tenants").isTeamResource shouldBe false
+        Trn.parse("trn:telos:alpha:team-a:app/web") shouldBe Trn.of("alpha", "team-a", "app", "web")
+        Trn.parse("trn:telos:alpha:team-a:app/web").teamResource shouldBe true
+        Trn.parse("trn:telos:mgmt:*:platform/tenants").teamResource shouldBe false
         listOf(
             "trn:telos:alpha:*:app/web",
             "trn:telos:alpha:team-a:secret/web",
@@ -37,5 +38,22 @@ class ResourcesTest {
         p.matches(Trn.parse("trn:telos:alpha:team-a:app/web")) shouldBe true
         p.matches(Trn.parse("trn:telos:prod:team-a:app/web")) shouldBe false
         p.matches(Trn.parse("trn:telos:alpha:team-a:iam/members")) shouldBe false
+    }
+
+    @Test
+    fun `TRN 은 팩토리로만 만들고 같은 규칙을 지킨다`() {
+        shouldThrow<InvalidResourceException> { Trn.of("alpha", "*", "app", "web") }
+        shouldThrow<InvalidResourceException> { Trn.of("alpha", "team-a", "app", "") }
+        Trn.of("a".repeat(63), "team-a", "app", "web").cluster.length shouldBe 63
+        shouldThrow<InvalidResourceException> { Trn.of("a".repeat(64), "team-a", "app", "web") }
+    }
+
+    @Test
+    fun `팀 ID 는 만들 때 RFC 1123 라벨 63자 이하를 검사한다`() {
+        TenantId("a".repeat(63)).value.length shouldBe 63
+        listOf("", "a".repeat(64), "Team", "team_a", "-team", "team-").forEach {
+            shouldThrow<InvalidResourceException> { TenantId(it) }
+            TenantId.parseOrNull(it) shouldBe null
+        }
     }
 }

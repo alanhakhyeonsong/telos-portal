@@ -1,10 +1,21 @@
 package io.telos.portal.authz.domain.model
 
-/** 테넌트(팀) ID. RFC 1123 라벨 (ADR 0008). Keycloak 팀 그룹 이름은 tenant-<id> 다 (프로비저너 IDENTITY 단계) */
+import io.telos.portal.authz.domain.exception.InvalidResourceException
+
+/**
+ * 테넌트(팀) ID. RFC 1123 라벨, 63자 이하 (ADR 0008). Keycloak 팀 그룹 이름은 tenant-<id> 다 (프로비저너 IDENTITY 단계).
+ * 만들 때 검사한다. 형식이 틀리면 InvalidResourceException
+ */
 @JvmInline
 value class TenantId(
     val value: String,
 ) {
+    init {
+        if (!PATTERN.matches(value)) throw InvalidResourceException("팀 ID 형식이 아니다 (길이 ${value.length})")
+    }
+
+    override fun toString(): String = value
+
     companion object {
         private val PATTERN = Regex("^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
 

@@ -5,6 +5,7 @@ package io.telos.portal.provisioner.application.port.outbound.cluster
  * 쓰기 범위는 클러스터의 승인 정책이 이름·네임스페이스·키로 제한한다 (ADR 0022).
  */
 interface ClusterOutPort {
+    /** cluster 는 인벤토리 CLUSTER_ID 다. 설정에 없는 클러스터면 IllegalArgumentException */
     fun namespaceExists(
         cluster: String,
         name: String,

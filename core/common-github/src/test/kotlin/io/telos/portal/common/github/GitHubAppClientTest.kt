@@ -89,9 +89,9 @@ class GitHubAppClientTest {
         server.stubFor(
             get("/repos/o/x/branches/main/protection").willReturn(aResponse().withStatus(404).withBody("""{"message":"Not Found"}""")),
         )
-        client.isBranchProtected(77, "o", "p", "main") shouldBe true
-        client.isBranchProtected(77, "o", "n", "main") shouldBe false
-        shouldThrow<ToolApiException> { client.isBranchProtected(77, "o", "x", "main") }
+        client.branchProtected(77, "o", "p", "main") shouldBe true
+        client.branchProtected(77, "o", "n", "main") shouldBe false
+        shouldThrow<ToolApiException> { client.branchProtected(77, "o", "x", "main") }
     }
 
     @Test

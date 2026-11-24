@@ -2,6 +2,7 @@ package io.telos.portal.provisioner.adapter.reconcile.restIn
 
 import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAllInPort
+import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppCommand
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppInPort
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileTenantInPort
 import io.telos.portal.provisioner.domain.exception.InvalidIdentifierException
@@ -40,7 +41,7 @@ class ReconcileController(
         @PathVariable tenant: String,
         @PathVariable app: String,
         @RequestParam(defaultValue = "true") dryRun: Boolean,
-    ) = respond(apps.reconcile(TenantId(tenant), AppName(app), dryRun))
+    ) = respond(apps.reconcile(ReconcileAppCommand(TenantId(tenant), AppName(app), dryRun)))
 
     @PostMapping("/all")
     fun reconcileAll(

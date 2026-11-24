@@ -4,8 +4,8 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.telos.portal.TestPostgres
-import io.telos.portal.authz.application.port.inbound.authorize.AuthorizationRequest
 import io.telos.portal.authz.application.port.inbound.authorize.AuthorizeInPort
+import io.telos.portal.authz.application.port.inbound.authorize.AuthorizeQuery
 import io.telos.portal.authz.application.port.outbound.audit.AuditOutPort
 import io.telos.portal.authz.domain.exception.InvalidResourceException
 import io.telos.portal.authz.domain.model.DecisionReason
@@ -47,21 +47,21 @@ class AuditRecordTest {
     @Test
     fun `허용, 다른 팀, 형식 오류 모두 기록한다`() {
         val ok = UUID.randomUUID().toString()
-        authorize.authorize(AuthorizationRequest(dev, "deploy:Rollback", "trn:telos:alpha:team-a:app/web", ok)).reason shouldBe
+        authorize.authorize(AuthorizeQuery(dev, "deploy:Rollback", "trn:telos:alpha:team-a:app/web", ok)).reason shouldBe
             DecisionReason.ALLOW
         row(ok)["decision"] shouldBe "ALLOW"
         row(ok)["matched"] shouldBe "role:developer"
         (row(ok)["policy_revision"] as String).length shouldBe 12
 
         val other = UUID.randomUUID().toString()
-        authorize.authorize(AuthorizationRequest(dev, "deploy:Read", "trn:telos:alpha:team-b:app/web", other)).reason shouldBe
+        authorize.authorize(AuthorizeQuery(dev, "deploy:Read", "trn:telos:alpha:team-b:app/web", other)).reason shouldBe
             DecisionReason.OTHER_TEAM
         row(other)["decision"] shouldBe "OTHER_TEAM"
 
         val bad = UUID.randomUUID().toString()
         shouldThrow<InvalidResourceException> {
             authorize.authorize(
-                AuthorizationRequest(dev, "deploy", "trn:telos:alpha:team-a:app/web", bad),
+                AuthorizeQuery(dev, "deploy", "trn:telos:alpha:team-a:app/web", bad),
             )
         }
         row(bad)["decision"] shouldBe "INVALID"
@@ -76,7 +76,7 @@ class AuditRecordTest {
         jdbc.queryForList("select tablename from pg_tables where tablename like 'audit_event_y%'", String::class.java) shouldContainAll
             names
         val id = UUID.randomUUID().toString()
-        authorize.authorize(AuthorizationRequest(dev, "deploy:Read", "trn:telos:alpha:team-a:app/web", id))
+        authorize.authorize(AuthorizeQuery(dev, "deploy:Read", "trn:telos:alpha:team-a:app/web", id))
         jdbc.queryForObject("select tableoid::regclass::text from audit_event where request_id = ?", String::class.java, id) shouldBe
             names[0]
     }

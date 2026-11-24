@@ -1,8 +1,8 @@
 package io.telos.portal.authz.application.service
 
 import io.telos.portal.authz.AuthzPolicyEnabled
-import io.telos.portal.authz.application.port.inbound.authorize.AuthorizationRequest
 import io.telos.portal.authz.application.port.inbound.authorize.AuthorizeInPort
+import io.telos.portal.authz.application.port.inbound.authorize.AuthorizeQuery
 import io.telos.portal.authz.application.port.outbound.audit.AuditEntry
 import io.telos.portal.authz.application.port.outbound.audit.AuditOutPort
 import io.telos.portal.authz.application.service.support.PolicyEvaluator
@@ -12,6 +12,7 @@ import io.telos.portal.authz.domain.model.Action
 import io.telos.portal.authz.domain.model.Decision
 import io.telos.portal.authz.domain.model.DecisionReason
 import io.telos.portal.authz.domain.model.Trn
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
 
@@ -27,23 +28,23 @@ class AuthorizeUseCase(
     private val audit: AuditOutPort,
     private val clock: Clock = Clock.systemUTC(),
 ) : AuthorizeInPort {
-    override fun authorize(request: AuthorizationRequest): Decision {
+    override fun authorize(query: AuthorizeQuery): Decision {
         val set = store.current()
         val decision =
             try {
-                val action = Action.parse(request.action)
-                val resource = Trn.parse(request.resource)
-                if (set == null) Decision(DecisionReason.NO_POLICY) else evaluator.evaluate(set, request.principal, action, resource)
+                val action = Action.parse(query.action)
+                val resource = Trn.parse(query.resource)
+                if (set == null) Decision(DecisionReason.NO_POLICY) else evaluator.evaluate(set, query.principal, action, resource)
             } catch (e: InvalidResourceException) {
-                record(request, "INVALID", emptyList(), set?.revision)
+                record(query, INVALID, emptyList(), set?.revision)
                 throw e
             }
-        record(request, decision.reason.name, decision.matched, set?.revision)
+        record(query, decision.reason.name, decision.matched, set?.revision)
         return decision
     }
 
     private fun record(
-        r: AuthorizationRequest,
+        r: AuthorizeQuery,
         decision: String,
         matched: List<String>,
         revision: String?,
@@ -65,14 +66,13 @@ class AuthorizeUseCase(
         } catch (
             @Suppress("TooGenericExceptionCaught") e: RuntimeException,
         ) {
-            System
-                .getLogger(
-                    javaClass.name,
-                ).log(System.Logger.Level.WARNING, "감사 기록 실패 requestId=${r.requestId} (${e.javaClass.simpleName})")
+            log.warn("감사 기록 실패 requestId={} error={}", r.requestId, e.javaClass.simpleName)
         }
     }
 
     private companion object {
+        val log = LoggerFactory.getLogger(AuthorizeUseCase::class.java)
+        const val INVALID = "INVALID"
         const val MAX_FIELD = 80
         const val MAX_RESOURCE = 300
     }

@@ -1,9 +1,12 @@
 package io.telos.portal.provisioner.application
 
+import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.telos.portal.common.http.ToolApiException
+import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppCommand
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppInPort
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileTenantInPort
 import io.telos.portal.provisioner.application.port.outbound.catalog.TenantCatalogOutPort
@@ -28,80 +31,112 @@ import io.telos.portal.provisioner.domain.model.ReconcileTarget
 import io.telos.portal.provisioner.domain.model.StepResult
 import io.telos.portal.provisioner.domain.model.TenantId
 import io.telos.portal.provisioner.domain.model.TenantSpec
-import org.junit.jupiter.api.Test
 
-class ReconcileUseCasesTest {
-    private val a = TenantSpec(TenantId("team-a"), "git@github.com:o/a.git")
-    private val b = TenantSpec(TenantId("team-b"), null)
-    private val ok = { s: ReconcileStep -> StepResult(s, ReconcileOutcome.UNCHANGED) }
+/**
+ * 유스케이스의 순서·중단 규칙. 대조 단계(Step)는 단계마다 시험(ReconcileStepsTest·PlatformStepsTest)이 있으므로
+ * 여기서는 Step 목을 허용한다 (CLAUDE.md §7 시험 지침). 그 밖의 협력 객체는 OutPort 만 목으로 둔다
+ */
+class ReconcileUseCasesTest :
+    BehaviorSpec({
+        val a = TenantSpec(TenantId("team-a"), "git@github.com:o/a.git")
+        val b = TenantSpec(TenantId("team-b"), null)
+        val ok = { s: ReconcileStep -> StepResult(s, ReconcileOutcome.UNCHANGED) }
 
-    @Test
-    fun `테넌트 파일이 없으면 TENANT_NOT_FOUND`() {
-        val catalog = mockk<TenantCatalogOutPort>()
-        every { catalog.findTenant(TenantId("none")) } returns null
-        val report = ReconcileTenantUseCase(catalog, mockk(), mockk(), mockk(), mockk(), mockk(), mockk()).reconcile(TenantId("none"), true)
-        report.failure!!.code shouldBe ProvisionerErrorCode.TENANT_NOT_FOUND
-    }
+        Given("테넌트 파일이 없다") {
+            val catalog = mockk<TenantCatalogOutPort> { every { findTenant(TenantId("none")) } returns null }
+            When("테넌트를 대조하면") {
+                val report =
+                    ReconcileTenantUseCase(
+                        catalog,
+                        mockk(),
+                        mockk(),
+                        mockk(),
+                        mockk(),
+                        mockk(),
+                        mockk(),
+                    ).reconcile(TenantId("none"), true)
+                Then("TENANT_NOT_FOUND 실패 보고서") { report.failure!!.code shouldBe ProvisionerErrorCode.TENANT_NOT_FOUND }
+            }
+        }
 
-    @Test
-    fun `단계가 실패하면 다음 단계로 가지 않고 앞 단계 결과는 남긴다`() {
-        val catalog = mockk<TenantCatalogOutPort>()
-        every { catalog.findTenant(a.id) } returns a
-        val identity = mockk<IdentityStep>()
-        val registry = mockk<RegistryStep>()
-        val signing = mockk<SigningAndAccessStep>()
-        val target = mockk<TargetClusterStep>()
-        val build = mockk<BuildNamespaceStep>()
-        val gitops = mockk<GitOpsRepositoryStep>()
-        every { identity.run(a, false) } returns ok(ReconcileStep.IDENTITY)
-        every { registry.run(a, false) } returns ok(ReconcileStep.CONTAINER_REGISTRY)
-        every { signing.run(a, false) } returns ok(ReconcileStep.SECRETS)
-        every { target.run(a, false) } returns ok(ReconcileStep.TARGET_CLUSTER)
-        every { build.run(a, false) } throws ReconcileStepException(ProvisionerErrorCode.BUILD_NAMESPACE_NOT_READY, "없음")
-        val report = ReconcileTenantUseCase(catalog, identity, registry, signing, target, build, gitops).reconcile(a.id, false)
-        report.steps.map { it.step } shouldBe
-            listOf(ReconcileStep.IDENTITY, ReconcileStep.CONTAINER_REGISTRY, ReconcileStep.SECRETS, ReconcileStep.TARGET_CLUSTER)
-        report.failure!!.step shouldBe ReconcileStep.BUILD_NAMESPACE
-        verify(exactly = 0) { gitops.run(any(), any()) }
-    }
+        Given("다섯 번째 단계(빌드 네임스페이스)가 실패하는 테넌트") {
+            val catalog = mockk<TenantCatalogOutPort> { every { findTenant(a.id) } returns a }
+            val identity = mockk<IdentityStep> { every { run(a, false) } returns ok(ReconcileStep.IDENTITY) }
+            val registry = mockk<RegistryStep> { every { run(a, false) } returns ok(ReconcileStep.CONTAINER_REGISTRY) }
+            val signing = mockk<SigningAndAccessStep> { every { run(a, false) } returns ok(ReconcileStep.SECRETS) }
+            val target = mockk<TargetClusterStep> { every { run(a, false) } returns ok(ReconcileStep.TARGET_CLUSTER) }
+            val build =
+                mockk<BuildNamespaceStep> {
+                    every { run(a, false) } throws ReconcileStepException(ProvisionerErrorCode.BUILD_NAMESPACE_NOT_READY, "없음")
+                }
+            val gitops = mockk<GitOpsRepositoryStep>()
+            When("적용 모드로 대조하면") {
+                val report = ReconcileTenantUseCase(catalog, identity, registry, signing, target, build, gitops).reconcile(a.id, false)
+                Then("앞 단계 결과는 남기고 다음 단계로 가지 않는다") {
+                    report.steps.map { it.step } shouldBe
+                        listOf(
+                            ReconcileStep.IDENTITY,
+                            ReconcileStep.CONTAINER_REGISTRY,
+                            ReconcileStep.SECRETS,
+                            ReconcileStep.TARGET_CLUSTER,
+                        )
+                    report.failure!!.step shouldBe ReconcileStep.BUILD_NAMESPACE
+                    verify(exactly = 0) { gitops.run(any(), any()) }
+                }
+            }
+        }
 
-    @Test
-    fun `도구 API 실패는 TOOL_API_FAILED 로 기록한다`() {
-        val catalog = mockk<TenantCatalogOutPort>()
-        every { catalog.findTenant(a.id) } returns a
-        val identity = mockk<IdentityStep>()
-        every { identity.run(a, true) } throws IllegalStateException("GET /groups → HTTP 403")
-        val report = ReconcileTenantUseCase(catalog, identity, mockk(), mockk(), mockk(), mockk(), mockk()).reconcile(a.id, true)
-        report.failure!!.code shouldBe ProvisionerErrorCode.TOOL_API_FAILED
-    }
+        Given("도구 API 가 실패한다") {
+            val catalog = mockk<TenantCatalogOutPort> { every { findTenant(a.id) } returns a }
+            val identity = mockk<IdentityStep> { every { run(a, true) } throws ToolApiException("GET", "/admin/realms/telos/groups", 403) }
+            When("테넌트를 대조하면") {
+                val report = ReconcileTenantUseCase(catalog, identity, mockk(), mockk(), mockk(), mockk(), mockk()).reconcile(a.id, true)
+                Then("TOOL_API_FAILED 로 기록한다") { report.failure!!.code shouldBe ProvisionerErrorCode.TOOL_API_FAILED }
+            }
+        }
 
-    @Test
-    fun `owners 에 테넌트가 없으면 APP_OWNER_MISMATCH`() {
-        val catalog = mockk<TenantCatalogOutPort>()
-        every { catalog.findTenant(a.id) } returns a
-        every { catalog.findApp(a, AppName("x")) } returns AppSpec(a.id, AppName("x"), listOf("team-b"), listOf("alpha"), null)
-        ReconcileAppUseCase(catalog, mockk(), mockk(), mockk()).reconcile(a.id, AppName("x"), true).failure!!.code shouldBe
-            ProvisionerErrorCode.APP_OWNER_MISMATCH
-    }
+        Given("owners 에 테넌트가 없는 앱") {
+            val catalog =
+                mockk<TenantCatalogOutPort> {
+                    every { findTenant(a.id) } returns a
+                    every { findApp(a, AppName("x")) } returns AppSpec(a.id, AppName("x"), listOf("team-b"), listOf("alpha"), null)
+                }
+            When("앱을 대조하면") {
+                val report =
+                    ReconcileAppUseCase(
+                        catalog,
+                        mockk(),
+                        mockk(),
+                        mockk(),
+                    ).reconcile(ReconcileAppCommand(a.id, AppName("x"), true))
+                Then("APP_OWNER_MISMATCH") { report.failure!!.code shouldBe ProvisionerErrorCode.APP_OWNER_MISMATCH }
+            }
+        }
 
-    @Test
-    fun `전체 대조는 실패한 테넌트의 앱은 건너뛰고 나머지 테넌트는 계속한다`() {
-        val catalog = mockk<TenantCatalogOutPort>()
-        val tenants = mockk<ReconcileTenantInPort>()
-        val apps = mockk<ReconcileAppInPort>()
-        every { catalog.listTenants() } returns listOf(a, b)
-        every { catalog.listApps(b) } returns emptyList()
-        every { tenants.reconcile(a.id, true) } returns
-            ReconcileReport(
-                ReconcileTarget.Tenant(a.id),
-                true,
-                emptyList(),
-                ReconcileFailure(ReconcileStep.IDENTITY, ProvisionerErrorCode.TOOL_API_FAILED, "x"),
-            )
-        every { tenants.reconcile(b.id, true) } returns ReconcileReport(ReconcileTarget.Tenant(b.id), true, emptyList())
-        val all = ReconcileAllUseCase(catalog, tenants, apps).reconcileAll(true)
-        all.reports.size shouldBe 2
-        all.failures.size shouldBe 1
-        verify(exactly = 0) { catalog.listApps(a) }
-    }
-}
+        Given("테넌트 두 개 중 하나가 실패한다") {
+            val catalog =
+                mockk<TenantCatalogOutPort> {
+                    every { listTenants() } returns listOf(a, b)
+                    every { listApps(b) } returns emptyList()
+                }
+            val tenants =
+                mockk<ReconcileTenantInPort> {
+                    every { reconcile(a.id, true) } returns
+                        ReconcileReport(
+                            ReconcileTarget.Tenant(a.id),
+                            true,
+                            emptyList(),
+                            ReconcileFailure(ReconcileStep.IDENTITY, ProvisionerErrorCode.TOOL_API_FAILED, "x"),
+                        )
+                    every { reconcile(b.id, true) } returns ReconcileReport(ReconcileTarget.Tenant(b.id), true, emptyList())
+                }
+            When("전체 대조하면") {
+                val all = ReconcileAllUseCase(catalog, tenants, mockk<ReconcileAppInPort>()).reconcileAll(true)
+                Then("실패한 테넌트의 앱은 건너뛰고 나머지 테넌트는 계속한다") {
+                    all.reports.size shouldBe 2
+                    all.failures.size shouldBe 1
+                    verify(exactly = 0) { catalog.listApps(a) }
+                }
+            }
+        }
+    })

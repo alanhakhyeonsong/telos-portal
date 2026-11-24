@@ -1,7 +1,6 @@
 package io.telos.portal.authz.adapter.me.restIn
 
 import io.telos.portal.authz.AuthzPolicyEnabled
-import io.telos.portal.authz.application.port.inbound.me.IdentityClaims
 import io.telos.portal.authz.application.port.inbound.me.ResolvePrincipalInPort
 import io.telos.portal.authz.application.port.inbound.permissions.PermissionsInPort
 import io.telos.portal.authz.domain.exception.InvalidResourceException
@@ -27,7 +26,7 @@ class PermissionsController(
         @AuthenticationPrincipal user: OidcUser,
         @RequestParam(name = "resource", required = false) resources: List<String>?,
     ): PermissionsResponse {
-        val p = principals.resolve(IdentityClaims(user.subject, user.preferredUsername, user.getClaimAsStringList("groups").orEmpty()))
+        val p = principals.resolve(user.toIdentityClaims())
         return PermissionsResponse.from(p, permissions.permissions(p, resources.orEmpty()))
     }
 
