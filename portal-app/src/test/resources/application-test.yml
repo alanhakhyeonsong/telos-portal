@@ -1,5 +1,9 @@
 # 시험 프로필: Keycloak 에 가지 않도록 provider 엔드포인트를 직접 적는다 (issuer discovery 없음). DB 는 Testcontainers
 spring:
+  # 시험 컨텍스트는 캐시돼 함께 살아 있다. CI 에서 한 서버를 나눠 쓸 때(TestPostgres) 연결 수가 넘치지 않게 작게 둔다
+  datasource:
+    hikari:
+      maximum-pool-size: 4
   security:
     oauth2:
       client:
@@ -29,3 +33,10 @@ telos:
     hooks:
       ci-engine-token: test-ci-engine-token
       gitops-cd-token: test-gitops-cd-token
+# readiness 에 포털 DB 를 넣는다 (DB 가 없으면 트래픽을 받지 않는다)
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db

@@ -61,6 +61,7 @@ class GitTenantCatalogAdapter(
                     .map { it.path("clusterId").asString() }
                     .filter { it.isNotBlank() },
             sourceRepo = doc.path("source").path("repo").asString(null),
+            jenkinsfile = doc.path("source").path("jenkinsfile").asString(null) ?: AppSpec.DEFAULT_JENKINSFILE,
         )
     }
 

@@ -35,6 +35,7 @@ class CiPipelineStep(
             app.sourceRepo
                 ?: return StepResult(ReconcileStep.CI_PIPELINE, ReconcileOutcome.SKIPPED, "app.yaml 에 source.repo 가 없다 (D2)")
         val repo = safeRepository(url)
+        val jenkinsfile = safeJenkinsfile(app.jenkinsfile)
         val t = app.tenant.value
         val a = app.name.value
         val tenantFragment = ResourceRef("v1", "ConfigMap", tenantConfigMapName(t), settings.ciNamespace)
@@ -45,7 +46,7 @@ class CiPipelineStep(
             )
         }
         val changes = StepChanges(ReconcileStep.CI_PIPELINE)
-        val manifest = configMap(t, a, repo)
+        val manifest = configMap(t, a, repo, jenkinsfile)
         changes.record(
             "ConfigMap ${settings.ciNamespace}/${appConfigMapName(t, a)}",
             cluster.apply(settings.managementCluster, manifest, dryRun),
@@ -57,6 +58,7 @@ class CiPipelineStep(
         t: String,
         a: String,
         repo: ScmRepository,
+        jenkinsfile: String = AppSpec.DEFAULT_JENKINSFILE,
     ): Map<String, Any?> =
         mapOf(
             "apiVersion" to "v1",
@@ -72,7 +74,7 @@ class CiPipelineStep(
                         Manifests.MANAGED_BY to Manifests.MANAGER,
                     ),
                 ),
-            "data" to mapOf(dataKey(t, a) to fragment(t, a, repo)),
+            "data" to mapOf(dataKey(t, a) to fragment(t, a, repo, jenkinsfile)),
         )
 
     /**
@@ -83,6 +85,7 @@ class CiPipelineStep(
         t: String,
         a: String,
         repo: ScmRepository,
+        jenkinsfile: String = AppSpec.DEFAULT_JENKINSFILE,
     ): String {
         val remote = "git@github.com:${repo.owner}/${repo.name}.git"
         val script =
@@ -159,7 +162,7 @@ class CiPipelineStep(
                   strategy { allBranchesSame { props { suppressAutomaticTriggering() } } }
                 }
               }
-              factory { workflowBranchProjectFactory { scriptPath('Jenkinsfile') } }
+              factory { workflowBranchProjectFactory { scriptPath('$jenkinsfile') } }
               orphanedItemStrategy { discardOldItems { numToKeep(5) } }
             }
             """.trimIndent()
@@ -185,6 +188,17 @@ class CiPipelineStep(
             t: String,
             a: String,
         ) = "telos-$t-10-app-$a.yaml"
+
+        /** 저장소 안 상대 경로, 세그먼트는 영숫자와 _.- 만, .. 금지 (스크립트에 들어가는 값) */
+        private val JENKINSFILE = Regex("^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$")
+        private const val JENKINSFILE_MAX = 200
+
+        fun safeJenkinsfile(path: String): String {
+            if (path.length > JENKINSFILE_MAX || !JENKINSFILE.matches(path) || path.split('/').any { it == ".." }) {
+                throw ReconcileStepException(ProvisionerErrorCode.SOURCE_REPOSITORY_INVALID, "source.jenkinsfile 형식이 아니다")
+            }
+            return path
+        }
 
         /** GitHub 저장소만, owner·name 은 영숫자와 _.- 만 (스크립트에 들어가는 값) */
         fun safeRepository(url: String): ScmRepository {

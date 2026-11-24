@@ -1,0 +1,4 @@
+// portal-web (5-5 P7, D3). 시험·패키지·이미지 모두 frontend/ 에서 한다 (npm ci, vitest, vite build → dist/ → nginx 이미지).
+// 역할별 화면 시험(Playwright)은 브라우저가 필요해 파이프라인에서 돌리지 않는다(로컬 npm run e2e)
+@Library('telos') _
+telosPipeline(type: 'npm', app: 'portal-web', dir: 'frontend')

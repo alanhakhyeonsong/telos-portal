@@ -1,0 +1,5 @@
+// portal-api (5-5 P7, D3: 한 저장소 두 앱, 앱마다 Jenkinsfile). 프로비저너가 app.yaml source.jenkinsfile 로 이 경로를 Job 에 건다.
+// 시험·패키지는 저장소 루트(Gradle 여러 모듈), 이미지 컨텍스트는 portal-app/ (build/libs/app.jar).
+// 포털 통합 시험의 DB 는 빌드 Pod 의 postgres 사이드카다(Docker 가 없어 Testcontainers 대신, TestPostgres)
+@Library('telos') _
+telosPipeline(type: 'gradle', app: 'portal-api', context: 'portal-app', services: ['postgres'])

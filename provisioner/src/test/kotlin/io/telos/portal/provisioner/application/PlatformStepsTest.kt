@@ -116,6 +116,24 @@ class PlatformStepsTest {
         body shouldContain "telosReadKey('tenants/team-a/source-control/web')"
         body shouldContain "auth/jwt-telos-mgmt/login"
         body shouldContain "multibranchPipelineJob('team-a/web')"
+        body shouldContain "scriptPath('Jenkinsfile')"
+    }
+
+    @Test
+    fun `CI - 한 저장소의 앱마다 Jenkinsfile 경로를 쓰고, 경로는 허용 문자만 (스크립트 주입 방지)`() {
+        val cluster = mockk<ClusterOutPort>()
+        val applied = mutableListOf<Map<String, Any?>>()
+        every { cluster.get("mgmt", any()) } returns mapOf("kind" to "ConfigMap")
+        every { cluster.apply("mgmt", capture(applied), false) } returns ApplyOutcome.CREATED
+        CiPipelineStep(cluster, settings).run(app.copy(jenkinsfile = "frontend/Jenkinsfile"), false)
+
+        @Suppress("UNCHECKED_CAST")
+        (applied.single()["data"] as Map<String, String>).values.single() shouldContain "scriptPath('frontend/Jenkinsfile')"
+        listOf("../Jenkinsfile", "a/../b", "/etc/passwd", "Jenkins'file", "a//b", "a\\b", "x".repeat(201)).forEach { bad ->
+            shouldThrow<ReconcileStepException> { CiPipelineStep.safeJenkinsfile(bad) }.code shouldBe
+                ProvisionerErrorCode.SOURCE_REPOSITORY_INVALID
+        }
+        CiPipelineStep.safeJenkinsfile("portal-app/Jenkinsfile") shouldBe "portal-app/Jenkinsfile"
     }
 
     @Test
