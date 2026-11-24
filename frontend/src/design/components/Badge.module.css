@@ -1,0 +1,92 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: var(--radius-full);
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1;
+}
+.md {
+  height: 24px;
+  padding: 0 9px;
+  font-size: var(--text-xs);
+}
+.sm {
+  height: 20px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.positive {
+  color: var(--tone-positive);
+  background: var(--tone-positive-soft);
+}
+.warning {
+  color: var(--tone-warning);
+  background: var(--tone-warning-soft);
+}
+.danger {
+  color: var(--tone-danger);
+  background: var(--tone-danger-soft);
+}
+.info {
+  color: var(--tone-info);
+  background: var(--tone-info-soft);
+}
+.neutral {
+  color: var(--tone-neutral);
+  background: var(--tone-neutral-soft);
+}
+.special {
+  color: var(--tone-special);
+  background: var(--tone-special-soft);
+}
+.statusDot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.statusDot.positive {
+  background: var(--tone-positive);
+}
+.statusDot.warning {
+  background: var(--tone-warning);
+}
+.statusDot.danger {
+  background: var(--tone-danger);
+}
+.statusDot.info {
+  background: var(--tone-info);
+}
+.statusDot.neutral {
+  background: var(--grey-400);
+}
+.statusDot.special {
+  background: var(--tone-special);
+}
+.pulse {
+  box-shadow: 0 0 0 0 currentColor;
+  animation: pulse 1.6s var(--ease-out) infinite;
+}
+.statusDot.info.pulse {
+  color: rgba(50, 104, 240, 0.45);
+}
+.statusDot.warning.pulse {
+  color: rgba(240, 138, 22, 0.45);
+}
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 currentColor;
+  }
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}

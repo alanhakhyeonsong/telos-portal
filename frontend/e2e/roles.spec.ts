@@ -1,0 +1,131 @@
+import { expect, test } from '@playwright/test'
+import { mockApi } from './mock'
+
+/** 역할별 화면 (design.md §3.13.5 숨김·비활성 규칙). 메뉴 숨김·버튼 비활성은 보안 통제가 아니라 화면 규칙이다 */
+
+test('로그인 전에는 로그인 화면이다 @mobile', async ({ page }) => {
+  await mockApi(page, null)
+  await page.goto('/apps/team-a/web')
+  await expect(page.getByRole('heading', { name: /Telos 하나로/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: '로그인' })).toBeVisible()
+})
+
+test('개발자: 앱 목록 → 상세, 롤백·빌드 실행은 켜지고 저장소 연결·운영 메뉴는 없다', async ({ page }) => {
+  await mockApi(page, 'developer')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '앱', exact: true })).toBeVisible()
+  await expect(page.getByTestId('app-row-team-a-web')).toBeVisible()
+  await expect(page.getByRole('link', { name: '저장소 연결' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '테넌트·대조' })).toHaveCount(0)
+
+  await page.getByTestId('app-row-team-a-web').click()
+  await expect(page.getByRole('heading', { name: 'web' })).toBeVisible()
+  await expect(page.getByText('지금 alpha 에 배포된 버전')).toBeVisible()
+  await expect(page.getByRole('button', { name: '이전 정상 버전으로 되돌리기' })).toBeEnabled()
+
+  await page.getByRole('tab', { name: '빌드' }).click()
+  await expect(page.getByRole('button', { name: '빌드 실행' })).toBeEnabled()
+  await expect(page.getByTestId('build-42').getByRole('button', { name: '중단' })).toBeEnabled()
+})
+
+test('개발자: prod 는 롤백 권한이 없어 버튼이 꺼지고 사유를 보인다', async ({ page }) => {
+  await mockApi(page, 'developer')
+  await page.goto('/apps/team-a/web?env=prod')
+  await expect(page.getByText('prod 에 배포 기록이 없어요')).toBeVisible()
+  await page.goto('/apps/team-a/web?env=alpha')
+  await expect(page.getByRole('button', { name: '이전 정상 버전으로 되돌리기' })).toBeEnabled()
+})
+
+test('조회자: 버튼은 보이되 꺼지고, 툴팁에 필요한 권한이 있다. 로그 버튼도 꺼진다', async ({ page }) => {
+  await mockApi(page, 'viewer')
+  await page.goto('/apps/team-a/web')
+  const rollback = page.getByRole('button', { name: '이전 정상 버전으로 되돌리기' })
+  await expect(rollback).toBeDisabled()
+  await expect(page.locator('[data-blocked-reason*="deploy:Rollback"]')).toHaveCount(1)
+
+  await page.getByRole('tab', { name: '빌드' }).click()
+  await expect(page.getByRole('button', { name: '빌드 실행' })).toBeDisabled()
+  await page.locator('[data-blocked-reason*="build:Run"]').hover()
+  await expect(page.getByRole('tooltip')).toContainText('build:Run')
+
+  await page.getByRole('tab', { name: '런타임' }).click()
+  await expect(page.getByTestId('pod-web-7d9c-abcde').getByRole('button', { name: '로그' })).toBeDisabled()
+})
+
+test('개발자: 롤백은 확인 창을 거쳐 이전 DEPLOYED 커밋을 보낸다', async ({ page }) => {
+  const recorded = await mockApi(page, 'developer')
+  await page.goto('/apps/team-a/web')
+  await page.getByRole('button', { name: '이전 정상 버전으로 되돌리기' }).click()
+  await expect(page.getByRole('dialog')).toContainText('aaaaaaa')
+  await page.getByRole('button', { name: '되돌리기', exact: true }).click()
+  await expect(page.getByText(/되돌리는 커밋을 만들었어요/)).toBeVisible()
+  expect(recorded).toEqual([{ method: 'POST', path: '/api/teams/team-a/apps/web/environments/alpha/rollback', body: { targetCommitSha: 'a'.repeat(40) } }])
+})
+
+test('개발자: 빌드 실행은 큐를 기다린 뒤 로그를 연다', async ({ page }) => {
+  await mockApi(page, 'developer')
+  await page.goto('/apps/team-a/web?tab=builds')
+  await page.getByRole('button', { name: '빌드 실행' }).click()
+  await expect(page.getByRole('dialog', { name: '빌드 #43 로그' })).toBeVisible()
+  await expect(page.getByTestId('log-output')).toContainText('Started')
+})
+
+test('팀 관리자: 저장소 연결을 단계별로 마치고 PR 을 연다', async ({ page }) => {
+  const recorded = await mockApi(page, 'team-admin')
+  await page.goto('/apps')
+  await page.getByRole('link', { name: '저장소 연결' }).first().click()
+  await expect(page.getByRole('heading', { name: '어떤 저장소를 연결할까요?' })).toBeVisible()
+  await page.getByRole('button', { name: '다음' }).click()
+  await expect(page.getByText('GitHub 저장소 주소 형식이 아니에요')).toBeVisible()
+  await page.getByLabel('GitHub 저장소').fill('https://github.com/o/Order_API.git')
+  await page.getByRole('button', { name: '다음' }).click()
+  await expect(page.getByLabel('앱 이름')).toHaveValue('order-api')
+  await page.getByRole('button', { name: '다음' }).click()
+  await page.getByLabel('컨테이너 포트').fill('80')
+  await page.getByRole('button', { name: '다음' }).click()
+  await expect(page.getByText('1024 부터 65535 사이로 정해 주세요')).toBeVisible()
+  await page.getByLabel('컨테이너 포트').fill('9000')
+  await page.getByRole('button', { name: '다음' }).click()
+  await page.getByRole('button', { name: '연결 PR 열기' }).click()
+  await expect(page.getByRole('heading', { name: '연결 PR 을 열었어요' })).toBeVisible()
+  expect(recorded[0]).toEqual({
+    method: 'POST',
+    path: '/api/teams/team-a/apps',
+    body: { app: 'order-api', sourceRepository: 'o/Order_API', environments: [], workloadType: 'SERVICE', containerPort: 9000, autoDeploy: true },
+  })
+  await page.getByRole('button', { name: '연결 상태 보기' }).click()
+  await expect(page.getByRole('button', { name: '연결 마무리하기' })).toBeEnabled()
+})
+
+test('운영자: 운영 메뉴만 있고, 점검 결과를 본 뒤 적용한다', async ({ page }) => {
+  const recorded = await mockApi(page, 'operator')
+  await page.goto('/apps')
+  await expect(page.getByText('운영자 계정은 팀 앱 대신 운영 메뉴를 써요.')).toBeVisible()
+  await page.getByRole('link', { name: '테넌트·대조' }).first().click()
+  await expect(page.getByTestId('tenant-team-a')).toBeVisible()
+  await page.getByTestId('tenant-team-a').getByRole('button', { name: '점검' }).click()
+  await expect(page.getByRole('dialog')).toContainText('바뀔 것이 있어요')
+  await expect(page.getByRole('dialog')).toContainText('레지스트리')
+  await page.getByRole('button', { name: '이대로 적용하기' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '적용', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('원하는 상태로 맞췄어요')
+  expect(recorded.map((r) => r.path)).toEqual(['/api/platform/tenants/team-a/reconcile', '/api/platform/tenants/team-a/reconcile'])
+})
+
+test('팀 사용자는 운영 화면도, 다른 팀 앱도 존재를 알 수 없다 @mobile', async ({ page }) => {
+  await mockApi(page, 'developer')
+  await page.goto('/platform')
+  await expect(page.getByRole('heading', { name: '찾는 화면이 없어요' })).toBeVisible()
+  await page.goto('/apps/team-b/web')
+  await expect(page.getByRole('heading', { name: '앱을 찾을 수 없어요' })).toBeVisible()
+})
+
+test('좁은 화면에서도 가로로 넘치지 않는다 @mobile', async ({ page }) => {
+  await mockApi(page, 'developer')
+  for (const path of ['/apps', '/apps/team-a/web', '/apps/team-a/web?tab=runtime']) {
+    await page.goto(path)
+    await page.waitForLoadState('networkidle')
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow, path).toBeLessThanOrEqual(0)
+  }
+})

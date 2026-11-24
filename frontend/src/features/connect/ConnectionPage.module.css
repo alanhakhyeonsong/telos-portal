@@ -1,0 +1,81 @@
+.card {
+  max-width: 640px;
+}
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.step {
+  position: relative;
+  display: flex;
+  gap: var(--space-4);
+  padding-bottom: var(--space-6);
+}
+.step:last-child {
+  padding-bottom: 0;
+}
+.step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 34px;
+  bottom: 4px;
+  width: 2px;
+  background: var(--border);
+}
+.step.done:not(:last-child)::before {
+  background: var(--accent);
+}
+.icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: var(--text-sm);
+  background: var(--surface-muted);
+  color: var(--text-faint);
+}
+.done .icon {
+  background: var(--accent);
+  color: #fff;
+}
+.now .icon {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 0 0 6px var(--accent-soft);
+}
+.blocked .icon {
+  background: var(--tone-neutral-soft);
+  color: var(--tone-neutral);
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-top: 4px;
+}
+.body strong {
+  font-size: var(--text-lg);
+  color: var(--text-strong);
+}
+.todo .body strong {
+  color: var(--text-faint);
+}
+.body p {
+  color: var(--text-sub);
+  font-size: var(--text-sm);
+}
+.retry {
+  margin-top: var(--space-4);
+}
+.note {
+  margin-top: var(--space-5);
+  max-width: 640px;
+  font-size: var(--text-sm);
+  color: var(--text-faint);
+}

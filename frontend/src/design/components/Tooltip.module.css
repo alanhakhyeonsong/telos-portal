@@ -1,0 +1,21 @@
+.content {
+  max-width: 280px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--grey-900);
+  color: #fff;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  box-shadow: var(--shadow-pop);
+  z-index: 60;
+  animation: show var(--dur-fast) ease;
+}
+.arrow {
+  fill: var(--grey-900);
+}
+@keyframes show {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}

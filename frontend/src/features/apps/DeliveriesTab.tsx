@@ -1,0 +1,310 @@
+import { Check, GitCommitHorizontal, RotateCcw, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import type { Schemas } from '@/api/client'
+import { errorMessage } from '@/api/errors'
+import { useDeliveries, useRollback } from '@/api/queries'
+import { Badge, Button, Card, DescriptionList, ErrorView, GuardedButton, List, ListRow, ListSkeleton, Section, Sheet, StateView, StatusDot, cx, useToast } from '@/design/components'
+import { check, trn, type Permissions } from '@/lib/authz'
+import { CI_ENVIRONMENT } from '@/lib/config'
+import { absoluteTime, relativeTime, shortDigest, shortSha } from '@/lib/format'
+import { buildResult, DELIVERY_STEPS, deliveryStatus, deliveryStep, healthStatus, syncStatus } from '@/lib/status'
+import styles from './DeliveriesTab.module.css'
+
+type Delivery = Schemas['DeliveryResponse']
+type Scope = { team: string; app: string }
+
+/** 지금 배포 중인 커밋: 동기화 관찰이 가장 최근인 DEPLOYED (design.md §3.11.3) */
+function currentDeployment(items: Delivery[]): Delivery | undefined {
+  return items
+    .filter((d) => d.status === 'DEPLOYED')
+    .sort((a, b) => (b.sync?.observedAt ?? b.updatedAt).localeCompare(a.sync?.observedAt ?? a.updatedAt))[0]
+}
+
+/** 되돌릴 수 있는 기록: 지금 것이 아닌 DEPLOYED 이고 GitOps 반영 리비전이 있다 (BE RollbackPlanner 와 같은 규칙, 최근 것부터) */
+function rollbackCandidates(items: Delivery[], current: Delivery | undefined): Delivery[] {
+  return items
+    .filter((d) => d.status === 'DEPLOYED' && d.commitSha !== current?.commitSha && d.gitops !== null)
+    .sort((a, b) => b.firstSeenAt.localeCompare(a.firstSeenAt))
+}
+
+export function DeliveriesTab({ scope, environment, permissions }: { scope: Scope; environment: string; permissions: Permissions | undefined }) {
+  const deliveries = useDeliveries(scope, environment)
+  const items = useMemo(() => deliveries.data?.pages.flatMap((p) => p.items) ?? [], [deliveries.data])
+  const current = currentDeployment(items)
+  const candidates = rollbackCandidates(items, current)
+  const previous = candidates.find((d) => current && d.firstSeenAt < current.firstSeenAt)
+  const [selected, setSelected] = useState<Delivery | null>(null)
+  const [rollbackTarget, setRollbackTarget] = useState<Delivery | null>(null)
+  const rollbackAccess = check(permissions, 'deploy:Rollback', trn.app(environment, scope.team, scope.app))
+  const auto = environment === CI_ENVIRONMENT
+  const rollbackLabel = auto ? '이전 정상 버전으로 되돌리기' : '롤백 PR 만들기'
+
+  if (deliveries.isPending) return <ListSkeleton rows={4} />
+  if (deliveries.isError) return <ErrorView error={deliveries.error} onRetry={() => deliveries.refetch()} compact />
+  if (items.length === 0)
+    return <StateView compact emoji="📦" title={`${environment} 에 배포 기록이 없어요`} description="기본 브랜치에 커밋하면 빌드부터 배포까지 여기서 따라갈 수 있어요." />
+
+  return (
+    <div className={styles.stack}>
+      {current ? (
+        <Card className={styles.hero}>
+          <div className={styles.heroHead}>
+            <div>
+              <p className={styles.eyebrow}>지금 {environment} 에 배포된 버전</p>
+              <h3 className={styles.heroSha}>
+                <GitCommitHorizontal size={22} aria-hidden="true" />
+                <span className="mono">{shortSha(current.commitSha)}</span>
+              </h3>
+              <p className={styles.heroMeta}>
+                {relativeTime(current.sync?.observedAt ?? current.updatedAt)} 확인
+                {current.build && ` · 빌드 #${current.build.number}`}
+              </p>
+            </div>
+            {current.sync && <HealthBadge health={current.sync.healthStatus} sync={current.sync.syncStatus} />}
+          </div>
+          <div className={styles.heroActions}>
+            <Button variant="secondary" size="sm" onClick={() => setSelected(current)}>
+              자세히
+            </Button>
+            <GuardedButton
+              variant="weak"
+              size="sm"
+              icon={<RotateCcw size={15} aria-hidden="true" />}
+              access={rollbackAccess}
+              blockedReason={previous ? undefined : '되돌릴 이전 정상 버전이 없어요'}
+              onClick={() => previous && setRollbackTarget(previous)}
+            >
+              {rollbackLabel}
+            </GuardedButton>
+          </div>
+        </Card>
+      ) : (
+        <Card className={styles.hero}>
+          <p className={styles.eyebrow}>지금 {environment} 에 배포된 버전</p>
+          <p className={styles.heroMeta}>아직 배포가 끝난 버전이 없어요. 아래에서 진행 상황을 볼 수 있어요.</p>
+        </Card>
+      )}
+
+      <Section title="배포 기록" description="커밋 하나가 환경에 닿기까지의 단계">
+        <List inset>
+          {items.map((d) => {
+            const s = deliveryStatus(d.status)
+            return (
+              <ListRow
+                key={d.commitSha}
+                testId={`delivery-${d.commitSha.slice(0, 7)}`}
+                onClick={() => setSelected(d)}
+                leading={<StepDots status={d.status} />}
+                title={<span className="mono">{shortSha(d.commitSha)}</span>}
+                description={[d.build ? `빌드 #${d.build.number}` : null, d.image ? shortDigest(d.image.digest) : null, relativeTime(d.firstSeenAt)]
+                  .filter(Boolean)
+                  .join(' · ')}
+                trailing={
+                  <Badge tone={s.tone}>
+                    {s.live && <StatusDot tone={s.tone} pulse label={s.label} />}
+                    {s.label}
+                  </Badge>
+                }
+                chevron
+              />
+            )
+          })}
+        </List>
+        {deliveries.hasNextPage && (
+          <Button variant="ghost" loading={deliveries.isFetchingNextPage} onClick={() => deliveries.fetchNextPage()}>
+            이전 기록 더 보기
+          </Button>
+        )}
+      </Section>
+
+      <DeliverySheet
+        delivery={selected}
+        current={current}
+        onClose={() => setSelected(null)}
+        rollback={
+          selected && candidates.some((c) => c.commitSha === selected.commitSha)
+            ? { access: rollbackAccess, label: auto ? '이 버전으로 되돌리기' : '이 버전으로 롤백 PR 만들기', onClick: () => { setRollbackTarget(selected); setSelected(null) } }
+            : undefined
+        }
+      />
+      <RollbackSheet scope={scope} environment={environment} target={rollbackTarget} auto={auto} onClose={() => setRollbackTarget(null)} />
+    </div>
+  )
+}
+
+function HealthBadge({ health, sync }: { health: string; sync: string }) {
+  const h = healthStatus(health)
+  const s = syncStatus(sync)
+  return (
+    <div className={styles.badges}>
+      <Badge tone={h.tone} dot>
+        {h.label}
+      </Badge>
+      {sync !== 'SYNCED' && <Badge tone={s.tone}>{s.label}</Badge>}
+    </div>
+  )
+}
+
+/** 네 단계 점: 지난 단계는 채움, 실패 단계는 빨강 */
+function StepDots({ status }: { status: string }) {
+  const { step, failed } = deliveryStep(status)
+  return (
+    <span className={styles.steps} aria-hidden="true">
+      {DELIVERY_STEPS.map((name, i) => (
+        <span key={name} className={cx(styles.stepDot, i < step && styles.done, i === step && (failed ? styles.failed : styles.now))} />
+      ))}
+    </span>
+  )
+}
+
+function DeliverySheet({
+  delivery,
+  current,
+  onClose,
+  rollback,
+}: {
+  delivery: Delivery | null
+  current: Delivery | undefined
+  onClose: () => void
+  rollback?: { access: ReturnType<typeof check>; label: string; onClick: () => void }
+}) {
+  if (!delivery) return <Sheet open={false} onOpenChange={onClose} title="" />
+  const { step, failed } = deliveryStep(delivery.status)
+  const s = deliveryStatus(delivery.status)
+  return (
+    <Sheet
+      open
+      onOpenChange={(open) => !open && onClose()}
+      wide
+      title={
+        <span className={styles.sheetTitle}>
+          <span className="mono">{shortSha(delivery.commitSha, 12)}</span>
+          <Badge tone={s.tone}>{s.label}</Badge>
+          {current?.commitSha === delivery.commitSha && <Badge tone="positive">지금 배포됨</Badge>}
+        </span>
+      }
+      description={`${delivery.environment} · 처음 본 시각 ${absoluteTime(delivery.firstSeenAt)}`}
+      footer={rollback && (
+        <GuardedButton variant="weak" access={rollback.access} icon={<RotateCcw size={16} aria-hidden="true" />} onClick={rollback.onClick}>
+          {rollback.label}
+        </GuardedButton>
+      )}
+    >
+      <ol className={styles.timeline}>
+        {DELIVERY_STEPS.map((name, i) => {
+          const state = i < step ? 'tlDone' : i === step ? (failed ? 'tlFailed' : 'tlNow') : 'tlTodo'
+          return (
+            <li key={name} className={cx(styles.timelineItem, styles[state])}>
+              <span className={styles.timelineIcon}>
+                {state === 'tlDone' ? <Check size={14} /> : state === 'tlFailed' ? <X size={14} /> : i + 1}
+              </span>
+              <div className={styles.timelineBody}>
+                <strong>{name}</strong>
+                <TimelineDetail delivery={delivery} index={i} />
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    </Sheet>
+  )
+}
+
+function TimelineDetail({ delivery, index }: { delivery: Delivery; index: number }) {
+  if (index === 0)
+    return delivery.build ? (
+      <DescriptionList
+        items={[
+          { label: '빌드', value: `#${delivery.build.number} · ${buildResult(delivery.build.result).label}` },
+          { label: '시작', value: absoluteTime(delivery.build.startedAt) },
+        ]}
+      />
+    ) : (
+      <p className={styles.muted}>빌드 정보를 기다리고 있어요</p>
+    )
+  if (index === 1)
+    return delivery.image ? (
+      <DescriptionList
+        items={[
+          { label: 'digest', value: <span className="mono">{shortDigest(delivery.image.digest)}</span> },
+          { label: '태그', value: delivery.image.tags.join(', ') || '-' },
+          { label: '서명', value: delivery.image.signed ? '서명됨' : '서명 없음' },
+        ]}
+      />
+    ) : (
+      <p className={styles.muted}>이미지가 아직 없어요</p>
+    )
+  if (index === 2)
+    return delivery.gitops ? (
+      <DescriptionList
+        items={[
+          { label: '리비전', value: <span className="mono">{shortSha(delivery.gitops.revision)}</span> },
+          { label: '반영', value: absoluteTime(delivery.gitops.appliedAt) },
+        ]}
+      />
+    ) : (
+      <p className={styles.muted}>GitOps 저장소 반영을 기다리고 있어요</p>
+    )
+  return delivery.sync ? (
+    <DescriptionList
+      items={[
+        { label: '상태', value: `${healthStatus(delivery.sync.healthStatus).label} · ${syncStatus(delivery.sync.syncStatus).label}` },
+        { label: '확인', value: absoluteTime(delivery.sync.observedAt) },
+      ]}
+    />
+  ) : (
+    <p className={styles.muted}>클러스터 반영을 기다리고 있어요</p>
+  )
+}
+
+function RollbackSheet({ scope, environment, target, auto, onClose }: { scope: Scope; environment: string; target: Delivery | null; auto: boolean; onClose: () => void }) {
+  const rollback = useRollback(scope, environment)
+  const toast = useToast()
+  const submit = () => {
+    if (!target) return
+    rollback.mutate(target.commitSha, {
+      onSuccess: (r) => {
+        onClose()
+        toast(r.mode === 'COMMIT' ? `${shortSha(r.targetCommitSha)} 로 되돌리는 커밋을 만들었어요` : '롤백 PR 을 만들었어요', 'success')
+        if (r.pullRequestUrl) window.open(r.pullRequestUrl, '_blank', 'noopener,noreferrer')
+      },
+    })
+  }
+  return (
+    <Sheet
+      open={Boolean(target)}
+      onOpenChange={(open) => {
+        if (!open) {
+          rollback.reset()
+          onClose()
+        }
+      }}
+      title={auto ? '이 버전으로 되돌릴까요?' : '롤백 PR 을 만들까요?'}
+      description={
+        auto
+          ? `${environment} 에 ${shortSha(target?.commitSha)} 이미지를 다시 배포하는 커밋을 바로 만들어요. 커밋에는 요청한 사람이 남아요.`
+          : `${environment} 에 ${shortSha(target?.commitSha)} 이미지로 되돌리는 PR 을 만들어요. 병합은 승인자가 해요.`
+      }
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            취소
+          </Button>
+          <Button loading={rollback.isPending} onClick={submit}>
+            {auto ? '되돌리기' : 'PR 만들기'}
+          </Button>
+        </>
+      }
+    >
+      {target?.image && (
+        <DescriptionList
+          items={[
+            { label: '커밋', value: <span className="mono">{shortSha(target.commitSha, 12)}</span> },
+            { label: '이미지', value: <span className="mono">{shortDigest(target.image.digest)}</span> },
+          ]}
+        />
+      )}
+      {rollback.isError && <p className={styles.error} role="alert">{errorMessage(rollback.error)}</p>}
+    </Sheet>
+  )
+}

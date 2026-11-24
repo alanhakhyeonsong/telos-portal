@@ -1,0 +1,205 @@
+.shell {
+  min-height: 100vh;
+  background: var(--bg);
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--topbar-height);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-5);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter: saturate(180%) blur(14px);
+  border-bottom: 1px solid var(--border);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: var(--text-lg);
+  color: var(--text-strong);
+  letter-spacing: -0.02em;
+}
+.logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+}
+.mobileNav {
+  display: none;
+}
+.userButton {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px 0 5px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-sub);
+  transition: background-color var(--dur-fast) ease;
+}
+.userButton:hover,
+.userButton[data-state='open'] {
+  background: var(--surface-hover);
+}
+.userButton :global(span[aria-hidden]) {
+  border-radius: 50%;
+}
+.userName {
+  font-weight: 600;
+  color: var(--text-strong);
+  font-size: var(--text-sm);
+}
+.menu {
+  min-width: 240px;
+  padding: 6px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-pop);
+  border: 1px solid var(--border);
+  z-index: 40;
+  animation: menu var(--dur-fast) var(--ease-out);
+}
+.menuHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  font-size: var(--text-sm);
+  color: var(--text-sub);
+}
+.menuHead strong {
+  color: var(--text-strong);
+  font-size: var(--text-md);
+}
+.role {
+  margin-top: 4px;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--tone-special-soft);
+  color: var(--tone-special);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.menuSep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 6px;
+}
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: var(--text-md);
+  color: var(--text);
+  outline: none;
+  cursor: pointer;
+}
+.menuItem[data-highlighted] {
+  background: var(--surface-hover);
+  color: var(--text-strong);
+}
+@keyframes menu {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.body {
+  display: flex;
+  max-width: calc(var(--content-max) + var(--nav-width) + 80px);
+  margin: 0 auto;
+}
+.sidebar {
+  position: sticky;
+  top: var(--topbar-height);
+  align-self: flex-start;
+  width: var(--nav-width);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-6) var(--space-4);
+}
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  color: var(--text-sub);
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+.navItem:hover {
+  background: var(--surface-hover);
+  color: var(--text-strong);
+}
+.active,
+.active:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.navGroup {
+  margin: var(--space-5) 14px var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--text-faint);
+  letter-spacing: 0.02em;
+}
+.main {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-8) var(--space-6) var(--space-12);
+}
+@media (max-width: 860px) {
+  .sidebar {
+    display: none;
+  }
+  .mobileNav {
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .navCompact {
+    height: 36px;
+    padding: 0 10px;
+    gap: 6px;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+  .userName {
+    display: none;
+  }
+  .main {
+    padding: var(--space-6) var(--space-4) var(--space-12);
+  }
+  .topbar {
+    padding: 0 var(--space-4);
+  }
+}
+@media (max-width: 480px) {
+  .brandText {
+    display: none;
+  }
+}

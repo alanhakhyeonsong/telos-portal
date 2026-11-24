@@ -1,0 +1,32 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.iconSigned,
+.iconUnsigned {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+}
+.iconSigned {
+  background: var(--tone-positive-soft);
+  color: var(--tone-positive);
+}
+.iconUnsigned {
+  background: var(--tone-warning-soft);
+  color: var(--tone-warning);
+}
+.badges {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+@media (max-width: 640px) {
+  .badges {
+    max-width: 120px;
+  }
+}

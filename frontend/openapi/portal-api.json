@@ -1,0 +1,1596 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "Telos Portal API",
+    "description" : "포털 사용자 API. 인증은 BFF 세션 쿠키(TELOS_SESSION), 상태를 바꾸는 요청은 X-XSRF-TOKEN 헤더가 필요하다. 오류는 RFC 9457 application/problem+json 이고 code·traceId 를 담는다. 목록은 {items, nextCursor} 다.",
+    "version" : "v1"
+  },
+  "servers" : [ {
+    "url" : "http://localhost",
+    "description" : "Generated server url"
+  } ],
+  "security" : [ {
+    "session" : [ ]
+  } ],
+  "paths" : {
+    "/api/teams/{team}/apps" : {
+      "post" : {
+        "tags" : [ "connect-controller" ],
+        "operationId" : "connect",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConnectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/reconcile" : {
+      "post" : {
+        "tags" : [ "app-reconcile-controller" ],
+        "operationId" : "reconcile",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReconcileResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/rollback" : {
+      "post" : {
+        "tags" : [ "rollback-controller" ],
+        "operationId" : "rollback",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RollbackRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RollbackResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/builds" : {
+      "get" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "list",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageBuildResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "run",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildQueuedResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/builds/{number}/stop" : {
+      "post" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "stop",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "number",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
+    "/api/platform/tenants/{tenant}/reconcile" : {
+      "post" : {
+        "tags" : [ "platform-reconcile-controller" ],
+        "operationId" : "tenant",
+        "parameters" : [ {
+          "name" : "tenant",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "dryRun",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReconcileResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/tenants/{tenant}/apps/{app}/reconcile" : {
+      "post" : {
+        "tags" : [ "platform-reconcile-controller" ],
+        "operationId" : "app",
+        "parameters" : [ {
+          "name" : "tenant",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "dryRun",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReconcileResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/reconcile" : {
+      "post" : {
+        "tags" : [ "platform-reconcile-controller" ],
+        "operationId" : "reconcileAll",
+        "parameters" : [ {
+          "name" : "dryRun",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReconcileAllResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/images" : {
+      "get" : {
+        "tags" : [ "image-controller" ],
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "cursor",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageImageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/runtime" : {
+      "get" : {
+        "tags" : [ "runtime-controller" ],
+        "operationId" : "status",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RuntimeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/runtime/pods/{pod}/log" : {
+      "get" : {
+        "tags" : [ "runtime-controller" ],
+        "operationId" : "log",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "pod",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "container",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "tail",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "follow",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SseEmitter"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/deliveries" : {
+      "get" : {
+        "tags" : [ "delivery-history-controller" ],
+        "operationId" : "list_2",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "cursor",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageDeliveryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/deliveries/{commitSha}" : {
+      "get" : {
+        "tags" : [ "delivery-history-controller" ],
+        "operationId" : "get",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "commitSha",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeliveryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/connection" : {
+      "get" : {
+        "tags" : [ "connect-controller" ],
+        "operationId" : "connection",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/builds/{number}/log" : {
+      "get" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "log_1",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "number",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "Last-Event-ID",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SseEmitter"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/builds/queue/{queueId}" : {
+      "get" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "queue",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "queueId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/QueueStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/tenants" : {
+      "get" : {
+        "tags" : [ "platform-tenant-controller" ],
+        "operationId" : "tenants",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageTenantResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me" : {
+      "get" : {
+        "tags" : [ "me-controller" ],
+        "operationId" : "me",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/permissions" : {
+      "get" : {
+        "tags" : [ "permissions-controller" ],
+        "operationId" : "permissions",
+        "parameters" : [ {
+          "name" : "resource",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PermissionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/apps" : {
+      "get" : {
+        "tags" : [ "app-list-controller" ],
+        "operationId" : "list_3",
+        "parameters" : [ {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "cursor",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageAppResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "ConnectRequest" : {
+        "type" : "object",
+        "properties" : {
+          "app" : {
+            "type" : "string"
+          },
+          "sourceRepository" : {
+            "type" : "string"
+          },
+          "environments" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "workloadType" : {
+            "type" : [ "string", "null" ]
+          },
+          "containerPort" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "autoDeploy" : {
+            "type" : [ "boolean", "null" ]
+          }
+        }
+      },
+      "ConnectResponse" : {
+        "type" : "object",
+        "properties" : {
+          "app" : {
+            "type" : "string"
+          },
+          "branch" : {
+            "type" : "string"
+          },
+          "pullRequestUrl" : {
+            "type" : "string"
+          }
+        }
+      },
+      "FailureResponse" : {
+        "type" : "object",
+        "properties" : {
+          "step" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ReconcileResponse" : {
+        "type" : "object",
+        "properties" : {
+          "target" : {
+            "type" : "string"
+          },
+          "dryRun" : {
+            "type" : "boolean"
+          },
+          "changed" : {
+            "type" : "boolean"
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StepResponse"
+            }
+          },
+          "failure" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/FailureResponse"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        }
+      },
+      "StepResponse" : {
+        "type" : "object",
+        "properties" : {
+          "step" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "type" : "string"
+          },
+          "detail" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "RollbackRequest" : {
+        "type" : "object",
+        "properties" : {
+          "targetCommitSha" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "RollbackResponse" : {
+        "type" : "object",
+        "properties" : {
+          "targetCommitSha" : {
+            "type" : "string"
+          },
+          "mode" : {
+            "type" : "string"
+          },
+          "gitopsCommit" : {
+            "type" : [ "string", "null" ]
+          },
+          "pullRequestUrl" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "BuildQueuedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "queueId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ReconcileAllResponse" : {
+        "type" : "object",
+        "properties" : {
+          "dryRun" : {
+            "type" : "boolean"
+          },
+          "reports" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReconcileResponse"
+            }
+          },
+          "failures" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "CursorPageImageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ImageResponse"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "ImageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "digest" : {
+            "type" : "string"
+          },
+          "tags" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "pushedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "signed" : {
+            "type" : "boolean"
+          },
+          "sbom" : {
+            "type" : "boolean"
+          },
+          "vulnerabilities" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/VulnerabilitiesResponse"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        }
+      },
+      "VulnerabilitiesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string"
+          },
+          "critical" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "high" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "medium" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "low" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ConditionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "message" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "ContainerResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "image" : {
+            "type" : [ "string", "null" ]
+          },
+          "ready" : {
+            "type" : "boolean"
+          },
+          "restartCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "DeploymentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "replicas" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "readyReplicas" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "updatedReplicas" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "availableReplicas" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "images" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "revision" : {
+            "type" : [ "string", "null" ]
+          },
+          "conditions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConditionResponse"
+            }
+          }
+        }
+      },
+      "EventResponse" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "message" : {
+            "type" : [ "string", "null" ]
+          },
+          "objectKind" : {
+            "type" : [ "string", "null" ]
+          },
+          "objectName" : {
+            "type" : [ "string", "null" ]
+          },
+          "count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lastSeen" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          }
+        }
+      },
+      "PodResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "phase" : {
+            "type" : [ "string", "null" ]
+          },
+          "node" : {
+            "type" : [ "string", "null" ]
+          },
+          "startedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "owner" : {
+            "type" : [ "string", "null" ]
+          },
+          "ready" : {
+            "type" : "boolean"
+          },
+          "restarts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "containers" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ContainerResponse"
+            }
+          }
+        }
+      },
+      "ReplicaSetResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "owner" : {
+            "type" : [ "string", "null" ]
+          },
+          "revision" : {
+            "type" : [ "string", "null" ]
+          },
+          "replicas" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "readyReplicas" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "images" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "createdAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          }
+        }
+      },
+      "RuntimeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "deployments" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeploymentResponse"
+            }
+          },
+          "replicaSets" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReplicaSetResponse"
+            }
+          },
+          "pods" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PodResponse"
+            }
+          },
+          "events" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EventResponse"
+            }
+          }
+        }
+      },
+      "SseEmitter" : {
+        "type" : "object",
+        "properties" : {
+          "timeout" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "BuildResponse" : {
+        "type" : "object",
+        "properties" : {
+          "number" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "result" : {
+            "type" : [ "string", "null" ]
+          },
+          "startedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "finishedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          }
+        }
+      },
+      "CursorPageDeliveryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeliveryResponse"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "DeliveryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "tenant" : {
+            "type" : "string"
+          },
+          "app" : {
+            "type" : "string"
+          },
+          "environment" : {
+            "type" : "string"
+          },
+          "commitSha" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "build" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BuildResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "image" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ImageResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "gitops" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/GitOpsResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "sync" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SyncResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "firstSeenAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "GitOpsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "revision" : {
+            "type" : "string"
+          },
+          "appliedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "SyncResponse" : {
+        "type" : "object",
+        "properties" : {
+          "revision" : {
+            "type" : "string"
+          },
+          "syncStatus" : {
+            "type" : "string"
+          },
+          "healthStatus" : {
+            "type" : "string"
+          },
+          "observedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ConnectionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "app" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "pullRequestUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "environments" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "ciJob" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "CursorPageBuildResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BuildResponse"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "QueueStatusResponse" : {
+        "type" : "object",
+        "properties" : {
+          "state" : {
+            "type" : "string"
+          },
+          "buildNumber" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          }
+        }
+      },
+      "CursorPageTenantResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TenantResponse"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "TenantResponse" : {
+        "type" : "object",
+        "properties" : {
+          "tenant" : {
+            "type" : "string"
+          },
+          "gitopsRepository" : {
+            "type" : "string"
+          },
+          "environments" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "apps" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "MeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "subject" : {
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          },
+          "teams" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "platformRoles" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "PermissionsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "subject" : {
+            "type" : "string"
+          },
+          "teams" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "policyRevision" : {
+            "type" : [ "string", "null" ]
+          },
+          "ttlSeconds" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "products" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "boolean"
+            }
+          },
+          "resources" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ResourcePermissionsResponse"
+            }
+          }
+        }
+      },
+      "ResourcePermissionsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "resource" : {
+            "type" : "string"
+          },
+          "allowed" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "denied" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "AppEnvironmentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "environment" : {
+            "type" : "string"
+          },
+          "syncStatus" : {
+            "type" : "string"
+          },
+          "healthStatus" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AppResponse" : {
+        "type" : "object",
+        "properties" : {
+          "tenant" : {
+            "type" : "string"
+          },
+          "app" : {
+            "type" : "string"
+          },
+          "environments" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AppEnvironmentResponse"
+            }
+          }
+        }
+      },
+      "CursorPageAppResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AppResponse"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      }
+    },
+    "securitySchemes" : {
+      "session" : {
+        "type" : "apiKey",
+        "name" : "TELOS_SESSION",
+        "in" : "cookie"
+      }
+    }
+  }
+}

@@ -1,0 +1,108 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 12, 16, 0.42);
+  animation: fade var(--dur) ease;
+  z-index: 50;
+}
+.content {
+  position: fixed;
+  z-index: 51;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  background: var(--surface-raised);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-pop);
+  padding: var(--space-6);
+  animation: pop var(--dur) var(--ease-out);
+}
+.wide {
+  width: min(720px, calc(100vw - 32px));
+}
+.handle {
+  display: none;
+}
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.title {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--text-strong);
+  letter-spacing: -0.02em;
+}
+.close {
+  border: 0;
+  background: none;
+  color: var(--text-faint);
+  padding: 4px;
+  margin: -4px -4px 0 0;
+  border-radius: var(--radius-sm);
+}
+.close:hover {
+  color: var(--text-strong);
+  background: var(--surface-hover);
+}
+.description {
+  margin-top: var(--space-2);
+  color: var(--text-sub);
+  font-size: var(--text-md);
+}
+.body {
+  margin-top: var(--space-5);
+}
+.footer {
+  margin-top: var(--space-6);
+  display: flex;
+  gap: var(--space-2);
+}
+.footer > * {
+  flex: 1;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.97);
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (max-width: 640px) {
+  .content,
+  .wide {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    transform: none;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    max-height: 88vh;
+    padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom));
+    box-shadow: var(--shadow-sheet);
+    animation: rise 260ms var(--ease-out);
+  }
+  .handle {
+    display: block;
+    width: 40px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border-strong);
+    margin: -10px auto 14px;
+  }
+}

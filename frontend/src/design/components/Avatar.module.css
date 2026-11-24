@@ -1,0 +1,9 @@
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 14px;
+  font-weight: 700;
+  color: var(--avatar);
+  background: color-mix(in srgb, var(--avatar) 13%, transparent);
+}

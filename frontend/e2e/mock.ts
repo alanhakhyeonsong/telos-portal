@@ -1,0 +1,149 @@
+import type { Page, Route } from '@playwright/test'
+
+/**
+ * 포털 API 흉내. 권한은 design.md §3.13.5 기본 역할표대로 계산한다(BE 평가기의 단순화).
+ * 화면 판정만 시험한다. 인가 자체는 BE 시험(MockMvc + 실제 정책)이 맡는다
+ */
+export type Role = 'viewer' | 'developer' | 'team-admin' | 'operator'
+
+const TEAM = 'team-a'
+const NOW = Date.now()
+const ago = (min: number) => new Date(NOW - min * 60_000).toISOString()
+const sha = (c: string) => c.repeat(40).slice(0, 40)
+
+const READ = ['repo:Read', 'build:Read', 'deploy:Read', 'image:Read', 'runtime:Read', 'iam:Read', 'console:Read']
+const ROLE_ACTIONS: Record<Exclude<Role, 'operator'>, string[]> = {
+  viewer: READ,
+  developer: [...READ, 'build:Run', 'build:Cancel', 'deploy:Rollback', 'runtime:ReadLogs'],
+  'team-admin': [...READ, 'build:Run', 'build:Cancel', 'deploy:Rollback', 'deploy:Promote', 'runtime:ReadLogs', 'repo:Connect', 'iam:ManageBinding'],
+}
+
+function allowed(role: Role, resource: string): string[] {
+  const m = /^trn:telos:([^:]+):([^:]+):([a-z]+)\/(.+)$/.exec(resource)
+  if (!m) return []
+  const [, cluster, team, type] = m
+  if (type === 'platform') return role === 'operator' ? ['platform:Read', 'platform:Reconcile'] : []
+  if (role === 'operator' || team !== TEAM) return []
+  const actions = ROLE_ACTIONS[role]
+  // developer 는 prod 롤백이 없다 (§3.13.5)
+  return role === 'developer' && cluster === 'prod' ? actions.filter((a) => a !== 'deploy:Rollback') : actions
+}
+
+const apps = [
+  {
+    tenant: TEAM,
+    app: 'web',
+    environments: [
+      { environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'HEALTHY' },
+      { environment: 'prod', syncStatus: 'OUT_OF_SYNC', healthStatus: 'PROGRESSING' },
+    ],
+  },
+  { tenant: TEAM, app: 'worker', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'DEGRADED' }] },
+]
+
+function delivery(commit: string, status: string, minutes: number, build: number) {
+  const deployed = ['DEPLOYED', 'SUPERSEDED', 'DEGRADED', 'SYNC_FAILED'].includes(status)
+  return {
+    tenant: TEAM,
+    app: 'web',
+    environment: 'alpha',
+    commitSha: sha(commit),
+    status,
+    build: { number: build, result: status === 'BUILDING' ? null : status === 'CI_FAILED' ? 'FAILURE' : 'SUCCESS', startedAt: ago(minutes + 6), finishedAt: status === 'BUILDING' ? null : ago(minutes + 2) },
+    image: status === 'BUILDING' || status === 'CI_FAILED' ? null : { digest: `sha256:${sha(commit)}${sha(commit)}`.slice(0, 71), tags: [`main-${commit.repeat(7)}`], pushedAt: ago(minutes + 2), size: 48_000_000, signed: true, sbom: true, vulnerabilities: null },
+    gitops: deployed || status === 'GITOPS_APPLIED' ? { revision: sha(commit === 'a' ? 'f' : 'e'), appliedAt: ago(minutes + 1) } : null,
+    sync: deployed ? { revision: sha('e'), syncStatus: 'SYNCED', healthStatus: status === 'DEGRADED' ? 'DEGRADED' : 'HEALTHY', observedAt: ago(status === 'DEPLOYED' ? minutes : minutes + 30) } : null,
+    firstSeenAt: ago(minutes + 6),
+    updatedAt: ago(minutes),
+  }
+}
+
+const deliveries = [delivery('d', 'BUILDING', 1, 42), delivery('c', 'DEPLOYED', 20, 41), delivery('b', 'CI_FAILED', 90, 40), delivery('a', 'DEPLOYED', 300, 39)]
+
+export interface Recorded {
+  method: string
+  path: string
+  body: unknown
+}
+
+/** 역할로 API 를 흉내 내고 상태를 바꾸는 요청을 기록한다. role 이 null 이면 로그인 전(401) */
+export async function mockApi(page: Page, role: Role | null): Promise<Recorded[]> {
+  const recorded: Recorded[] = []
+  await page.context().addCookies([{ name: 'XSRF-TOKEN', value: 'csrf-test', url: 'http://127.0.0.1:5179' }])
+  // 경로가 /api/ 로 시작하는 요청만 (개발 서버의 /src/api/*.ts 모듈은 건드리지 않는다)
+  await page.route((u) => u.pathname.startsWith('/api/'), async (route: Route) => {
+    const req = route.request()
+    const url = new URL(req.url())
+    const path = url.pathname
+    const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+    const problem = (status: number, code: string, detail: string) =>
+      route.fulfill({ status, contentType: 'application/problem+json', body: JSON.stringify({ status, code, detail, traceId: 'trace-e2e' }) })
+
+    if (req.method() !== 'GET') {
+      if (req.headers()['x-xsrf-token'] !== 'csrf-test') return problem(403, 'CSRF_INVALID', 'CSRF')
+      recorded.push({ method: req.method(), path, body: req.postDataJSON?.() ?? null })
+    }
+    if (!role) return problem(401, 'UNAUTHENTICATED', '로그인이 필요합니다')
+
+    const teams = role === 'operator' ? [] : [TEAM]
+    if (path === '/api/me')
+      return json({ subject: `sub-${role}`, username: role === 'team-admin' ? 'admin' : role, teams, platformRoles: role === 'operator' ? ['OPERATOR'] : [] })
+    if (path === '/api/me/permissions') {
+      const resources = url.searchParams.getAll('resource')
+      return json({
+        subject: `sub-${role}`,
+        teams,
+        policyRevision: 'abc',
+        ttlSeconds: 60,
+        products: {},
+        resources: resources.map((r) => ({ resource: r, allowed: allowed(role, r), denied: [] })),
+      })
+    }
+    if (path === '/api/apps') return json({ items: role === 'operator' ? [] : apps, nextCursor: null })
+    if (path === '/api/platform/tenants')
+      return role === 'operator'
+        ? json({ items: [{ tenant: 'team-a', gitopsRepository: 'o/telos-gitops-team-a', environments: ['alpha'], apps: 2 }], nextCursor: null })
+        : problem(403, 'ACCESS_DENIED', '권한 없음')
+    if (path.startsWith('/api/platform/') && path.endsWith('/reconcile'))
+      return json({
+        target: 'team-a',
+        dryRun: url.searchParams.get('dryRun') !== 'false',
+        changed: true,
+        steps: [
+          { step: 'IDENTITY', outcome: 'UNCHANGED', detail: null },
+          { step: 'CONTAINER_REGISTRY', outcome: 'UPDATED', detail: 'robot 권한' },
+        ],
+        failure: null,
+      })
+
+    const m = /^\/api\/teams\/([^/]+)\/apps(?:\/([^/]+))?(\/.*)?$/.exec(path)
+    if (!m) return problem(404, 'NOT_FOUND', '없음')
+    const [, team, app, rest = ''] = m
+    if (team !== TEAM || role === 'operator') return problem(404, 'NOT_FOUND', '없음')
+    if (!app && req.method() === 'POST') {
+      const body = req.postDataJSON() as { app: string }
+      return json({ app: body.app, branch: `telos/connect/${body.app}`, pullRequestUrl: 'https://github.com/o/telos-gitops-team-a/pull/7' }, 202)
+    }
+    if (rest.startsWith('/environments/alpha/deliveries')) return json({ items: deliveries, nextCursor: null })
+    if (rest.startsWith('/environments/prod/deliveries')) return json({ items: [], nextCursor: null })
+    if (rest.endsWith('/rollback')) return json({ targetCommitSha: sha('a'), mode: 'COMMIT', gitopsCommit: sha('9'), pullRequestUrl: null }, 202)
+    if (rest === '/builds' && req.method() === 'GET')
+      return json({ items: [{ number: 42, result: null, startedAt: ago(1), finishedAt: null }, { number: 41, result: 'SUCCESS', startedAt: ago(26), finishedAt: ago(22) }], nextCursor: null })
+    if (rest === '/builds') return json({ queueId: 7 }, 202)
+    if (rest.startsWith('/builds/queue/')) return json({ state: 'STARTED', buildNumber: 43 })
+    if (rest.endsWith('/log'))
+      return route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'event:log\ndata:{"text":"Started\\n","lines":["Started"]}\n\nevent:end\ndata:{"reason":"COMPLETED","next":8}\n\n' })
+    if (rest === '/images')
+      return json({ items: [{ digest: `sha256:${sha('c')}${sha('c')}`.slice(0, 71), tags: ['main-ccccccc'], pushedAt: ago(22), size: 48_000_000, signed: true, sbom: true, vulnerabilities: { status: 'Success', critical: 0, high: 2, medium: 5, low: 9, total: 16 } }], nextCursor: null })
+    if (rest.includes('/runtime'))
+      return json({
+        deployments: [{ name: 'web', replicas: 2, readyReplicas: 2, updatedReplicas: 2, availableReplicas: 2, images: ['harbor.telos.internal/team-a/web@sha256:cc'], revision: '4', conditions: [] }],
+        replicaSets: [],
+        pods: [{ name: 'web-7d9c-abcde', phase: 'Running', node: 'alpha-agent-0', startedAt: ago(20), owner: 'web-7d9c', ready: true, restarts: 0, containers: [{ name: 'app', image: null, ready: true, restartCount: 0, state: 'running', reason: null }] }],
+        events: [{ type: 'Warning', reason: 'BackOff', message: 'Back-off pulling image', objectKind: 'Pod', objectName: 'web-old', count: 3, lastSeen: ago(30) }],
+      })
+    if (rest === '/connection') return json({ app, state: 'WAITING_RECONCILE', pullRequestUrl: 'https://github.com/o/r/pull/7', environments: ['alpha'], ciJob: false })
+    return problem(404, 'NOT_FOUND', '없음')
+  })
+  return recorded
+}

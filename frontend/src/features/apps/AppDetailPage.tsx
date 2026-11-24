@@ -1,0 +1,124 @@
+import { useMemo } from 'react'
+import { useParams, useSearchParams } from 'react-router'
+import { useApps, usePermissions } from '@/api/queries'
+import { NotFoundPage } from '@/app/NotFoundPage'
+import { Avatar, Badge, ErrorView, ListSkeleton, PageHeader, Segmented, StateView, StatusDot, TabPanel, Tabs, type TabItem } from '@/design/components'
+import { any, MANAGEMENT_CLUSTER, trn } from '@/lib/authz'
+import { environmentView } from '@/lib/status'
+import { BuildsTab } from './BuildsTab'
+import { DeliveriesTab } from './DeliveriesTab'
+import { ImagesTab } from './ImagesTab'
+import { RuntimeTab } from './RuntimeTab'
+import styles from './AppDetailPage.module.css'
+
+const READ = {
+  deliveries: ['deploy:Read'],
+  builds: ['build:Read'],
+  images: ['image:Read'],
+  runtime: ['runtime:Read'],
+}
+
+/**
+ * 앱 상세 (§3.13.5): 탭은 그 제품에 허용된 액션이 있을 때만 보인다. 배포·런타임은 환경 TRN, 빌드·이미지는 Management TRN 으로 판정한다.
+ * 다른 팀 앱이나 없는 앱은 목록에 없으므로 "찾을 수 없음"이다(존재를 알리지 않는다)
+ */
+export function AppDetailPage() {
+  const { team = '', app = '' } = useParams()
+  const [params, setParams] = useSearchParams()
+  const apps = useApps()
+  const entry = useMemo(() => apps.data?.pages.flatMap((p) => p.items).find((a) => a.tenant === team && a.app === app), [apps.data, team, app])
+  const environments = entry?.environments.map((e) => e.environment) ?? []
+  const mgmt = trn.app(MANAGEMENT_CLUSTER, team, app)
+  const resources = [mgmt, ...environments.map((env) => trn.app(env, team, app))]
+  const permissions = usePermissions(entry ? resources : [])
+
+  const env = environments.includes(params.get('env') ?? '') ? (params.get('env') as string) : environments[0]
+  const envTrn = env ? trn.app(env, team, app) : ''
+  const p = permissions.data
+  const tabs: TabItem[] = [
+    ...(env && any(p, READ.deliveries, envTrn) ? [{ value: 'deliveries', label: '배포' }] : []),
+    ...(any(p, READ.builds, mgmt) ? [{ value: 'builds', label: '빌드' }] : []),
+    ...(any(p, READ.images, mgmt) ? [{ value: 'images', label: '이미지' }] : []),
+    ...(env && any(p, READ.runtime, envTrn) ? [{ value: 'runtime', label: '런타임' }] : []),
+  ]
+  const tab = tabs.some((t) => t.value === params.get('tab')) ? (params.get('tab') as string) : tabs[0]?.value
+
+  const update = (next: Record<string, string>) =>
+    setParams(
+      (prev) => {
+        const merged = new URLSearchParams(prev)
+        for (const [k, v] of Object.entries(next)) merged.set(k, v)
+        return merged
+      },
+      { replace: true },
+    )
+
+  if (apps.isPending) return <ListSkeleton rows={4} />
+  if (apps.isError) return <ErrorView error={apps.error} onRetry={() => apps.refetch()} />
+  if (!entry) return <NotFoundPage title="앱을 찾을 수 없어요" />
+
+  const current = entry.environments.find((e) => e.environment === env)
+  const view = current && environmentView(current.syncStatus, current.healthStatus)
+  const scope = { team, app }
+
+  return (
+    <>
+      <PageHeader
+        back={{ to: '/apps', label: '앱' }}
+        leading={<Avatar name={app} size={56} />}
+        title={app}
+        subtitle={`${team} 팀`}
+        meta={
+          view && (
+            <Badge tone={view.tone}>
+              <StatusDot tone={view.tone} pulse={view.live} label={view.label} />
+              {env} {view.label}
+            </Badge>
+          )
+        }
+      />
+
+      {environments.length > 1 && (
+        <div className={styles.envBar}>
+          <span className={styles.envLabel}>환경</span>
+          <Segmented
+            label="환경 선택"
+            value={env ?? ''}
+            onChange={(value) => update({ env: value })}
+            options={entry.environments.map((e) => {
+              const v = environmentView(e.syncStatus, e.healthStatus)
+              return { value: e.environment, label: <><StatusDot tone={v.tone} label={v.label} />{e.environment}</> }
+            })}
+          />
+        </div>
+      )}
+
+      {permissions.isPending ? (
+        <ListSkeleton rows={3} />
+      ) : permissions.isError ? (
+        <ErrorView error={permissions.error} onRetry={() => permissions.refetch()} />
+      ) : !tab ? (
+        <StateView emoji="🔒" title="볼 수 있는 정보가 없어요" description="팀 관리자에게 이 앱의 조회 권한을 요청하세요." />
+      ) : (
+        <Tabs label="앱 정보" value={tab} onValueChange={(value) => update({ tab: value })} items={tabs}>
+          {env && (
+            <TabPanel value="deliveries">
+              <DeliveriesTab scope={scope} environment={env} permissions={p} />
+            </TabPanel>
+          )}
+          <TabPanel value="builds">
+            <BuildsTab scope={scope} permissions={p} />
+          </TabPanel>
+          <TabPanel value="images">
+            <ImagesTab scope={scope} />
+          </TabPanel>
+          {env && (
+            <TabPanel value="runtime">
+              <RuntimeTab scope={scope} environment={env} permissions={p} />
+            </TabPanel>
+          )}
+        </Tabs>
+      )}
+    </>
+  )
+}
