@@ -38,6 +38,23 @@ springdoc:
     enabled: false
   paths-to-match: /api/**
   default-produces-media-type: application/json
+# 프로브 (표준 앱 차트 기본 경로 /healthz·/readyz, 5-5 P7). 본 포트에 경로를 더하고 상세는 내보내지 않는다.
+# /actuator 아래는 보안 체인이 막는다. readiness 에 DB 를 넣는 것은 DB 를 쓰는 프로필(portal-local, test, Management)에서 한다
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        liveness:
+          additional-path: "server:/healthz"
+        readiness:
+          additional-path: "server:/readyz"
 # 로그 줄마다 요청 추적 ID (web/TraceIdFilter, 응답 헤더 X-Trace-Id 와 오류 본문 traceId 와 같은 값)
 logging:
   pattern:

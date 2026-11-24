@@ -67,3 +67,10 @@ telos:
         alpha: telos-local-alpha
     # 로그인 뒤 이동. BE 만 띄우면 /api/me 로 결과를 바로 보고, FE 를 함께 띄우면(make portal-dev WEB=true) FE 첫 화면(/)이다
     post-login-path: ${TELOS_PORTAL_POST_LOGIN_PATH:/api/me}
+# readiness 에 포털 DB 를 넣는다 (DB 가 없으면 트래픽을 받지 않는다)
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db

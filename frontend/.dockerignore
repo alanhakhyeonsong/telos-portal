@@ -1,0 +1,4 @@
+# 빌드 컨텍스트에는 빌드 결과와 nginx 설정만 들어간다
+*
+!dist/
+!nginx/nginx.conf

@@ -98,6 +98,21 @@ class BffSecurityTest {
     }
 
     @Test
+    fun `프로브는 인증 없이 상태만 주고, 액추에이터 경로는 막는다`() {
+        mvc.get("/healthz").andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("UP") }
+            jsonPath("$.components") { doesNotExist() }
+        }
+        mvc.get("/readyz").andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("UP") }
+        }
+        mvc.get("/actuator/health").andExpect { status { isUnauthorized() } }
+        mvc.get("/actuator/health") { with(developer("tenant-team-sample")) }.andExpect { status { isForbidden() } }
+    }
+
+    @Test
     fun `포털 API 와 로그인 경로 밖은 로그인해도 거부`() {
         mvc.get("/actuator/env") { with(developer("tenant-team-sample")) }.andExpect { status { isForbidden() } }
         mvc.post("/internal/provisioner/all", dsl = mvc.xsrf(developer("tenant-team-sample"))).andExpect { status { isForbidden() } }
