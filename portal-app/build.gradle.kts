@@ -10,6 +10,8 @@ dependencies {
     implementation(project(":common-web"))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("tools.jackson.module:jackson-module-kotlin")
+    // API 문서 /v3/api-docs 와 Swagger UI (5-5, FE 타입 생성 원본 ADR 0018). 기본은 꺼짐, 로컬 개발 프로필만 켠다
+    implementation(libs.springdoc.webmvc.ui)
     // BFF (design.md §3.11.5): OIDC 로그인(code + PKCE), 세션은 PostgreSQL(Spring Session JDBC), 스키마는 Flyway
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-client")

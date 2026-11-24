@@ -14,6 +14,8 @@ jgit = "7.8.1.202611041320-r"
 fabric8 = "7.9.0"
 # 정책 조건식 (design.md §3.13.4, 2026-10-27 출시)
 cel = "0.15.0"
+# API 문서·Swagger UI (Spring Boot 4.1.2 기준 빌드, 2026-10-24 출시. 3.2.1 은 Boot 4.2 기준)
+springdoc = "3.2.0"
 
 [libraries]
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -32,4 +34,5 @@ wiremock = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremoc
 jgit = { module = "org.eclipse.jgit:org.eclipse.jgit", version.ref = "jgit" }
 fabric8-client = { module = "io.fabric8:kubernetes-client", version.ref = "fabric8" }
 cel = { module = "dev.cel:cel", version.ref = "cel" }
+springdoc-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
 fabric8-server-mock = { module = "io.fabric8:kubernetes-server-mock", version.ref = "fabric8" }

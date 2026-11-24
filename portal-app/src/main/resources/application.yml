@@ -25,6 +25,15 @@ server:
         http-only: true
         secure: true
         same-site: lax
+# API 문서·Swagger UI 는 기본으로 끈다. 로컬 개발(portal-local)만 켠다. Management 배포에서는 API 목록을 노출하지 않고,
+# FE 타입 생성용 문서는 빌드 때 만든다(P6). 문서는 사용자 API(/api) 만 싣는다(이벤트 수신·프로비저너 관리 API 제외)
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+  paths-to-match: /api/**
+  default-produces-media-type: application/json
 # 로그 줄마다 요청 추적 ID (web/TraceIdFilter, 응답 헤더 X-Trace-Id 와 오류 본문 traceId 와 같은 값)
 logging:
   pattern:

@@ -81,6 +81,8 @@ class SecurityConfig {
             .authorizeHttpRequests {
                 it.requestMatchers("/login/**", "/oauth2/**", "/error").permitAll()
                 it.requestMatchers("/api/**").authenticated()
+                // API 문서·Swagger UI: 로그인한 사용자만. springdoc 이 꺼져 있으면(기본) 처리기가 없어 404 다
+                it.requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").authenticated()
                 it.anyRequest().denyAll()
             }.oauth2Login {
                 it.authorizationEndpoint { e -> e.authorizationRequestResolver(authorizationRequests) }

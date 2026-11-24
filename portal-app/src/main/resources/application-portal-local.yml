@@ -21,6 +21,16 @@ spring:
         provider:
           keycloak:
             issuer-uri: https://sso.telos.internal/realms/telos
+# Swagger UI http://127.0.0.1:<포트>/swagger-ui.html (로그인 세션으로 본다). Try it out 의 POST 는 XSRF-TOKEN 쿠키를 헤더로 붙인다
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    csrf:
+      enabled: true
+    tags-sorter: alpha
+    operations-sorter: alpha
 server:
   port: ${TELOS_PORTAL_PORT:18080}
   servlet:
