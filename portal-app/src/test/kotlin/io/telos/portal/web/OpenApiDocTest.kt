@@ -15,8 +15,9 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import tools.jackson.databind.json.JsonMapper
+import java.io.File
 
-/** API 문서 (springdoc): 켜면 로그인한 사용자에게 /api 경로만 싣고, 미인증은 401 이다 */
+/** API 문서 (springdoc): 켜면 로그인한 사용자에게 /api 경로만 싣고, 미인증은 401 이다. 문서는 build/openapi/portal-api.json 에도 남긴다(FE 타입 원본) */
 @SpringBootTest(properties = ["springdoc.api-docs.enabled=true", "springdoc.swagger-ui.enabled=true"])
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -48,6 +49,9 @@ class OpenApiDocTest {
         paths shouldContainAll listOf("/api/me", "/api/apps", "/api/teams/{team}/apps/{app}/builds", "/api/teams/{team}/apps/{app}/images")
         paths.none { it.startsWith("/hooks") || it.startsWith("/internal") } shouldBe true
         paths shouldNotContain "/error"
+        // FE 타입 생성 원본 (frontend 의 npm run api:sync 가 읽는다). 빌드 산출물이라 커밋하지 않는다
+        File("build/openapi").mkdirs()
+        File("build/openapi/portal-api.json").writeText(JsonMapper().writerWithDefaultPrettyPrinter().writeValueAsString(doc) + "\n")
     }
 
     @Test

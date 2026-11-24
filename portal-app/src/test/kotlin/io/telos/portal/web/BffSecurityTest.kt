@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin
 import org.springframework.test.context.ActiveProfiles
@@ -80,6 +81,20 @@ class BffSecurityTest {
     fun `상태를 바꾸는 요청은 CSRF 토큰이 없으면 403`() {
         mvc.post("/logout") { with(developer("tenant-team-sample")) }.andExpect { status { isForbidden() } }
         mvc.post("/logout", dsl = mvc.xsrf(developer("tenant-team-sample"))).andExpect { status { is3xxRedirection() } }
+    }
+
+    @Test
+    fun `FE 로그아웃(Accept JSON)은 302 대신 200 과 이동할 주소다`() {
+        val csrf = mvc.xsrf(developer("tenant-team-sample"))
+        mvc
+            .post("/logout") {
+                csrf()
+                accept = MediaType.APPLICATION_JSON
+            }.andExpect {
+                status { isOk() }
+                header { string("Cache-Control", "no-store") }
+                jsonPath("$.redirectUrl") { isNotEmpty() }
+            }
     }
 
     @Test

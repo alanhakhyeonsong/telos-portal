@@ -65,5 +65,5 @@ telos:
       kubeconfig: ${TELOS_PORTAL_RUNTIME_KUBECONFIG:}
       clusters:
         alpha: telos-local-alpha
-    # FE(P6) 전에는 로그인 뒤 /api/me 로 보내 결과를 바로 본다
-    post-login-path: /api/me
+    # 로그인 뒤 이동. BE 만 띄우면 /api/me 로 결과를 바로 보고, FE 를 함께 띄우면(make portal-dev WEB=true) FE 첫 화면(/)이다
+    post-login-path: ${TELOS_PORTAL_POST_LOGIN_PATH:/api/me}

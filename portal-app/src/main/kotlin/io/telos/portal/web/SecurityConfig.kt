@@ -9,7 +9,6 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
-import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers
@@ -78,7 +77,7 @@ class SecurityConfig {
             DefaultOAuth2AuthorizationRequestResolver(clients, "/oauth2/authorization").apply {
                 setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce())
             }
-        val oidcLogout = OidcClientInitiatedLogoutSuccessHandler(clients).apply { setPostLogoutRedirectUri("{baseUrl}/") }
+        val oidcLogout = SpaLogoutSuccessHandler(clients).apply { setPostLogoutRedirectUri("{baseUrl}/") }
         return http
             .authorizeHttpRequests {
                 it.requestMatchers("/login/**", "/oauth2/**", "/error").permitAll()
