@@ -212,6 +212,9 @@ io.telos.portal.<모듈>/
 - 로그아웃은 `POST /logout` + `Accept: application/json` → `{redirectUrl}` 로 브라우저를 옮긴다(fetch 는 Keycloak 으로 가는 302 를 따라가지 못한다).
 - CSS Module 안에서 서로 다른 요소에 같은 상태 클래스(`.done`, `.now`)를 쓰지 않는다. 합성 선택자(`.a.done`)가 다른 요소에 새어 나간다(배포 타임라인에서 겪음).
 - React 규칙(eslint react-hooks 7): 렌더 중 ref 쓰기, effect 안의 동기 setState 를 쓰지 않는다. 상태를 비울 때는 `key` 로 다시 붙이고, 비동기 흐름은 이벤트 처리기 안에서 이어간다.
+- 배포 단위는 이미지 둘이다 (5-5 P7, D3). `portal-app/Dockerfile`(Temurin 25 JRE, UID 10001, 컨텍스트 `portal-app/`)과 `frontend/Dockerfile`(nginx-unprivileged 1.30, UID 101, 컨텍스트 `frontend/`, 설정 `frontend/nginx/nginx.conf`). 둘 다 `RUN` 이 없고(여러 아키텍처를 에뮬레이션 없이) 표준 앱 차트 제약(비루트, 루트 파일시스템 읽기 전용, 쓰기는 `/tmp`)에서 돈다. Jenkinsfile 은 앱마다(`portal-app/Jenkinsfile`, `frontend/Jenkinsfile`)이고 app.yaml `source.jenkinsfile` 로 Job 에 건다.
+- 프로브는 `/healthz`(liveness)와 `/readyz`(readiness, DB 포함)다. 액추에이터 health 그룹을 본 포트 경로에 붙였고 상세는 내보내지 않는다. `/actuator` 는 막힌다. nginx 는 같은 경로에 200 을 준다.
+- 포털 통합 시험의 DB: 로컬은 Testcontainers, CI(빌드 Pod 에 Docker 없음)는 `TELOS_TEST_POSTGRES_URL` 이 가리키는 사이드카에 컨텍스트마다 새 데이터베이스를 만든다(`TestPostgres`). 시험 커넥션 풀은 4 다(캐시된 컨텍스트가 연결을 나눠 쓴다).
 - 의존성은 정확한 버전으로 고정하고(`.npmrc save-exact`) 설치는 `npm ci` 다. 새 패키지는 나온 지 2주 넘은 버전을 쓴다. TypeScript 는 typescript-eslint·openapi-typescript 가 5.x 까지만 지원해 5.9 다.
 
 ## 7. 명령과 확인
@@ -230,6 +233,11 @@ make verify-provisioner            # 등록, 멱등, 빌드·배포, 테넌트 �
 make portal-dev                    # BFF 로컬 개발 실행 (127.0.0.1:18080, 프로필 portal-local, Ctrl-C 로 끝낸다)
 make portal-dev WEB=true           # FE 개발 서버(127.0.0.1:18080)와 BFF(18081)를 함께 (Vite 가 /api·로그인 경로를 넘긴다)
 make portal-dev PROVISIONER=true   # 대조 실행(운영·팀 관리자 앱 대조)까지 켠다
+
+# 이미지 (5-5 P7). 파이프라인과 같은 컨텍스트로 로컬에서 확인할 때
+./gradlew :portal-app:bootJar && docker build -t telos-local/portal-api:dev portal-app
+(cd frontend && npm run build) && docker build -t telos-local/portal-web:dev frontend
+docker run --rm --read-only --tmpfs /tmp --cap-drop ALL -p 127.0.0.1:18090:8080 telos-local/portal-web:dev   # 차트와 같은 제약
 
 # FE (frontend/, Node 는 mise.toml 버전)
 cd frontend && npm ci
