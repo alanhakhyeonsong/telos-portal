@@ -1,4 +1,4 @@
-### 포털 BFF 로컬 개발 (make portal-dev, 127.0.0.1:18080). CLAUDE.md §5-1 응답 규칙
+### 포털 BFF 로컬 개발 (make portal-dev, 127.0.0.1:18080). CLAUDE.md §5-1 응답 규칙. 브라우저에서는 로그인 뒤 {{baseUrl}}/swagger-ui.html
 # 브라우저로 {{baseUrl}}/oauth2/authorization/keycloak 에 로그인한 뒤, 개발자 도구에서 TELOS_SESSION·XSRF-TOKEN 쿠키 값을
 # http-client.private.env.json(git 제외)의 session·xsrf 에 넣는다. 값은 커밋하지 않는다
 
@@ -25,6 +25,37 @@ Cookie: TELOS_SESSION={{session}}
 ### 배포 기록 하나 (소스 커밋 SHA 40자). 없으면 404 DELIVERY_NOT_FOUND, 다른 팀이면 404 NOT_FOUND
 GET {{baseUrl}}/api/teams/team-sample/apps/sample-app/environments/alpha/deliveries/0000000000000000000000000000000000000000
 Cookie: TELOS_SESSION={{session}}
+
+### 앱 목록 (내 팀, 환경별 동기화 상태)
+GET {{baseUrl}}/api/apps
+Cookie: TELOS_SESSION={{session}}
+
+### 최근 빌드 (배포 브랜치)
+GET {{baseUrl}}/api/teams/team-sample/apps/sample-app/builds
+Cookie: TELOS_SESSION={{session}}
+
+### 빌드 실행 (developer 이상, CSRF). 202 Location 이 큐 상태 주소다. 실제 빌드와 Alpha 배포가 일어난다
+POST {{baseUrl}}/api/teams/team-sample/apps/sample-app/builds
+Cookie: TELOS_SESSION={{session}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+### 빌드 로그 (SSE, log·end 이벤트)
+GET {{baseUrl}}/api/teams/team-sample/apps/sample-app/builds/42/log
+Cookie: TELOS_SESSION={{session}}
+Accept: text/event-stream
+
+### 이미지 (digest, 태그, 서명, SBOM, 취약점 요약)
+GET {{baseUrl}}/api/teams/team-sample/apps/sample-app/images
+Cookie: TELOS_SESSION={{session}}
+
+### 런타임 상태 (Deployment·ReplicaSet·Pod·이벤트)
+GET {{baseUrl}}/api/teams/team-sample/apps/sample-app/environments/alpha/runtime
+Cookie: TELOS_SESSION={{session}}
+
+### Pod 로그 (SSE, runtime:ReadLogs 필요: developer 이상). Pod 이름은 런타임 상태에서 고른다
+GET {{baseUrl}}/api/teams/team-sample/apps/sample-app/environments/alpha/runtime/pods/<pod>/log?tail=100&follow=false
+Cookie: TELOS_SESSION={{session}}
+Accept: text/event-stream
 
 ### 오류 형식 확인: 미인증 → 401 UNAUTHENTICATED
 GET {{baseUrl}}/api/me

@@ -28,6 +28,7 @@ flowchart LR
 | `provisioner/` | 업무 모듈. 헥사고날 레이어·이름 규칙을 공통 ArchUnit 규칙(`core/test-architecture`)이 빌드에서 강제한다 |
 | `authz/` | 업무 모듈. 로그인 신원 해석(`/api/me`), 인가 판정과 감사 기록, 다른 모듈 API 가 쓰는 정책 집행 지점(`AccessGuard`) |
 | `delivery/` | 업무 모듈. 배포 기록(커밋 하나가 환경에 닿기까지), 조회 API, 도구 주기 조회(Jenkins·Argo CD·GitOps 저장소). 이벤트 수신은 5-5 P4 에서 더한다 |
+| `runtime/` | 업무 모듈. 앱 네임스페이스의 Deployment·ReplicaSet·Pod·이벤트와 Pod 로그(SSE). 대상 클러스터 조회 전용 SA 로 읽는다 |
 | `core/test-architecture` | 업무 모듈 공통 ArchUnit 규칙 `HexagonalArchitectureRules` (시험 전용) |
 | `portal-app/` | 실행 jar(`app.jar`). 업무 모듈을 조립한다 |
 | `core/common-<도구>` | 도구 API 클라이언트(http, openbao, github, harbor, keycloak, kubernetes, git, jenkins, argocd). 레이어 규칙 밖이고, 실측한 API 모양을 계약 시험(WireMock, fabric8 목 서버, 로컬 Git)으로 고정한다 |

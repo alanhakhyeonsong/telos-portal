@@ -21,7 +21,8 @@ telos-portal/
 ├── provisioner/            # 업무 모듈: 팀·앱 단위 도구 설정 대조 (5-4)
 ├── authz/                  # 업무 모듈: 로그인 신원 해석(/api/me)과 인가, 정책 집행 지점 AccessGuard (5-5)
 ├── delivery/               # 업무 모듈: 배포 기록과 도구 주기 조회 (5-5 P4). 빌드 실행·롤백(P5)도 여기에 더한다
-├── runtime/ catalog/       # (5-5, 첫 코드가 들어갈 때 만든다) 런타임 조회, 앱·저장소 연결
+├── runtime/               # 업무 모듈: 런타임 조회 (5-5 P5d, 대상 클러스터 조회 SA)
+├── catalog/               # (5-5, 첫 코드가 들어갈 때 만든다) 앱·저장소 연결
 ├── portal-app/             # 실행 jar. 업무 모듈을 조립한다
 └── frontend/               # (5-5) React + TypeScript, Vite
 ```
@@ -153,13 +154,13 @@ io.telos.portal.<모듈>/
 | 400 | 입력 형식·범위가 틀렸다 | `INVALID_RESOURCE`, `INVALID_IDENTIFIER`, `INVALID_PAGE_REQUEST`(목록 limit·cursor), `BAD_REQUEST`(MVC 파라미터 형식) |
 | 401 | 로그인이 없거나 신원이 불완전하다 | `UNAUTHENTICATED`, `INVALID_IDENTITY` |
 | 403 | 자기 팀 리소스인데 권한이 없다, CSRF 가 틀렸다, 포털 API 밖 경로(로그인한 경우) | `ACCESS_DENIED`, `CSRF_INVALID` |
-| 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5). 다른 팀은 없는 경로와 같은 `NOT_FOUND` 다 | `NOT_FOUND`, `DELIVERY_NOT_FOUND`, `TENANT_NOT_FOUND`* |
+| 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5). 다른 팀은 없는 경로와 같은 `NOT_FOUND` 다 | `NOT_FOUND`, `DELIVERY_NOT_FOUND`, `BUILD_NOT_FOUND`, `TENANT_NOT_FOUND`* |
 | 405·406·415 | 메서드·응답 형식·본문 형식 | HTTP 상태 이름 |
 | 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `CONCURRENT_UPDATE`, `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`* |
 | 422 | 형식은 맞지만 원하는 상태 값이 규칙에 어긋난다 | `SOURCE_REPOSITORY_INVALID`* |
 | 500 | 우리 쪽 오류 | `INTERNAL_ERROR`, `INVALID_POLICY`, `CATALOG_INVALID` |
-| 503 | 기능이 꺼져 있다 | `EVENTS_DISABLED`(도구 이벤트 수신, 주기 조회가 꺼짐) |
-| 502 | 하위 도구 호출 실패 | `TOOL_API_FAILED`* |
+| 503 | 기능이 꺼져 있거나 동시 처리 상한이다 | `TOOLS_DISABLED`(도구 연결이 꺼짐), `TOOLS_BUSY`(로그 스트림 상한) |
+| 502 | 하위 도구 호출 실패. detail 은 역할 이름과 HTTP 상태뿐이다(`ci-engine 호출에 실패했습니다 (HTTP 503)`) | `TOOL_API_FAILED` |
 
 \* 프로비저너 대조 단계 코드는 지금 관리 API 에서 problem+json 이 아니라 대조 보고서(422)의 `failure.code` 로 나간다. 표의 상태는 같은 코드를 요청 처리 중 바로 던질 때(5-5 포털 "운영 > 대조 실행" 등)의 매핑이다.
 
@@ -178,6 +179,8 @@ io.telos.portal.<모듈>/
 - 목록은 하나 더 읽어 다음 쪽을 판정한다. 전체 개수는 세지 않는다.
 
 **기계 API (`/hooks` 아래, 5-5 P4)**: 도구 이벤트 수신이다. 출처마다 따로인 토큰(`web/HookTokenFilter`)으로 인증하고 세션·CSRF 가 없다. 출처는 자기 경로만 부를 수 있다(다른 출처 토큰은 403). 성공은 204 이고 본문이 없다. 이벤트 본문의 상태는 쓰지 않고 대상만 다시 계산해 도구를 조회한다(design.md §3.11.3). 오류는 같은 problem+json 이다.
+
+**스트림 (SSE)**: 로그는 `text/event-stream` 이다. 이벤트 이름으로 나누고 본문은 JSON 이다(줄바꿈이 SSE 프레임을 깨지 않게). `id` 는 다음 위치라 화면은 `Last-Event-ID` 로 이어 받는다. 끝은 `end` 이벤트(`reason`, `next`)다. 오류(없음, 권한, 도구 실패)는 스트림을 열기 전에 problem+json 으로 답한다.
 
 **예외**: 프로비저너 관리 API(`/internal/provisioner`, 로컬 실행 전용)의 대조 실패는 422 + 대조 보고서 본문이다(작업 보고서). 요청 오류는 problem+json 이다.
 
@@ -227,6 +230,8 @@ make portal-dev                    # BFF 로컬 개발 실행 (127.0.0.1:18080, 
 - 오류 응답 형식은 `portal-app` 의 `ApiErrorFormatTest`(보안·MVC·모듈 경로)와 `PortalErrorControllerTest`(`/error`, MockMvc 는 오류 디스패치를 하지 않는다)가 회귀를 막는다. 새 보안 경로·오류 경로를 더하면 여기에 한 줄을 더한다.
 - 포트 인자가 검증 생성자를 가진 value class(`TenantId`, `CommitSha`)면 MockK `any()` 가 임의 값으로 생성자를 불러 실패한다. 그런 포트는 람다로 답하는 가짜 구현을 쓴다(`PollDeliveriesUseCaseTest` 의 `FakeBuilds`).
 - 시험에서 CSRF 는 spring-security-test 의 `csrf()` 대신 `SpaCsrf.kt` 의 `mvc.xsrf(login)`(실제 쿠키 + 헤더)을 쓴다. `csrf()` 는 공유 CsrfFilter 를 바꿔 두어 뒤 시험의 XSRF 쿠키를 지운다(lessons-log 2026-11-24).
+- 브라우저에서 API 를 볼 때는 `make portal-dev` 로 띄우고 로그인한 뒤 Swagger UI(`/swagger-ui.html`)를 쓴다. 문서·UI 는 `portal-local` 프로필에서만 켜지고(springdoc, 기본 꺼짐), 문서에는 `/api` 경로만 싣는다.
+- 빌드 파일·버전 카탈로그를 바꾼 뒤 build-logic 컴파일이 이상하게 실패하면 IDE(VS Code Java 확장)의 Gradle 가져오기와 겹친 것이다. 가져오기가 끝난 뒤 `rm -rf build-logic/build` 와 `--no-build-cache --no-configuration-cache` 로 한 번 빌드한다(lessons-log 2026-11-24).
 - 손으로 API 를 부를 때는 `http/*.http`(IntelliJ HTTP Client)를 쓴다. 세션 쿠키·CSRF 값은 `http/http-client.private.env.json`(git 제외)에 둔다.
 
 ## 8. 문서와 Git
