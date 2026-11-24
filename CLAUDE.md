@@ -154,9 +154,9 @@ io.telos.portal.<모듈>/
 | 400 | 입력 형식·범위가 틀렸다 | `INVALID_RESOURCE`, `INVALID_IDENTIFIER`, `INVALID_PAGE_REQUEST`(목록 limit·cursor), `BAD_REQUEST`(MVC 파라미터 형식) |
 | 401 | 로그인이 없거나 신원이 불완전하다 | `UNAUTHENTICATED`, `INVALID_IDENTITY` |
 | 403 | 자기 팀 리소스인데 권한이 없다, CSRF 가 틀렸다, 포털 API 밖 경로(로그인한 경우) | `ACCESS_DENIED`, `CSRF_INVALID` |
-| 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5). 다른 팀은 없는 경로와 같은 `NOT_FOUND` 다 | `NOT_FOUND`, `DELIVERY_NOT_FOUND`, `BUILD_NOT_FOUND`, `TENANT_NOT_FOUND`* |
+| 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5). 다른 팀은 없는 경로와 같은 `NOT_FOUND` 다 | `NOT_FOUND`, `DELIVERY_NOT_FOUND`, `BUILD_NOT_FOUND`, `APP_NOT_FOUND`, `POD_NOT_FOUND`, `ENVIRONMENT_NOT_FOUND`, `TENANT_NOT_FOUND`* |
 | 405·406·415 | 메서드·응답 형식·본문 형식 | HTTP 상태 이름 |
-| 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `CONCURRENT_UPDATE`, `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`* |
+| 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `CONCURRENT_UPDATE`, `NO_ROLLBACK_TARGET`, `ROLLBACK_CONFLICT`, `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`* |
 | 422 | 형식은 맞지만 원하는 상태 값이 규칙에 어긋난다 | `SOURCE_REPOSITORY_INVALID`* |
 | 500 | 우리 쪽 오류 | `INTERNAL_ERROR`, `INVALID_POLICY`, `CATALOG_INVALID` |
 | 503 | 기능이 꺼져 있거나 동시 처리 상한이다 | `TOOLS_DISABLED`(도구 연결이 꺼짐), `TOOLS_BUSY`(로그 스트림 상한) |

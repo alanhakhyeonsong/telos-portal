@@ -57,6 +57,14 @@ GET {{baseUrl}}/api/teams/team-sample/apps/sample-app/environments/alpha/runtime
 Cookie: TELOS_SESSION={{session}}
 Accept: text/event-stream
 
+### 롤백 (Alpha 는 GitOps 기본 브랜치에 바로 커밋되어 실제 배포가 바뀐다, 그 밖은 PR). 본문을 비우면 바로 이전 배포. 되돌릴 배포가 없으면 409
+POST {{baseUrl}}/api/teams/team-sample/apps/sample-app/environments/alpha/rollback
+Cookie: TELOS_SESSION={{session}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+Content-Type: application/json
+
+{}
+
 ### 오류 형식 확인: 미인증 → 401 UNAUTHENTICATED
 GET {{baseUrl}}/api/me
 
