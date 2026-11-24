@@ -18,6 +18,9 @@ enum class ProvisionerErrorCode {
     /** app.yaml source.repo 가 허용 형식이 아니다 (CI 조각 스크립트에 들어가는 값) */
     SOURCE_REPOSITORY_INVALID,
 
+    /** 이 포털 실행에 프로비저너가 켜져 있지 않다(머신 신원 설정 없음). 대조를 요청할 수 없다 */
+    PROVISIONER_DISABLED,
+
     /** 도구 API 실패 (HTTP 상태만 남긴다) */
     TOOL_API_FAILED,
 }

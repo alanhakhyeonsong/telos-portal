@@ -22,7 +22,7 @@ class ProvisionerExceptionHandler {
     @ExceptionHandler(DomainException::class)
     fun domain(e: DomainException): ProblemDetail {
         val status = status(e.code)
-        if (status.is5xxServerError) {
+        if (status.is5xxServerError && status != HttpStatus.SERVICE_UNAVAILABLE) {
             log.error("프로비저너 처리 실패 code={} message={}", e.code, e.message)
             val detail = if (status == HttpStatus.BAD_GATEWAY) TOOL_ERROR_DETAIL else SERVER_ERROR_DETAIL
             return ApiProblems.of(status, e.code.name, detail)
@@ -42,6 +42,7 @@ class ProvisionerExceptionHandler {
             ProvisionerErrorCode.CI_ENGINE_NOT_READY,
             -> HttpStatus.CONFLICT
             ProvisionerErrorCode.SOURCE_REPOSITORY_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT
+            ProvisionerErrorCode.PROVISIONER_DISABLED -> HttpStatus.SERVICE_UNAVAILABLE
             ProvisionerErrorCode.TOOL_API_FAILED -> HttpStatus.BAD_GATEWAY
         }
 

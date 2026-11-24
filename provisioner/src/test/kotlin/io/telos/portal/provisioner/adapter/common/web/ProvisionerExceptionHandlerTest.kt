@@ -23,6 +23,7 @@ class ProvisionerExceptionHandlerTest {
                 ProvisionerErrorCode.BRANCH_NOT_PROTECTED to 409,
                 ProvisionerErrorCode.CI_ENGINE_NOT_READY to 409,
                 ProvisionerErrorCode.SOURCE_REPOSITORY_INVALID to 422,
+                ProvisionerErrorCode.PROVISIONER_DISABLED to 503,
                 ProvisionerErrorCode.TOOL_API_FAILED to 502,
             )
         expected.keys shouldBe ProvisionerErrorCode.entries.toSet()
