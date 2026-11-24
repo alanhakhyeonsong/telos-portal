@@ -11,6 +11,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 data class DeliveryToolsProperties(
     val jenkinsUrl: String,
     val argocdUrl: String,
+    val harborUrl: String,
     val keycloakUrl: String,
     val keycloakRealm: String = "telos",
     val githubApiUrl: String = "https://api.github.com",
@@ -22,9 +23,20 @@ data class DeliveryToolsProperties(
     val ciLibraryRemotes: List<String> = emptyList(),
     val poll: Poll = Poll(),
     val ciEngine: ClientCredentials = ClientCredentials(),
+    /** 빌드 실행·중단 전용 계정 (ADR 0017) */
+    val ciEngineRun: ClientCredentials = ClientCredentials(),
     val gitopsCd: ClientCredentials = ClientCredentials(),
     val sourceControl: AppCredentials = AppCredentials(),
+    val containerRegistry: RobotCredentials = RobotCredentials(),
 ) {
+    /** 레지스트리 robot. 비밀값이라 data class 로 만들지 않는다 */
+    class RobotCredentials(
+        val username: String = "",
+        val password: String = "",
+    ) {
+        override fun toString(): String = "RobotCredentials(username=$username, password=<REDACTED>)"
+    }
+
     data class Poll(
         val enabled: Boolean = false,
         val buildWindow: Int = DEFAULT_BUILD_WINDOW,

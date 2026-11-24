@@ -8,6 +8,9 @@ dependencies {
     // 들어오는 어댑터가 인가 모듈의 정책 집행 지점(AccessGuard)을 부른다
     implementation(project(":authz"))
     implementation("org.springframework:spring-web")
+    // 빌드 로그 SSE(SseEmitter)와 응답 Location 조립 (들어오는 어댑터)
+    implementation("org.springframework:spring-webmvc")
+    compileOnly("jakarta.servlet:jakarta.servlet-api")
     implementation("org.slf4j:slf4j-api")
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.springframework.security:spring-security-oauth2-client")
@@ -19,6 +22,7 @@ dependencies {
     implementation(project(":common-jenkins"))
     implementation(project(":common-argocd"))
     implementation(project(":common-github"))
+    implementation(project(":common-harbor"))
     implementation("tools.jackson.dataformat:jackson-dataformat-yaml")
     testImplementation(libs.wiremock)
 }

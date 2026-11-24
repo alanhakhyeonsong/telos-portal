@@ -21,5 +21,17 @@ class DeliveryNotFoundException : DomainException(DeliveryErrorCode.DELIVERY_NOT
 /** 동시 갱신이 재시도 횟수 안에 풀리지 않았다 (API 는 409) */
 class ConcurrentUpdateException : DomainException(DeliveryErrorCode.CONCURRENT_UPDATE, "배포 기록을 동시에 고치는 요청이 겹쳤습니다")
 
-/** 주기 조회(도구 연결)가 꺼져 이벤트를 처리할 수 없다 (API 는 503) */
-class EventsDisabledException : DomainException(DeliveryErrorCode.EVENTS_DISABLED, "배포 이벤트 수신이 꺼져 있습니다")
+/** 도구 연결(주기 조회 설정)이 꺼져 그 기능을 처리할 수 없다 (API 는 503) */
+class ToolsDisabledException : DomainException(DeliveryErrorCode.TOOLS_DISABLED, "도구 연결이 꺼져 있습니다")
+
+/** 빌드 Job 이나 빌드가 없다 (API 는 404) */
+class BuildNotFoundException : DomainException(DeliveryErrorCode.BUILD_NOT_FOUND, "빌드를 찾을 수 없습니다")
+
+/** 하위 도구 호출 실패 (API 는 502). 메시지는 역할 이름과 HTTP 상태뿐이다 */
+class ToolApiFailedException(
+    role: String,
+    status: Int?,
+) : DomainException(DeliveryErrorCode.TOOL_API_FAILED, "$role 호출에 실패했습니다" + (status?.let { " (HTTP $it)" } ?: ""))
+
+/** 동시 처리 상한 (API 는 503) */
+class ToolsBusyException : DomainException(DeliveryErrorCode.TOOLS_BUSY, "요청이 많아 지금은 처리할 수 없습니다. 잠시 뒤 다시 시도하세요")

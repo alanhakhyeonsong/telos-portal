@@ -3,6 +3,7 @@ package io.telos.portal.delivery.adapter.common.config
 import io.telos.portal.common.argocd.ArgoCdClient
 import io.telos.portal.common.github.AppJwt
 import io.telos.portal.common.github.GitHubAppClient
+import io.telos.portal.common.harbor.HarborClient
 import io.telos.portal.common.jenkins.JenkinsClient
 import io.telos.portal.common.keycloak.ClientCredentialsTokens
 import io.telos.portal.delivery.DeliveryPollEnabled
@@ -22,16 +23,25 @@ import org.springframework.context.annotation.Configuration
 class DeliveryToolsConfig {
     @Bean
     fun deliveryToolClients(props: DeliveryToolsProperties): DeliveryToolClients {
-        require(props.ciEngine.clientSecret.isNotBlank() && props.gitopsCd.clientSecret.isNotBlank()) {
+        require(
+            props.ciEngine.clientSecret.isNotBlank() &&
+                props.ciEngineRun.clientSecret.isNotBlank() &&
+                props.gitopsCd.clientSecret.isNotBlank(),
+        ) {
             "포털 조회 계정 자격 증명이 없다 (make portal-dev 가 configtree 로 준다)"
         }
+        require(props.containerRegistry.password.isNotBlank()) { "포털 레지스트리 조회 robot 자격 증명이 없다 (make portal-dev 가 configtree 로 준다)" }
         require(props.sourceControl.privateKey.isNotBlank()) { "포털 GitHub App 키가 없다 (make portal-dev 가 configtree 로 준다)" }
         val ci = ClientCredentialsTokens(props.keycloakUrl, props.keycloakRealm, props.ciEngine.clientId, props.ciEngine.clientSecret)
+        val ciRun =
+            ClientCredentialsTokens(props.keycloakUrl, props.keycloakRealm, props.ciEngineRun.clientId, props.ciEngineRun.clientSecret)
         val cd = ClientCredentialsTokens(props.keycloakUrl, props.keycloakRealm, props.gitopsCd.clientId, props.gitopsCd.clientSecret)
         return DeliveryToolClients(
             jenkins = JenkinsClient(props.jenkinsUrl, ci::token),
+            jenkinsRun = JenkinsClient(props.jenkinsUrl, ciRun::token),
             argoCd = ArgoCdClient(props.argocdUrl, cd::token),
             gitHub = GitHubAppClient(props.githubApiUrl, AppJwt(props.sourceControl.appId, props.sourceControl.privateKey)),
+            harbor = HarborClient(props.harborUrl, props.containerRegistry.username, props.containerRegistry.password),
         )
     }
 
@@ -42,7 +52,12 @@ class DeliveryToolsConfig {
 
 /** 배포 기록 조회가 쓰는 도구 클라이언트 묶음 */
 class DeliveryToolClients(
+    /** 조회 계정 */
     val jenkins: JenkinsClient,
+    /** 실행 계정 (실행·중단만) */
+    val jenkinsRun: JenkinsClient,
     val argoCd: ArgoCdClient,
     val gitHub: GitHubAppClient,
+    /** 조회 robot */
+    val harbor: HarborClient,
 )

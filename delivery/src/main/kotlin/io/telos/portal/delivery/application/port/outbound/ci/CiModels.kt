@@ -24,3 +24,16 @@ data class CiDeployment(
     val environment: EnvironmentId,
     val gitopsCommit: CommitSha,
 )
+
+data class CiQueueState(
+    val cancelled: Boolean,
+    /** 빌드가 시작됐으면 그 번호 */
+    val buildNumber: Long?,
+)
+
+/** 로그 조각. next 는 다음 읽기 위치(바이트), more 는 빌드가 아직 로그를 쓰고 있는지다 */
+class CiLogChunk(
+    val text: String,
+    val next: Long,
+    val more: Boolean,
+)

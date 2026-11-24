@@ -29,7 +29,10 @@ class DeliveryExceptionHandler {
             DeliveryErrorCode.INVALID_IDENTIFIER -> HttpStatus.BAD_REQUEST
             DeliveryErrorCode.DELIVERY_NOT_FOUND -> HttpStatus.NOT_FOUND
             DeliveryErrorCode.CONCURRENT_UPDATE -> HttpStatus.CONFLICT
-            DeliveryErrorCode.EVENTS_DISABLED -> HttpStatus.SERVICE_UNAVAILABLE
+            DeliveryErrorCode.TOOLS_DISABLED -> HttpStatus.SERVICE_UNAVAILABLE
+            DeliveryErrorCode.BUILD_NOT_FOUND -> HttpStatus.NOT_FOUND
+            DeliveryErrorCode.TOOL_API_FAILED -> HttpStatus.BAD_GATEWAY
+            DeliveryErrorCode.TOOLS_BUSY -> HttpStatus.SERVICE_UNAVAILABLE
         }
 
     private companion object {

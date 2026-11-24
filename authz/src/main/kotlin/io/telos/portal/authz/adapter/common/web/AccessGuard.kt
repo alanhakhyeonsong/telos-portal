@@ -5,6 +5,7 @@ import io.telos.portal.authz.adapter.me.restIn.toIdentityClaims
 import io.telos.portal.authz.application.port.inbound.authorize.AuthorizeInPort
 import io.telos.portal.authz.application.port.inbound.authorize.AuthorizeQuery
 import io.telos.portal.authz.application.port.inbound.me.ResolvePrincipalInPort
+import io.telos.portal.authz.domain.model.Principal
 import io.telos.portal.common.web.TraceIds
 import org.springframework.security.oauth2.core.oidc.user.OidcUser
 import org.springframework.stereotype.Component
@@ -26,7 +27,18 @@ class AccessGuard(
         action: String,
         resource: String,
     ) {
-        val principal = principals.resolve(user.toIdentityClaims())
-        authorize.require(AuthorizeQuery(principal, action, resource, TraceIds.current() ?: TraceIds.newId()))
+        authorize.require(AuthorizeQuery(principal(user), action, resource, requestId()))
     }
+
+    /** 로그인 사용자의 신원 (팀, 플랫폼 역할). 목록의 범위를 좁힐 때 쓴다. 권한 판정은 allowed·require 로 한다 */
+    fun principal(user: OidcUser): Principal = principals.resolve(user.toIdentityClaims())
+
+    /** 허용이면 true, 그 밖(다른 팀 포함)은 false. 판정은 감사 기록에 남는다. 목록에서 보이는 항목을 거를 때 쓴다 */
+    fun allowed(
+        principal: Principal,
+        action: String,
+        resource: String,
+    ): Boolean = authorize.authorize(AuthorizeQuery(principal, action, resource, requestId())).allowed
+
+    private fun requestId(): String = TraceIds.current() ?: TraceIds.newId()
 }

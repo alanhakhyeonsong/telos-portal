@@ -3,6 +3,7 @@ package io.telos.portal.delivery.adapter.support
 import io.telos.portal.common.argocd.ArgoCdClient
 import io.telos.portal.common.github.AppJwt
 import io.telos.portal.common.github.GitHubAppClient
+import io.telos.portal.common.harbor.HarborClient
 import io.telos.portal.common.jenkins.JenkinsClient
 import io.telos.portal.delivery.adapter.common.config.DeliveryToolClients
 import io.telos.portal.delivery.adapter.common.config.DeliveryToolsProperties
@@ -23,8 +24,10 @@ object ToolStubs {
         val pem = "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder().encodeToString(key.encoded) + "\n-----END PRIVATE KEY-----\n"
         return DeliveryToolClients(
             jenkins = JenkinsClient(baseUrl) { "ci-token" },
+            jenkinsRun = JenkinsClient(baseUrl) { "ci-run-token" },
             argoCd = ArgoCdClient(baseUrl) { "cd-token" },
             gitHub = GitHubAppClient(baseUrl, AppJwt("1", pem)),
+            harbor = HarborClient(baseUrl, "robot\$telos-portal-read", "pw"),
         )
     }
 
@@ -32,6 +35,7 @@ object ToolStubs {
         DeliveryToolsProperties(
             jenkinsUrl = baseUrl,
             argocdUrl = baseUrl,
+            harborUrl = baseUrl,
             keycloakUrl = baseUrl,
             ciLibraryRemotes = listOf(LIBRARY),
         )

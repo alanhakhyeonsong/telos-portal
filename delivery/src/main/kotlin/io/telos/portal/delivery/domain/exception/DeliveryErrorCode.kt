@@ -11,6 +11,15 @@ enum class DeliveryErrorCode {
     /** 같은 기록을 동시에 고치는 갱신이 계속 겹쳤다 (다시 시도하면 된다) */
     CONCURRENT_UPDATE,
 
-    /** 도구 이벤트를 받을 수 없다 (주기 조회가 꺼져 도구 연결이 없다) */
-    EVENTS_DISABLED,
+    /** 빌드 Job 이나 빌드가 없다 (그 앱의 CI Job 이 아직 없거나, 보존 기간이 지나 지워졌다) */
+    BUILD_NOT_FOUND,
+
+    /** 하위 도구 호출이 실패했다 (역할 이름으로 알린다, 원문은 로그) */
+    TOOL_API_FAILED,
+
+    /** 동시 로그 스트림 상한에 닿았다 (잠시 뒤 다시) */
+    TOOLS_BUSY,
+
+    /** 도구 연결이 꺼져 있다 (주기 조회 설정이 없다). 도구 이벤트 수신, 앱 목록처럼 도구를 읽는 기능을 쓸 수 없다 */
+    TOOLS_DISABLED,
 }
