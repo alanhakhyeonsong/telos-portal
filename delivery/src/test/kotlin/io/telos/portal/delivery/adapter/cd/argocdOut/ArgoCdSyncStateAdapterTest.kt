@@ -1,0 +1,148 @@
+package io.telos.portal.delivery.adapter.cd.argocdOut
+
+import com.github.tomakehurst.wiremock.WireMockServer
+import com.github.tomakehurst.wiremock.client.WireMock.aResponse
+import com.github.tomakehurst.wiremock.client.WireMock.equalTo
+import com.github.tomakehurst.wiremock.client.WireMock.get
+import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
+import io.kotest.matchers.shouldBe
+import io.telos.portal.delivery.adapter.support.ToolStubs
+import io.telos.portal.delivery.domain.model.AppName
+import io.telos.portal.delivery.domain.model.CommitSha
+import io.telos.portal.delivery.domain.model.DeliveryScope
+import io.telos.portal.delivery.domain.model.EnvironmentId
+import io.telos.portal.delivery.domain.model.GitRepository
+import io.telos.portal.delivery.domain.model.HealthStatus
+import io.telos.portal.delivery.domain.model.SyncStatus
+import io.telos.portal.delivery.domain.model.TenantId
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.time.Instant
+
+/** Argo CD Application → 앱 동기화 상태 (2026-11-24 실측 응답 모양) */
+class ArgoCdSyncStateAdapterTest {
+    private val server = WireMockServer(options().dynamicPort())
+
+    @BeforeEach
+    fun start() = server.start()
+
+    @AfterEach
+    fun stop() = server.stop()
+
+    @Test
+    fun `라벨에서 범위를, values 소스 자리에서 리비전을 읽고 형식이 틀린 Application 은 뺀다`() {
+        server.stubFor(get(urlPathEqualTo("/api/v1/applications")).willReturn(aResponse().withBody(APPS)))
+        val states = ArgoCdSyncStateAdapter(ToolStubs.clients(server.baseUrl())).applications()
+        states.size shouldBe 2
+        val s = states[0]
+        s.scope shouldBe DeliveryScope(TenantId("team-sample"), AppName("sample-app"), EnvironmentId("alpha"))
+        s.repository shouldBe GitRepository("o", "telos-gitops-team-sample")
+        s.revision shouldBe CommitSha("5807d2050476cc003aa142cb93abb54ab4616595")
+        s.sync shouldBe SyncStatus.SYNCED
+        s.health shouldBe HealthStatus.HEALTHY
+        s.operationFailed shouldBe false
+        s.observedAt shouldBe Instant.parse("2026-11-24T05:38:38Z")
+        val failed = states[1]
+        failed.repository shouldBe GitRepository("o", "telos-gitops-team-prove")
+        failed.sync shouldBe SyncStatus.OUT_OF_SYNC
+        failed.health shouldBe HealthStatus.UNKNOWN
+        failed.operationFailed shouldBe true
+    }
+
+    @Test
+    fun `범위는 세 라벨 선택자로, 이름은 단건 조회로 찾는다`() {
+        val single = "{\"items\":[$APPS_FIRST]}"
+        server.stubFor(
+            get(urlPathEqualTo("/api/v1/applications"))
+                .withQueryParam("selector", equalTo("telos.io/tenant=team-sample,telos.io/app=sample-app,telos.io/cluster-id=alpha"))
+                .willReturn(aResponse().withBody(single)),
+        )
+        server.stubFor(
+            get(urlPathEqualTo("/api/v1/applications/team-sample-sample-app-alpha")).willReturn(aResponse().withBody(APPS_FIRST)),
+        )
+        server.stubFor(get(urlPathEqualTo("/api/v1/applications/nope")).willReturn(aResponse().withStatus(403)))
+        val adapter = ArgoCdSyncStateAdapter(ToolStubs.clients(server.baseUrl()))
+        val scope = DeliveryScope(TenantId("team-sample"), AppName("sample-app"), EnvironmentId("alpha"))
+        adapter.application(scope)!!.revision shouldBe CommitSha("5807d2050476cc003aa142cb93abb54ab4616595")
+        adapter.application("team-sample-sample-app-alpha")!!.scope shouldBe scope
+        adapter.application("nope") shouldBe null
+    }
+
+    private companion object {
+        fun app(
+            name: String,
+            tenant: String,
+            app: String,
+            repo: String,
+            revision: String,
+            sync: String,
+            health: String,
+            phase: String,
+        ) = """
+            {"metadata":{"name":"$name","labels":{"telos.io/app":"$app","telos.io/cluster-id":"alpha","telos.io/tenant":"$tenant"}},
+             "spec":{"sources":[{"repoURL":"harbor.telos.internal/telos-charts","chart":"telos-app","targetRevision":"0.1.0"},
+               {"repoURL":"$repo","targetRevision":"main","ref":"values"}]},
+             "status":{"sync":{"status":"$sync","revisions":["0.1.0","$revision"]},"health":{"status":"$health"},
+               "reconciledAt":"2026-11-24T05:38:38Z","operationState":{"phase":"$phase"}}}
+            """.trimIndent()
+
+        val APPS_FIRST =
+            app(
+                "team-sample-sample-app-alpha",
+                "team-sample",
+                "sample-app",
+                "git@github.com:o/telos-gitops-team-sample.git",
+                "5807d2050476cc003aa142cb93abb54ab4616595",
+                "Synced",
+                "Healthy",
+                "Succeeded",
+            )
+
+        val APPS =
+            "{\"items\":[" +
+                listOf(
+                    app(
+                        "team-sample-sample-app-alpha",
+                        "team-sample",
+                        "sample-app",
+                        "git@github.com:o/telos-gitops-team-sample.git",
+                        "5807d2050476cc003aa142cb93abb54ab4616595",
+                        "Synced",
+                        "Healthy",
+                        "Succeeded",
+                    ),
+                    app(
+                        "team-prove-prove-app-alpha",
+                        "team-prove",
+                        "prove-app",
+                        "https://github.com/o/telos-gitops-team-prove",
+                        "339fdead126101ae5d5109c35a67027895e88d85",
+                        "OutOfSync",
+                        "Weird",
+                        "Failed",
+                    ),
+                    app(
+                        "bad-label",
+                        "Team_Bad",
+                        "x",
+                        "git@github.com:o/r.git",
+                        "339fdead126101ae5d5109c35a67027895e88d85",
+                        "Synced",
+                        "Healthy",
+                        "Succeeded",
+                    ),
+                    app(
+                        "not-github",
+                        "team-x",
+                        "x",
+                        "https://gitlab.example/o/r.git",
+                        "339fdead126101ae5d5109c35a67027895e88d85",
+                        "Synced",
+                        "Healthy",
+                        "Succeeded",
+                    ),
+                ).joinToString(",") + "]}"
+    }
+}

@@ -18,6 +18,14 @@ Cookie: TELOS_SESSION={{session}}
 GET {{baseUrl}}/api/me/permissions?resource=arn:aws:s3:::bucket
 Cookie: TELOS_SESSION={{session}}
 
+### 배포 기록 목록 (최근 것부터, limit 기본 20·최대 100). 다음 쪽은 응답의 nextCursor 를 cursor 로 넘긴다
+GET {{baseUrl}}/api/teams/team-sample/apps/sample-app/environments/alpha/deliveries?limit=20
+Cookie: TELOS_SESSION={{session}}
+
+### 배포 기록 하나 (소스 커밋 SHA 40자). 없으면 404 DELIVERY_NOT_FOUND, 다른 팀이면 404 NOT_FOUND
+GET {{baseUrl}}/api/teams/team-sample/apps/sample-app/environments/alpha/deliveries/0000000000000000000000000000000000000000
+Cookie: TELOS_SESSION={{session}}
+
 ### 오류 형식 확인: 미인증 → 401 UNAUTHENTICATED
 GET {{baseUrl}}/api/me
 

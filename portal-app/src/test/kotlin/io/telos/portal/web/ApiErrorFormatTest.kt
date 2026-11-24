@@ -83,11 +83,36 @@ class ApiErrorFormatTest {
     }
 
     @Test
+    fun `다른 팀 리소스는 404 NOT_FOUND, 식별자 형식 오류는 400 INVALID_IDENTIFIER`() {
+        mvc.get("$DELIVERIES_B") { with(dev) }.problem(404, "NOT_FOUND", DELIVERIES_B)
+        mvc.get("$DELIVERIES_A/xyz") { with(dev) }.problem(400, "INVALID_IDENTIFIER", "$DELIVERIES_A/xyz")
+    }
+
+    @Test
+    fun `목록 limit 범위 밖과 깨진 cursor 는 400 INVALID_PAGE_REQUEST`() {
+        mvc
+            .get(DELIVERIES_A) {
+                with(dev)
+                param("limit", "101")
+            }.problem(400, "INVALID_PAGE_REQUEST", DELIVERIES_A)
+        mvc
+            .get(DELIVERIES_A) {
+                with(dev)
+                param("cursor", "!!")
+            }.problem(400, "INVALID_PAGE_REQUEST", DELIVERIES_A)
+    }
+
+    @Test
     fun `성공 응답에도 추적 ID 헤더가 있다`() {
         mvc
             .get("/api/me") { with(dev) }
             .andReturn()
             .response
             .getHeader("X-Trace-Id")!! shouldMatch Regex("^[0-9a-f]{32}$")
+    }
+
+    private companion object {
+        const val DELIVERIES_A = "/api/teams/team-a/apps/web/environments/alpha/deliveries"
+        const val DELIVERIES_B = "/api/teams/team-b/apps/web/environments/alpha/deliveries"
     }
 }

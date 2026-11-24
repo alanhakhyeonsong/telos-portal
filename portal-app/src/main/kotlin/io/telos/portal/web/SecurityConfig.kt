@@ -7,11 +7,13 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
+import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 
 /**
@@ -19,6 +21,7 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
  * - BFF: Keycloak OIDC 로그인(code + PKCE), 세션 쿠키만 브라우저로 간다. /api 는 미인증이면 401(리다이렉트 없음).
  *   CSRF 는 쿠키와 헤더(SPA 방식). 포털 API 와 로그인 경로 밖은 모두 거부한다(FE 는 별도 이미지 portal-web).
  * - 프로비저너 관리 API(5-4, 127.0.0.1 전용, 인증 없음): 프로비저너 로컬 실행일 때만 연다. Management 배포에는 없다 (5-5 D2).
+ * - 도구 이벤트 수신(/hooks 아래, 5-5 P4): 출처별 토큰(HookTokenFilter). 브라우저가 쓰지 않아 세션·CSRF 가 없다. 출처마다 자기 경로만 연다.
  * - BFF 설정이 없으면(프로비저너만 실행) 나머지는 모두 거부한다.
  */
 @Configuration(proxyBeanMethods = false)
@@ -32,6 +35,32 @@ class SecurityConfig {
             .authorizeHttpRequests { it.anyRequest().permitAll() }
             .csrf { it.disable() }
             .build()
+
+    @Bean
+    @Order(0)
+    @ConditionalOnProperty(prefix = "telos.portal.delivery", name = ["enabled"], havingValue = "true")
+    fun hooksChain(
+        http: HttpSecurity,
+        problems: ApiSecurityProblems,
+        @Value("\${telos.portal.hooks.ci-engine-token:}") ciEngineToken: String,
+        @Value("\${telos.portal.hooks.gitops-cd-token:}") gitopsCdToken: String,
+    ): SecurityFilterChain {
+        val tokens = HookTokenFilter(mapOf(HookTokenFilter.CI_ENGINE to ciEngineToken, HookTokenFilter.GITOPS_CD to gitopsCdToken))
+        return http
+            .securityMatcher("/hooks/**")
+            .addFilterBefore(tokens, AnonymousAuthenticationFilter::class.java)
+            .authorizeHttpRequests {
+                it.requestMatchers("/hooks/delivery/ci-engine").hasAuthority(HookTokenFilter.authority(HookTokenFilter.CI_ENGINE))
+                it.requestMatchers("/hooks/delivery/gitops-cd").hasAuthority(HookTokenFilter.authority(HookTokenFilter.GITOPS_CD))
+                it.anyRequest().denyAll()
+            }.sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+            .csrf { it.disable() }
+            .requestCache { it.disable() }
+            .exceptionHandling {
+                it.authenticationEntryPoint(problems)
+                it.accessDeniedHandler(problems)
+            }.build()
+    }
 
     @Bean
     @Order(2)

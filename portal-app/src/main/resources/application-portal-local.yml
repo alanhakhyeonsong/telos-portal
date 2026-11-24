@@ -33,5 +33,19 @@ telos:
     authz:
       # telos-gitops 작업 사본의 iam/ (Management 배포는 Argo CD 가 넣은 ConfigMap 마운트, P7)
       policy-dir: ${TELOS_PORTAL_POLICY_DIR}
+    # 배포 기록 (5-5 P4). 포털 DB 와 인가 평가기가 있어야 한다
+    delivery:
+      enabled: true
+      # 주기 조회 (5-5 P4). 도구 주소는 make portal-dev 의 port-forward, 조회 계정 자격 증명은 configtree 파일이다
+      jenkins-url: ${TELOS_JENKINS_URL}
+      argocd-url: ${TELOS_ARGOCD_URL}
+      keycloak-url: https://sso.telos.internal
+      ci-environment: alpha
+      ci-branch: main
+      # 표준 파이프라인 공유 라이브러리 (빌드의 Git 체크아웃 중 앱 소스가 아닌 것)
+      ci-library-remotes:
+        - git@github.com:alanhakhyeonsong/telos-platform.git
+      poll:
+        enabled: true
     # FE(P6) 전에는 로그인 뒤 /api/me 로 보내 결과를 바로 본다
     post-login-path: /api/me

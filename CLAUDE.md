@@ -19,8 +19,9 @@ telos-portal/
 ├── core/common-<도구>/      # 도구 API 클라이언트. 업무 모듈을 모른다
 ├── core/test-architecture/ # 업무 모듈 공통 ArchUnit 규칙 (시험 전용)
 ├── provisioner/            # 업무 모듈: 팀·앱 단위 도구 설정 대조 (5-4)
-├── authz/                  # 업무 모듈: 로그인 신원 해석(/api/me)과 인가 (5-5)
-├── delivery/ runtime/ catalog/  # (5-5, 첫 코드가 들어갈 때 만든다) 배포 기록·빌드·롤백, 런타임 조회, 앱·저장소 연결
+├── authz/                  # 업무 모듈: 로그인 신원 해석(/api/me)과 인가, 정책 집행 지점 AccessGuard (5-5)
+├── delivery/               # 업무 모듈: 배포 기록과 도구 주기 조회 (5-5 P4). 빌드 실행·롤백(P5)도 여기에 더한다
+├── runtime/ catalog/       # (5-5, 첫 코드가 들어갈 때 만든다) 런타임 조회, 앱·저장소 연결
 ├── portal-app/             # 실행 jar. 업무 모듈을 조립한다
 └── frontend/               # (5-5) React + TypeScript, Vite
 ```
@@ -117,6 +118,9 @@ io.telos.portal.<모듈>/
 - **포트 계약**
   - InPort·OutPort 는 인터페이스와 메서드마다 KDoc 을 단다: 무엇을 돌려주는지, 없으면 null 인지, 어떤 예외로 실패하는지.
   - InPort 입력이 셋 이상이거나 늘어날 여지가 있으면 `*Command`(상태를 바꾼다)나 `*Query`(조회)로 묶는다. 조회용 뷰는 InPort 패키지의 `*Result` 로 돌려준다. 그 자체가 도메인 결과인 것(`ReconcileReport`, `Decision`)은 그대로 둔다.
+- **인가 (정책 집행)**
+  - 업무 모듈의 사용자 API 는 요청 처리 앞에서 `AccessGuard.require(user, action, trn)`(authz)를 부른다. 판정과 감사 기록은 거기서 끝나고, 다른 팀이면 404 `NOT_FOUND`, 권한이 없으면 403 `ACCESS_DENIED` 로 끝난다(design.md §3.13.4·§3.13.5).
+  - 경로 변수는 모듈 식별자 VO 로 먼저 검사한 뒤 그 값으로 TRN 을 만든다. 입력 원문을 TRN 에 이어 붙이지 않는다.
 - **이름과 로그**
   - Boolean 이름에 `is` 접두사를 쓰지 않는다(`teamResource`, `branchProtected`). Kotlin `isX` 는 JSON 에서 `x` 로 바뀌어 이름이 둘이 된다. ArchUnit 이 업무 모듈에서 막는다.
   - 로그는 SLF4J 이고 메시지는 `키=값` 이다(`log.warn("감사 기록 실패 requestId={} error={}", ...)`). 문자열 이어 붙이기를 쓰지 않는다. 요청 로그에는 MDC `traceId` 가 붙는다.
@@ -146,14 +150,15 @@ io.telos.portal.<모듈>/
 
 | 상태 | 언제 | code |
 |---|---|---|
-| 400 | 입력 형식·범위가 틀렸다 | `INVALID_RESOURCE`, `INVALID_IDENTIFIER`, `BAD_REQUEST`(MVC 파라미터 형식) |
+| 400 | 입력 형식·범위가 틀렸다 | `INVALID_RESOURCE`, `INVALID_IDENTIFIER`, `INVALID_PAGE_REQUEST`(목록 limit·cursor), `BAD_REQUEST`(MVC 파라미터 형식) |
 | 401 | 로그인이 없거나 신원이 불완전하다 | `UNAUTHENTICATED`, `INVALID_IDENTITY` |
 | 403 | 자기 팀 리소스인데 권한이 없다, CSRF 가 틀렸다, 포털 API 밖 경로(로그인한 경우) | `ACCESS_DENIED`, `CSRF_INVALID` |
-| 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5) | `NOT_FOUND`, `TENANT_NOT_FOUND`* |
+| 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5). 다른 팀은 없는 경로와 같은 `NOT_FOUND` 다 | `NOT_FOUND`, `DELIVERY_NOT_FOUND`, `TENANT_NOT_FOUND`* |
 | 405·406·415 | 메서드·응답 형식·본문 형식 | HTTP 상태 이름 |
-| 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`* |
+| 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `CONCURRENT_UPDATE`, `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`* |
 | 422 | 형식은 맞지만 원하는 상태 값이 규칙에 어긋난다 | `SOURCE_REPOSITORY_INVALID`* |
 | 500 | 우리 쪽 오류 | `INTERNAL_ERROR`, `INVALID_POLICY`, `CATALOG_INVALID` |
+| 503 | 기능이 꺼져 있다 | `EVENTS_DISABLED`(도구 이벤트 수신, 주기 조회가 꺼짐) |
 | 502 | 하위 도구 호출 실패 | `TOOL_API_FAILED`* |
 
 \* 프로비저너 대조 단계 코드는 지금 관리 API 에서 problem+json 이 아니라 대조 보고서(422)의 `failure.code` 로 나간다. 표의 상태는 같은 코드를 요청 처리 중 바로 던질 때(5-5 포털 "운영 > 대조 실행" 등)의 매핑이다.
@@ -169,7 +174,10 @@ io.telos.portal.<모듈>/
 **목록**
 - 커서 방식 `{ "items": [...], "nextCursor": "<불투명 문자열>" }`. 마지막 쪽이면 `nextCursor` 가 null 이다.
 - 요청은 `?limit=&cursor=`. `limit` 기본 20, 최대 100, 범위 밖은 400. 커서는 서버만 해석하고 화면은 그대로 돌려보낸다. 정렬은 API 마다 하나로 고정하고 KDoc 에 적는다.
-- 공통 응답 타입은 첫 목록 API(P4 배포 기록)가 생길 때 `core/common-web` 에 만든다.
+- 공통 타입은 `core/common-web` 의 `CursorPage`(응답), `PageRequests.limit`(limit 규칙), `Cursors`(커서 바깥 표현)다. 모듈은 정렬 키 값만 정하고(예: `DeliveryCursorCodec`) 규칙 위반은 공통 처리기가 400 `INVALID_PAGE_REQUEST` 로 답한다.
+- 목록은 하나 더 읽어 다음 쪽을 판정한다. 전체 개수는 세지 않는다.
+
+**기계 API (`/hooks` 아래, 5-5 P4)**: 도구 이벤트 수신이다. 출처마다 따로인 토큰(`web/HookTokenFilter`)으로 인증하고 세션·CSRF 가 없다. 출처는 자기 경로만 부를 수 있다(다른 출처 토큰은 403). 성공은 204 이고 본문이 없다. 이벤트 본문의 상태는 쓰지 않고 대상만 다시 계산해 도구를 조회한다(design.md §3.11.3). 오류는 같은 problem+json 이다.
 
 **예외**: 프로비저너 관리 API(`/internal/provisioner`, 로컬 실행 전용)의 대조 실패는 422 + 대조 보고서 본문이다(작업 보고서). 요청 오류는 problem+json 이다.
 
@@ -217,6 +225,7 @@ make portal-dev                    # BFF 로컬 개발 실행 (127.0.0.1:18080, 
 
 - Step 목 허용 기준: 유스케이스 시험에서 Step 은 목으로 둘 수 있다. 각 Step 이 자기 시험을 갖고 있고, 유스케이스 시험이 보는 것은 단계 순서·중단 규칙뿐이기 때문이다. Step 안의 동작을 유스케이스 시험에서 확인하지 않는다.
 - 오류 응답 형식은 `portal-app` 의 `ApiErrorFormatTest`(보안·MVC·모듈 경로)와 `PortalErrorControllerTest`(`/error`, MockMvc 는 오류 디스패치를 하지 않는다)가 회귀를 막는다. 새 보안 경로·오류 경로를 더하면 여기에 한 줄을 더한다.
+- 포트 인자가 검증 생성자를 가진 value class(`TenantId`, `CommitSha`)면 MockK `any()` 가 임의 값으로 생성자를 불러 실패한다. 그런 포트는 람다로 답하는 가짜 구현을 쓴다(`PollDeliveriesUseCaseTest` 의 `FakeBuilds`).
 - 시험에서 CSRF 는 spring-security-test 의 `csrf()` 대신 `SpaCsrf.kt` 의 `mvc.xsrf(login)`(실제 쿠키 + 헤더)을 쓴다. `csrf()` 는 공유 CsrfFilter 를 바꿔 두어 뒤 시험의 XSRF 쿠키를 지운다(lessons-log 2026-11-24).
 - 손으로 API 를 부를 때는 `http/*.http`(IntelliJ HTTP Client)를 쓴다. 세션 쿠키·CSRF 값은 `http/http-client.private.env.json`(git 제외)에 둔다.
 

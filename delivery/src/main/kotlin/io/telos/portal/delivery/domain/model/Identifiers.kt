@@ -1,0 +1,109 @@
+package io.telos.portal.delivery.domain.model
+
+import io.telos.portal.delivery.domain.exception.InvalidIdentifierException
+
+/** RFC 1123 라벨: 소문자·숫자·하이픈, 처음과 끝은 영숫자, 63자 이하 (ADR 0008) */
+private val RFC1123_LABEL = Regex("^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
+
+/** Git 커밋 SHA-1 (소문자 16진수 40자). 저장소가 SHA-256 객체 형식이면 바꿔야 한다 */
+private val COMMIT_SHA = Regex("^[0-9a-f]{40}$")
+
+/** OCI 이미지 index digest (sha256) */
+private val IMAGE_DIGEST = Regex("^sha256:[0-9a-f]{64}$")
+
+/** GitHub 소유자·저장소 이름 */
+private val REPO_SEGMENT = Regex("^[A-Za-z0-9._-]{1,100}$")
+
+private fun requireMatch(
+    kind: String,
+    pattern: Regex,
+    value: String,
+) {
+    if (!pattern.matches(value)) throw InvalidIdentifierException("$kind 형식이 아닙니다 (길이 ${value.length})")
+}
+
+/** 테넌트(팀) ID */
+@JvmInline
+value class TenantId(
+    val value: String,
+) {
+    init {
+        requireMatch("테넌트 ID", RFC1123_LABEL, value)
+    }
+
+    override fun toString(): String = value
+}
+
+/** 테넌트 안의 앱 이름 */
+@JvmInline
+value class AppName(
+    val value: String,
+) {
+    init {
+        requireMatch("앱 이름", RFC1123_LABEL, value)
+    }
+
+    override fun toString(): String = value
+}
+
+/** 배포 환경. 인벤토리의 CLUSTER_ID 다 (design.md §3.3.1, 예: alpha). TRN 의 클러스터 자리와 같은 값이다 */
+@JvmInline
+value class EnvironmentId(
+    val value: String,
+) {
+    init {
+        requireMatch("환경 ID", RFC1123_LABEL, value)
+    }
+
+    override fun toString(): String = value
+}
+
+/** Git 커밋 SHA (소스 커밋, GitOps 커밋, 동기화 리비전) */
+@JvmInline
+value class CommitSha(
+    val value: String,
+) {
+    init {
+        requireMatch("커밋 SHA", COMMIT_SHA, value)
+    }
+
+    override fun toString(): String = value
+}
+
+/** 이미지 index digest */
+@JvmInline
+value class ImageDigest(
+    val value: String,
+) {
+    init {
+        requireMatch("이미지 digest", IMAGE_DIGEST, value)
+    }
+
+    override fun toString(): String = value
+}
+
+/** GitHub 저장소 (소유자, 이름). GitOps 저장소 위치를 도구 응답에서 받을 때 쓴다 */
+data class GitRepository(
+    val owner: String,
+    val name: String,
+) {
+    init {
+        requireMatch("저장소 소유자", REPO_SEGMENT, owner)
+        requireMatch("저장소 이름", REPO_SEGMENT, name)
+    }
+
+    override fun toString(): String = "$owner/$name"
+}
+
+/** 배포 기록 목록의 범위: 한 팀의 한 앱의 한 환경 */
+data class DeliveryScope(
+    val tenant: TenantId,
+    val app: AppName,
+    val environment: EnvironmentId,
+)
+
+/** 배포 기록 하나의 키: 범위 + 소스 커밋 SHA (커밋 하나를 환경마다 한 행으로 추적한다) */
+data class DeliveryKey(
+    val scope: DeliveryScope,
+    val commitSha: CommitSha,
+)

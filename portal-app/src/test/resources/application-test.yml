@@ -23,3 +23,9 @@ telos:
     authz:
       policy-dir: ${TELOS_TEST_POLICY_DIR:src/test/resources/iam}
       reload-interval: 1h
+    delivery:
+      enabled: true
+    # 도구 이벤트 수신 토큰 (시험 전용 값)
+    hooks:
+      ci-engine-token: test-ci-engine-token
+      gitops-cd-token: test-gitops-cd-token

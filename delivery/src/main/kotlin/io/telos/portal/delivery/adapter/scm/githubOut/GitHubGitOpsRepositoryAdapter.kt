@@ -1,0 +1,90 @@
+package io.telos.portal.delivery.adapter.scm.githubOut
+
+import io.telos.portal.delivery.DeliveryPollEnabled
+import io.telos.portal.delivery.adapter.common.config.DeliveryToolClients
+import io.telos.portal.delivery.application.port.outbound.scm.DeployedImage
+import io.telos.portal.delivery.application.port.outbound.scm.GitOpsRepositoryOutPort
+import io.telos.portal.delivery.domain.model.CommitSha
+import io.telos.portal.delivery.domain.model.DeliveryScope
+import io.telos.portal.delivery.domain.model.GitRepository
+import io.telos.portal.delivery.domain.model.ImageDigest
+import org.springframework.stereotype.Component
+import tools.jackson.dataformat.yaml.YAMLMapper
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * 테넌트 GitOps 저장소의 values-image.yaml 을 GitHub App(포털, 테넌트 GitOps 저장소에만 설치)으로 읽는다 (2026-11-24 실측).
+ * 커밋 리비전의 파일과 두 커밋의 포함 관계는 바뀌지 않아 결과를 메모리에 둔다. 설치 ID 도 저장소마다 메모리에 둔다
+ */
+@Component
+@DeliveryPollEnabled
+class GitHubGitOpsRepositoryAdapter(
+    private val tools: DeliveryToolClients,
+) : GitOpsRepositoryOutPort {
+    private val yaml = YAMLMapper()
+    private val installations = ConcurrentHashMap<GitRepository, Long>()
+    private val cache = ConcurrentHashMap<String, Cached>()
+    private val includes = ConcurrentHashMap<String, Boolean>()
+
+    override fun deployedImage(
+        repository: GitRepository,
+        scope: DeliveryScope,
+        revision: CommitSha,
+    ): DeployedImage? {
+        val path = "apps/${scope.app}/envs/${scope.environment}/values-image.yaml"
+        val cacheKey = "$repository@$revision:$path"
+        cache[cacheKey]?.let { return it.image }
+        val installation = installation(repository) ?: return null
+        val text = tools.gitHub.rawFile(installation, repository.owner, repository.name, path, revision.value)
+        val image = text?.let(::parse)
+        if (cache.size >= MAX_CACHE) cache.clear()
+        cache[cacheKey] = Cached(image)
+        return image
+    }
+
+    override fun includes(
+        repository: GitRepository,
+        revision: CommitSha,
+        commit: CommitSha,
+    ): Boolean {
+        val cacheKey = "$repository:$commit...$revision"
+        includes[cacheKey]?.let { return it }
+        val installation = installation(repository) ?: return false
+        val status = tools.gitHub.compareStatus(installation, repository.owner, repository.name, commit.value, revision.value)
+        val result = status == AHEAD || status == IDENTICAL
+        if (includes.size >= MAX_CACHE) includes.clear()
+        includes[cacheKey] = result
+        return result
+    }
+
+    private fun installation(repository: GitRepository): Long? =
+        installations[repository]
+            ?: tools.gitHub.findInstallation(repository.owner, repository.name)?.also { installations[repository] = it }
+
+    private fun parse(text: String): DeployedImage? {
+        val root = yaml.readTree(text)
+        val source =
+            root
+                .path("trace")
+                .path("sourceSha")
+                .takeIf { it.isString }
+                ?.asString() ?: return null
+        val digest =
+            root
+                .path("image")
+                .path("digest")
+                .takeIf { it.isString }
+                ?.asString()
+        return DeployedImage(CommitSha(source), digest?.let(::ImageDigest))
+    }
+
+    private class Cached(
+        val image: DeployedImage?,
+    )
+
+    private companion object {
+        const val MAX_CACHE = 2000
+        const val AHEAD = "ahead"
+        const val IDENTICAL = "identical"
+    }
+}
