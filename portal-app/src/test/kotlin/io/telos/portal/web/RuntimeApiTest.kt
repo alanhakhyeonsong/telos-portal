@@ -85,12 +85,7 @@ class RuntimeApiTest {
     fun `developer 는 로그를 SSE 로 받고, 없는 Pod 는 404, tail 범위 밖은 400 이다`() {
         val dev = user("dev", "tenant-team-a")
         val result = mvc.get("$base/pods/web-1/log") { with(dev) }.andReturn()
-        val deadline = System.nanoTime() + 5_000_000_000
-        var body = result.response.contentAsString
-        while (!body.contains("event:end") && System.nanoTime() < deadline) {
-            Thread.sleep(50)
-            body = result.response.contentAsString
-        }
+        val body = result.awaitSseEnd()
         body shouldContain "event:log"
         body shouldContain "\"lines\":[\"line1\",\"line2\"]"
         body shouldContain "\"reason\":\"COMPLETED\""

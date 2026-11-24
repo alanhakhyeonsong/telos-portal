@@ -125,13 +125,8 @@ class BuildApiTest {
     @Test
     fun `로그는 SSE 로 log 이벤트를 이어 보내고 end 로 끝낸다, 없는 빌드는 SSE 를 열기 전에 404 다`() {
         val result = mvc.get("$base/9/log") { with(viewer) }.andReturn()
-        // 로그 스트림은 가상 스레드가 보낸다. end 이벤트까지 최대 5초 기다린다(조각 사이 간격 1초)
-        val deadline = System.nanoTime() + 5_000_000_000
-        var body = result.response.contentAsString
-        while (!body.contains("event:end") && System.nanoTime() < deadline) {
-            Thread.sleep(100)
-            body = result.response.contentAsString
-        }
+        // 로그 스트림은 가상 스레드가 보낸다. end 이벤트 data 까지 기다린다(조각 사이 간격 1초)
+        val body = result.awaitSseEnd()
         result.response.contentType!! shouldContain "text/event-stream"
         body shouldContain "event:log"
         body shouldContain "id:12"
