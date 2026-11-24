@@ -1,0 +1,27 @@
+### 포털 BFF 로컬 개발 (make portal-dev, 127.0.0.1:18080). CLAUDE.md §5-1 응답 규칙
+# 브라우저로 {{baseUrl}}/oauth2/authorization/keycloak 에 로그인한 뒤, 개발자 도구에서 TELOS_SESSION·XSRF-TOKEN 쿠키 값을
+# http-client.private.env.json(git 제외)의 session·xsrf 에 넣는다. 값은 커밋하지 않는다
+
+### 로그인한 사용자 (팀, platformRoles UPPER_SNAKE_CASE)
+GET {{baseUrl}}/api/me
+Cookie: TELOS_SESSION={{session}}
+
+### 메뉴용 제품 요약
+GET {{baseUrl}}/api/me/permissions
+Cookie: TELOS_SESSION={{session}}
+
+### 리소스별 버튼 권한 (resource 반복, 50개까지)
+GET {{baseUrl}}/api/me/permissions?resource=trn:telos:alpha:team-sample:app/sample-app&resource=trn:telos:prod:team-sample:app/sample-app
+Cookie: TELOS_SESSION={{session}}
+
+### 오류 형식 확인: 잘못된 TRN → 400 problem+json, code INVALID_RESOURCE, traceId = X-Trace-Id
+GET {{baseUrl}}/api/me/permissions?resource=arn:aws:s3:::bucket
+Cookie: TELOS_SESSION={{session}}
+
+### 오류 형식 확인: 미인증 → 401 UNAUTHENTICATED
+GET {{baseUrl}}/api/me
+
+### 로그아웃 (CSRF 쿠키 + 헤더). 302 Location 이 Keycloak end-session 이다
+POST {{baseUrl}}/logout
+Cookie: TELOS_SESSION={{session}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}

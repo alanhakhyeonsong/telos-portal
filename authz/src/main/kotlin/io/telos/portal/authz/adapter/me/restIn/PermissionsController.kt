@@ -3,11 +3,8 @@ package io.telos.portal.authz.adapter.me.restIn
 import io.telos.portal.authz.AuthzPolicyEnabled
 import io.telos.portal.authz.application.port.inbound.me.ResolvePrincipalInPort
 import io.telos.portal.authz.application.port.inbound.permissions.PermissionsInPort
-import io.telos.portal.authz.domain.exception.InvalidResourceException
-import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.core.oidc.user.OidcUser
-import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
@@ -29,7 +26,4 @@ class PermissionsController(
         val p = principals.resolve(user.toIdentityClaims())
         return PermissionsResponse.from(p, permissions.permissions(p, resources.orEmpty()))
     }
-
-    @ExceptionHandler(InvalidResourceException::class)
-    fun invalid(e: InvalidResourceException) = ResponseEntity.badRequest().body(ErrorResponse(e.code.name, e.message))
 }

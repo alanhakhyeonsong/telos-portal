@@ -1,0 +1,15 @@
+### 프로비저너 관리 API (make provision 이 띄우는 로컬 실행, 127.0.0.1 전용, 인증 없음). 기본 드라이런
+# provision.sh 가 빈 포트로 띄우므로 로그의 "portal-app 시작 (127.0.0.1:<포트>)" 값을 provisionerUrl 에 넣는다.
+# 대조 실패는 422 + 대조 보고서, 요청 오류(식별자 형식)는 400 problem+json (CLAUDE.md §5-1)
+
+### 테넌트 대조 (드라이런)
+POST {{provisionerUrl}}/internal/provisioner/tenants/team-sample
+
+### 앱 대조 (드라이런)
+POST {{provisionerUrl}}/internal/provisioner/tenants/team-sample/apps/sample-app
+
+### 전체 대조 (드라이런)
+POST {{provisionerUrl}}/internal/provisioner/all
+
+### 오류 형식 확인: 형식이 틀린 테넌트 ID → 400 INVALID_IDENTIFIER
+POST {{provisionerUrl}}/internal/provisioner/tenants/Team_A

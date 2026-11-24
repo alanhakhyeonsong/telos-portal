@@ -18,6 +18,8 @@ include("authz") // 업무 모듈 (자리표시, 5-5): 사용자 신원 해석�
 include("portal-app") // 배포 모듈 (자리표시): 실행 jar, 업무 모듈을 조립한다
 
 // 도구 API 클라이언트 공통 모듈 (ADR 0018). 업무 모듈의 OutPort 어댑터가 쓴다
+include("common-web") // 포털 API 공통 규약: 오류 본문(RFC 9457)과 추적 ID (ADR 0023)
+project(":common-web").projectDir = file("core/common-web")
 include("test-architecture") // 업무 모듈 공통 ArchUnit 규칙 (시험 전용)
 project(":test-architecture").projectDir = file("core/test-architecture")
 

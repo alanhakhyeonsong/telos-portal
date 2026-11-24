@@ -6,14 +6,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
-import org.springframework.http.HttpStatus
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers
 import org.springframework.security.web.SecurityFilterChain
-import org.springframework.security.web.authentication.HttpStatusEntryPoint
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 
 /**
@@ -41,6 +39,7 @@ class SecurityConfig {
     fun bffChain(
         http: HttpSecurity,
         clients: ClientRegistrationRepository,
+        problems: ApiSecurityProblems,
         @Value("\${telos.portal.post-login-path:/}") postLoginPath: String,
     ): SecurityFilterChain {
         // confidential client 라도 PKCE 를 붙인다. Keycloak client 가 S256 을 요구한다 (P1)
@@ -58,10 +57,9 @@ class SecurityConfig {
                 it.authorizationEndpoint { e -> e.authorizationRequestResolver(authorizationRequests) }
                 it.defaultSuccessUrl(postLoginPath, true)
             }.exceptionHandling {
-                it.defaultAuthenticationEntryPointFor(
-                    HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
-                    PathPatternRequestMatcher.pathPattern("/api/**"),
-                )
+                // /api 는 로그인 페이지로 보내지 않고 401 problem+json, 거부(403)는 경로와 관계없이 problem+json (CLAUDE.md §5-1)
+                it.defaultAuthenticationEntryPointFor(problems, PathPatternRequestMatcher.pathPattern("/api/**"))
+                it.accessDeniedHandler(problems)
             }.csrf { it.spa() }
             .logout {
                 it.logoutUrl("/logout")
@@ -72,5 +70,14 @@ class SecurityConfig {
     @Bean
     @Order(3)
     @ConditionalOnExpression("'\${spring.security.oauth2.client.registration.keycloak.client-id:}' == ''")
-    fun denyAllChain(http: HttpSecurity): SecurityFilterChain = http.authorizeHttpRequests { it.anyRequest().denyAll() }.build()
+    fun denyAllChain(
+        http: HttpSecurity,
+        problems: ApiSecurityProblems,
+    ): SecurityFilterChain =
+        http
+            .authorizeHttpRequests { it.anyRequest().denyAll() }
+            .exceptionHandling {
+                it.authenticationEntryPoint(problems)
+                it.accessDeniedHandler(problems)
+            }.build()
 }

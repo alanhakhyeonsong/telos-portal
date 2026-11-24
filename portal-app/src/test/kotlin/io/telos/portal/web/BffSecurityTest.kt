@@ -12,7 +12,6 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
@@ -72,7 +71,7 @@ class BffSecurityTest {
                 .response.contentAsString
         body shouldContain "\"username\":\"dev1\""
         body shouldContain "\"teams\":[\"team-sample\"]"
-        body shouldContain "\"platformRoles\":[\"viewer\"]"
+        body shouldContain "\"platformRoles\":[\"VIEWER\"]"
         // 응답에 토큰을 싣지 않는다
         body shouldNotContain "token"
     }
@@ -80,21 +79,13 @@ class BffSecurityTest {
     @Test
     fun `상태를 바꾸는 요청은 CSRF 토큰이 없으면 403`() {
         mvc.post("/logout") { with(developer("tenant-team-sample")) }.andExpect { status { isForbidden() } }
-        mvc
-            .post("/logout") {
-                with(developer("tenant-team-sample"))
-                with(csrf())
-            }.andExpect { status { is3xxRedirection() } }
+        mvc.post("/logout", dsl = mvc.xsrf(developer("tenant-team-sample"))).andExpect { status { is3xxRedirection() } }
     }
 
     @Test
     fun `포털 API 와 로그인 경로 밖은 로그인해도 거부`() {
         mvc.get("/actuator/env") { with(developer("tenant-team-sample")) }.andExpect { status { isForbidden() } }
-        mvc
-            .post("/internal/provisioner/all") {
-                with(developer("tenant-team-sample"))
-                with(csrf())
-            }.andExpect { status { isForbidden() } }
+        mvc.post("/internal/provisioner/all", dsl = mvc.xsrf(developer("tenant-team-sample"))).andExpect { status { isForbidden() } }
     }
 
     @Test

@@ -1,12 +1,8 @@
 package io.telos.portal.authz.adapter.me.restIn
 
 import io.telos.portal.authz.application.port.inbound.me.ResolvePrincipalInPort
-import io.telos.portal.authz.domain.exception.InvalidIdentityException
-import org.springframework.http.HttpStatus
-import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.core.oidc.user.OidcUser
-import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
@@ -21,7 +17,4 @@ class MeController(
     fun me(
         @AuthenticationPrincipal user: OidcUser,
     ): MeResponse = MeResponse.from(principals.resolve(user.toIdentityClaims()))
-
-    @ExceptionHandler(InvalidIdentityException::class)
-    fun invalid(e: InvalidIdentityException) = ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ErrorResponse(e.code.name, e.message))
 }

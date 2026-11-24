@@ -3,6 +3,9 @@ package io.telos.portal.provisioner.domain.exception
 /** 프로비저너 오류 코드 (design.md §3.14.1). 어댑터가 응답 상태로 바꾼다. */
 enum class ProvisionerErrorCode {
     INVALID_IDENTIFIER,
+
+    /** 원하는 상태 원본(테넌트 파일, 앱 app.yaml)의 이름·id 가 규칙에 맞지 않는다 */
+    CATALOG_INVALID,
     TENANT_NOT_FOUND,
     APP_OWNER_MISMATCH,
     BUILD_NAMESPACE_NOT_READY,

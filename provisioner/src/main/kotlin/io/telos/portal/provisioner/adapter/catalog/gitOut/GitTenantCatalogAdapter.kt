@@ -5,6 +5,7 @@ import io.telos.portal.provisioner.adapter.common.config.ProvisionerToolsPropert
 import io.telos.portal.provisioner.application.port.outbound.catalog.TenantCatalogOutPort
 import io.telos.portal.provisioner.application.port.outbound.git.GitRepositoryOutPort
 import io.telos.portal.provisioner.application.port.outbound.git.RepositoryRef
+import io.telos.portal.provisioner.domain.exception.CatalogInvalidException
 import io.telos.portal.provisioner.domain.exception.InvalidIdentifierException
 import io.telos.portal.provisioner.domain.model.AppName
 import io.telos.portal.provisioner.domain.model.AppSpec
@@ -29,18 +30,18 @@ class GitTenantCatalogAdapter(
             .listFiles(platformRepo, TENANTS_DIR)
             .filter { it.endsWith(".yaml") }
             .sorted()
-            .mapNotNull { findTenant(TenantId(it.removeSuffix(".yaml"))) }
+            .mapNotNull { findTenant(catalogName(it) { TenantId(it.removeSuffix(".yaml")) }) }
 
     override fun findTenant(id: TenantId): TenantSpec? {
         val doc = git.readFile(platformRepo, "$TENANTS_DIR/${id.value}.yaml")?.let(yaml::readTree) ?: return null
         val declared = doc.path("id").asString("")
-        if (declared != id.value) throw InvalidIdentifierException("tenants/${id.value}.yaml 의 id 가 파일 이름과 다르다")
+        if (declared != id.value) throw CatalogInvalidException("tenants/${id.value}.yaml 의 id 가 파일 이름과 다르다")
         return TenantSpec(id, doc.path("gitopsRepo").asString(null))
     }
 
     override fun listApps(tenant: TenantSpec): List<AppSpec> {
         val repo = tenant.gitopsRepo?.let(::RepositoryRef) ?: return emptyList()
-        return git.listDirectories(repo, APPS_DIR).mapNotNull { findApp(tenant, AppName(it)) }
+        return git.listDirectories(repo, APPS_DIR).mapNotNull { findApp(tenant, catalogName(it) { AppName(it) }) }
     }
 
     override fun findApp(
@@ -62,6 +63,17 @@ class GitTenantCatalogAdapter(
             sourceRepo = doc.path("source").path("repo").asString(null),
         )
     }
+
+    /** 카탈로그 파일·디렉토리 이름에서 식별자를 만든다. 형식이 틀리면 요청 오류가 아니라 원본 데이터 오류다 */
+    private fun <T> catalogName(
+        name: String,
+        make: () -> T,
+    ): T =
+        try {
+            make()
+        } catch (e: InvalidIdentifierException) {
+            throw CatalogInvalidException("카탈로그 이름이 규칙에 맞지 않는다 (${e.message})")
+        }
 
     private companion object {
         const val TENANTS_DIR = "tenants"

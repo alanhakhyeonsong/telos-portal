@@ -25,6 +25,10 @@ server:
         http-only: true
         secure: true
         same-site: lax
+# 로그 줄마다 요청 추적 ID (web/TraceIdFilter, 응답 헤더 X-Trace-Id 와 오류 본문 traceId 와 같은 값)
+logging:
+  pattern:
+    correlation: "[%X{traceId:-}] "
 telos:
   provisioner:
     settings:

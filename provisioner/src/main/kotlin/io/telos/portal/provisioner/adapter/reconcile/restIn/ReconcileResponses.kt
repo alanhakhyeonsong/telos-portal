@@ -53,9 +53,3 @@ data class ReconcileAllResponse(
         ) = ReconcileAllResponse(dryRun, report.reports.map(ReconcileResponse::from), report.failures.size)
     }
 }
-
-/** 요청 오류 (식별자 형식 등) */
-data class ErrorResponse(
-    val code: String,
-    val message: String?,
-)

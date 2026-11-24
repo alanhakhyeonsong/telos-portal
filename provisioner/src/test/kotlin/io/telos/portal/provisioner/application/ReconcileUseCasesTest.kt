@@ -2,6 +2,7 @@ package io.telos.portal.provisioner.application
 
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldNotContain
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -88,10 +89,25 @@ class ReconcileUseCasesTest :
 
         Given("도구 API 가 실패한다") {
             val catalog = mockk<TenantCatalogOutPort> { every { findTenant(a.id) } returns a }
-            val identity = mockk<IdentityStep> { every { run(a, true) } throws ToolApiException("GET", "/admin/realms/telos/groups", 403) }
-            When("테넌트를 대조하면") {
+            When("도구 클라이언트 예외면") {
+                val identity =
+                    mockk<IdentityStep> {
+                        every { run(a, true) } throws
+                            ToolApiException("GET", "/admin/realms/telos/groups", 403)
+                    }
                 val report = ReconcileTenantUseCase(catalog, identity, mockk(), mockk(), mockk(), mockk(), mockk()).reconcile(a.id, true)
-                Then("TOOL_API_FAILED 로 기록한다") { report.failure!!.code shouldBe ProvisionerErrorCode.TOOL_API_FAILED }
+                Then("TOOL_API_FAILED 이고 메서드·경로·상태만 싣는다") {
+                    report.failure!!.code shouldBe ProvisionerErrorCode.TOOL_API_FAILED
+                    report.failure.message shouldBe "도구 API 실패: GET /admin/realms/telos/groups → HTTP 403"
+                }
+            }
+            When("그 밖의 예외 메시지에 응답 원문이 섞였으면") {
+                val identity = mockk<IdentityStep> { every { run(a, true) } throws IllegalStateException("body: {\"secret\":\"s3cr3t\"}") }
+                val report = ReconcileTenantUseCase(catalog, identity, mockk(), mockk(), mockk(), mockk(), mockk()).reconcile(a.id, true)
+                Then("보고서에는 클래스 이름만 싣는다") {
+                    report.failure!!.message shouldBe "도구 API 실패: IllegalStateException (상세는 프로비저너 로그)"
+                    report.failure.message shouldNotContain "s3cr3t"
+                }
             }
         }
 

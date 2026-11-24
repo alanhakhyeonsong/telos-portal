@@ -5,6 +5,7 @@ plugins {
 dependencies {
     implementation(project(":provisioner"))
     implementation(project(":authz"))
+    implementation(project(":common-web"))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("tools.jackson.module:jackson-module-kotlin")
     // BFF (design.md §3.11.5): OIDC 로그인(code + PKCE), 세션은 PostgreSQL(Spring Session JDBC), 스키마는 Flyway

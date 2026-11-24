@@ -3,6 +3,8 @@ package io.telos.portal.test.architecture
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
+import com.tngtech.archunit.core.domain.JavaMethod
+import com.tngtech.archunit.core.domain.JavaModifier
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
 import com.tngtech.archunit.lang.ArchCondition
@@ -10,8 +12,10 @@ import com.tngtech.archunit.lang.ArchRule
 import com.tngtech.archunit.lang.ConditionEvents
 import com.tngtech.archunit.lang.SimpleConditionEvent
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods
 import com.tngtech.archunit.library.Architectures.layeredArchitecture
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import org.junit.jupiter.api.Test
@@ -237,6 +241,108 @@ abstract class HexagonalArchitectureRules(
             .beAssignableTo("$base.domain.exception.DomainException")
             .verify()
 
+    // ---------------------------------------------------------------- 오류 응답과 이름 (telos-portal CLAUDE.md §5, §5-1)
+    // 오류 응답은 모듈별 예외 처리기 하나가 problem+json 으로 만든다. 도메인 예외는 sealed 이고 처리기는 그 바탕(DomainException)을
+    // 받아 오류 코드 → 상태를 when 으로 빠짐없이 바꾼다(컴파일러가 누락을 막는다). 그래서 여기서는 처리기의 존재와 위치만 본다
+
+    private val domainException get() = "$base.domain.exception.DomainException"
+
+    @Test
+    fun `컨트롤러에 예외 처리 메서드를 두지 않는다`() =
+        noMethods()
+            .that()
+            .areDeclaredInClassesThat()
+            .areMetaAnnotatedWith(CONTROLLER)
+            .should()
+            .beAnnotatedWith(EXCEPTION_HANDLER)
+            .because("오류 응답은 모듈 예외 처리기 하나가 만든다 (CLAUDE.md §5-1)")
+            .allowEmptyShould(true)
+            .verify()
+
+    @Test
+    fun `컨트롤러가 있으면 adapter 에 DomainException 을 처리하는 예외 처리기가 하나 있다`() {
+        if (classes.none { it.isMetaAnnotatedWith(CONTROLLER) }) return
+        val advices = classes.filter { it.isMetaAnnotatedWith(CONTROLLER_ADVICE) }
+        val handlesDomain = advices.filter { advice -> advice.methods.any { m -> domainException in handledTypes(m) } }
+        val problems =
+            buildList {
+                if (advices.size != 1) add("예외 처리기(@RestControllerAdvice)는 모듈에 하나여야 한다: ${advices.map { it.name }}")
+                if (handlesDomain.isEmpty()) add("$domainException 을 처리하는 @ExceptionHandler 가 없다")
+                if (handlesDomain.size > 1) add("$domainException 을 처리하는 처리기가 여럿이다: ${handlesDomain.map { it.name }}")
+                advices.filterNot { it.packageName.startsWith("$base.adapter") }.forEach { add("${it.name} 는 adapter 에 둔다") }
+            }
+        if (problems.isNotEmpty()) throw AssertionError(problems.joinToString("\n"))
+    }
+
+    /** @ExceptionHandler 가 받는 예외 타입. value 와 exception(Spring 6.2+) 어느 쪽으로도 적을 수 있다 */
+    private fun handledTypes(m: JavaMethod): List<String> =
+        m
+            .tryGetAnnotationOfType(EXCEPTION_HANDLER)
+            .map { a ->
+                listOf("value", "exception").flatMap { key ->
+                    (a.get(key).orElse(null) as? Array<*>).orEmpty().mapNotNull { (it as? JavaClass)?.name }
+                }
+            }.orElse(emptyList())
+
+    @Test
+    fun `domain 예외의 바탕은 sealed 다`() =
+        classes()
+            .that()
+            .haveFullyQualifiedName(domainException)
+            .should(
+                // Kotlin sealed 클래스는 바이트코드에서 선언한 생성자가 private 이고, 하위 클래스용 합성 생성자만 열려 있다
+                object : ArchCondition<JavaClass>("sealed 다 (합성 생성자 밖의 생성자가 모두 private)") {
+                    override fun check(
+                        item: JavaClass,
+                        events: ConditionEvents,
+                    ) {
+                        val open =
+                            item.constructors.filter { c ->
+                                JavaModifier.SYNTHETIC !in c.modifiers && JavaModifier.PRIVATE !in c.modifiers
+                            }
+                        if (open.isNotEmpty()) events.add(SimpleConditionEvent.violated(item, "${item.name} 가 sealed 가 아니다"))
+                    }
+                },
+            ).verify()
+
+    @Test
+    fun `컨트롤러는 도메인 모델을 그대로 돌려주지 않는다`() =
+        methods()
+            .that()
+            .areDeclaredInClassesThat()
+            .areMetaAnnotatedWith(CONTROLLER)
+            .should(
+                // ResponseEntity<도메인>, List<도메인> 처럼 감싼 타입도 본다
+                object : ArchCondition<JavaMethod>("반환 타입에 도메인 모델이 없다") {
+                    override fun check(
+                        item: JavaMethod,
+                        events: ConditionEvents,
+                    ) {
+                        item.returnType.allInvolvedRawTypes
+                            .filter { it.packageName.startsWith("$base.domain") }
+                            .forEach { events.add(SimpleConditionEvent.violated(item, "${item.fullName} 가 ${it.name} 를 돌려준다")) }
+                    }
+                },
+            ).because("응답은 adapter 의 <기능>Responses.kt 로 바꿔 내보낸다 (CLAUDE.md §4)")
+            .allowEmptyShould(true)
+            .verify()
+
+    @Test
+    fun `Boolean 이름에 is 접두사를 쓰지 않는다`() =
+        noMethods()
+            .that()
+            .areDeclaredInClassesThat()
+            .resideInAPackage("$base..")
+            .and()
+            .haveNameMatching("is[A-Z].*")
+            .should()
+            .haveRawReturnType(Boolean::class.javaPrimitiveType!!)
+            .orShould()
+            .haveRawReturnType(Boolean::class.javaObjectType)
+            .because("Kotlin isX 는 JSON 에서 x 로 바뀌고 이름 규칙이 둘이 된다 (CLAUDE.md §5)")
+            .allowEmptyShould(true)
+            .verify()
+
     @Test
     fun `패키지 순환이 없다`() =
         slices()
@@ -244,6 +350,12 @@ abstract class HexagonalArchitectureRules(
             .should()
             .beFreeOfCycles()
             .verify()
+
+    private companion object {
+        const val CONTROLLER = "org.springframework.stereotype.Controller"
+        const val CONTROLLER_ADVICE = "org.springframework.web.bind.annotation.ControllerAdvice"
+        const val EXCEPTION_HANDLER = "org.springframework.web.bind.annotation.ExceptionHandler"
+    }
 
     private val adapter get() = "$base.adapter.."
     private val application get() = "$base.application.."

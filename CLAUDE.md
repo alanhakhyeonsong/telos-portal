@@ -105,8 +105,73 @@ io.telos.portal.<모듈>/
 - **도구 API 계약**
   - 도구 API 모양은 실측한 뒤 계약 시험으로 고정한다 (WireMock, fabric8 목 서버, 로컬 Git). 문서만 보고 응답 모양을 가정하지 않는다.
 - **오류**
-  - 실패는 `ProvisionerErrorCode` 로 매핑한다. 예외를 삼키지 않는다.
+  - 실패는 모듈 오류 코드(`ProvisionerErrorCode`, `AuthzErrorCode`)로 매핑한다. 예외를 삼키지 않는다.
   - 한 단계가 실패하면 그 대상(테넌트·앱)의 다음 단계는 건너뛰고, 이미 적용한 것은 되돌리지 않는다(`StepRunner`). 다른 대상은 계속 대조한다.
+  - 외부 도구 오류 원문(응답 본문, 서드파티 예외 메시지)은 사용자 응답·대조 보고서·로그 어디에도 싣지 않는다. 비밀값이 섞일 수 있기 때문이다. 보고서와 로그에는 메서드·경로·HTTP 상태와 예외 클래스 체인만 둔다(`StepRunner.summary`). 우리가 쓴 메시지(도메인 예외)는 로그에 남겨도 된다.
+  - 원하는 상태 원본(Git 카탈로그)의 데이터 오류는 요청 오류(400)가 아니라 `CATALOG_INVALID`(500)다.
+- **도메인 불변식**
+  - 값이 하나인 VO 는 `@JvmInline value class` + `init` 검증이다(`TenantId`, `AppName`). 만들어진 값은 늘 유효하다.
+  - 여러 값을 묶고 검증을 건너뛸 수 있는 타입은 `private constructor` + 팩토리(`parse`, `of`)만 연다. data class 면 `@ConsistentCopyVisibility` 로 `copy` 도 닫는다(`Trn`, `Action`).
+  - 도메인 예외의 바탕 `DomainException` 은 sealed 이고(같은 패키지에만 하위 예외를 둘 수 있다) 관례로 하위 예외를 같은 파일에 둔다. 메시지는 사용자 응답 detail 로 나갈 수 있으니 비밀값·외부 원문을 넣지 않는다.
+  - 유스케이스는 흐름 조립만 하고 검증·계산은 도메인이나 `service/support` 에 둔다.
+- **포트 계약**
+  - InPort·OutPort 는 인터페이스와 메서드마다 KDoc 을 단다: 무엇을 돌려주는지, 없으면 null 인지, 어떤 예외로 실패하는지.
+  - InPort 입력이 셋 이상이거나 늘어날 여지가 있으면 `*Command`(상태를 바꾼다)나 `*Query`(조회)로 묶는다. 조회용 뷰는 InPort 패키지의 `*Result` 로 돌려준다. 그 자체가 도메인 결과인 것(`ReconcileReport`, `Decision`)은 그대로 둔다.
+- **이름과 로그**
+  - Boolean 이름에 `is` 접두사를 쓰지 않는다(`teamResource`, `branchProtected`). Kotlin `isX` 는 JSON 에서 `x` 로 바뀌어 이름이 둘이 된다. ArchUnit 이 업무 모듈에서 막는다.
+  - 로그는 SLF4J 이고 메시지는 `키=값` 이다(`log.warn("감사 기록 실패 requestId={} error={}", ...)`). 문자열 이어 붙이기를 쓰지 않는다. 요청 로그에는 MDC `traceId` 가 붙는다.
+  - 루프 안 단건 조회는 피하고, 허용할 때는 이유를 주석으로 남긴다.
+
+## 5-1. API 응답 규칙 (ADR 0023)
+
+**오류 본문**: 모두 RFC 9457 `application/problem+json` 하나다. 보안 필터, MVC 표준 예외, 업무 모듈 예외, 컨테이너 오류 디스패치(`/error`) 어디서 나든 같다. 하나만 다르다: 로그인하지 않은 브라우저가 `/api` 밖 경로로 오면 Keycloak 로그인으로 302 리다이렉트한다.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "TRN 형식이 아니다: arn:aws:s3:::bucket",
+  "instance": "/api/me/permissions",
+  "code": "INVALID_RESOURCE",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+- `code` 는 UPPER_SNAKE_CASE 이고 화면은 이것으로 분기한다. `detail` 은 한국어 문장이고 5xx 는 고정 문구다(원문은 로그).
+- `traceId` 는 응답 헤더 `X-Trace-Id`, 로그 MDC 와 같은 값이다(`web/TraceIdFilter`). 성공 응답에도 헤더가 있다.
+- 만드는 곳: 업무 모듈은 `adapter/common/web/<모듈>ExceptionHandler` 하나(`@RestControllerAdvice`, `@Order(ApiProblems.MODULE_HANDLER_ORDER)`)가 자기 `DomainException` 을 받아 오류 코드 → 상태를 `when` 으로 빠짐없이 바꾼다. `basePackages` 로 묶지 않는다. 다른 모듈 컨트롤러가 이 모듈 포트를 불러 난 예외도 받아야 하고, 처리기마다 자기 sealed 예외만 잡아 겹치지 않는다. 본문은 `ApiProblems.of(...)`(`core/common-web`)로 만든다.
+- 실행 모듈은 `web/PortalProblemHandler`(MVC 표준 예외와 나머지, 5xx 는 ERROR 로그), `web/ApiSecurityProblems`(보안 401·403), `web/PortalErrorController`(MVC 밖 오류: 방화벽 거부 URL, 필터 예외)를 둔다.
+- 컨트롤러에는 `@ExceptionHandler` 를 두지 않는다. 새 오류 코드를 더하면 처리기의 `when` 이 컴파일에서 누락을 알린다.
+
+| 상태 | 언제 | code |
+|---|---|---|
+| 400 | 입력 형식·범위가 틀렸다 | `INVALID_RESOURCE`, `INVALID_IDENTIFIER`, `BAD_REQUEST`(MVC 파라미터 형식) |
+| 401 | 로그인이 없거나 신원이 불완전하다 | `UNAUTHENTICATED`, `INVALID_IDENTITY` |
+| 403 | 자기 팀 리소스인데 권한이 없다, CSRF 가 틀렸다, 포털 API 밖 경로(로그인한 경우) | `ACCESS_DENIED`, `CSRF_INVALID` |
+| 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5) | `NOT_FOUND`, `TENANT_NOT_FOUND`* |
+| 405·406·415 | 메서드·응답 형식·본문 형식 | HTTP 상태 이름 |
+| 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`* |
+| 422 | 형식은 맞지만 원하는 상태 값이 규칙에 어긋난다 | `SOURCE_REPOSITORY_INVALID`* |
+| 500 | 우리 쪽 오류 | `INTERNAL_ERROR`, `INVALID_POLICY`, `CATALOG_INVALID` |
+| 502 | 하위 도구 호출 실패 | `TOOL_API_FAILED`* |
+
+\* 프로비저너 대조 단계 코드는 지금 관리 API 에서 problem+json 이 아니라 대조 보고서(422)의 `failure.code` 로 나간다. 표의 상태는 같은 코드를 요청 처리 중 바로 던질 때(5-5 포털 "운영 > 대조 실행" 등)의 매핑이다.
+
+- 알려진 모호한 경우(FE 를 만들 때 분기를 정한다, 5-5 P6): 로그아웃 뒤 `/api` POST 는 CSRF 쿠키가 지워져 401 이 아니라 403 `CSRF_INVALID` 다. 그룹 클레임은 있는데 subject·사용자 이름이 빠진 세션은 401 `INVALID_IDENTITY` 라, "401 이면 로그인" 으로만 분기하면 SSO 가 같은 토큰을 돌려줘 반복될 수 있다.
+
+**성공 응답**
+- 봉투(`{data, error}`) 없이 리소스를 그대로 준다. 응답 타입은 `adapter/<기능>/restIn/<기능>Responses.kt` 의 `*Response` 이고 도메인 모델을 그대로 내보내지 않는다(ArchUnit).
+- 생성은 201 + `Location`, 비동기 접수는 202 + 상태 조회 주소, 본문 없는 성공은 204 다.
+- 필드는 camelCase, 시각은 ISO-8601 UTC(`Instant`), 열거 값은 UPPER_SNAKE_CASE(`platformRoles: ["OPERATOR"]`). 식별자(TRN, 액션 `deploy:Rollback`, 팀 ID)는 원래 표기다.
+- 목록 필드는 null 대신 빈 배열이다. 값이 없는 단일 필드는 null 로 둔다(생략하지 않는다).
+
+**목록**
+- 커서 방식 `{ "items": [...], "nextCursor": "<불투명 문자열>" }`. 마지막 쪽이면 `nextCursor` 가 null 이다.
+- 요청은 `?limit=&cursor=`. `limit` 기본 20, 최대 100, 범위 밖은 400. 커서는 서버만 해석하고 화면은 그대로 돌려보낸다. 정렬은 API 마다 하나로 고정하고 KDoc 에 적는다.
+- 공통 응답 타입은 첫 목록 API(P4 배포 기록)가 생길 때 `core/common-web` 에 만든다.
+
+**예외**: 프로비저너 관리 API(`/internal/provisioner`, 로컬 실행 전용)의 대조 실패는 422 + 대조 보고서 본문이다(작업 보고서). 요청 오류는 problem+json 이다.
 
 ## 6. FE (5-5, `frontend/`)
 
@@ -138,6 +203,22 @@ make portal-dev                    # BFF 로컬 개발 실행 (127.0.0.1:18080, 
 - 클러스터 명령은 `--context telos-local-<id>` 를 명시한다. `kubectl config use-context` 를 쓰지 않는다.
 - JDK 25(Gradle 툴체인, 로컬은 macOS `java_home -v 25` 로 찾는다), Gradle wrapper(배포판 SHA-256 고정), Spring Boot 4.1, Kotlin 2.3. 버전은 `gradle/libs.versions.toml` 에서만 바꾼다.
 - 웹 스택은 Spring MVC + 가상 스레드(`spring.threads.virtual.enabled`)다. 도구 호출을 병렬로 할 때는 도구별 동시 상한과 타임아웃을 둔다. WebFlux 로 바꾸지 않는다(design.md §3.11.5, 5-5 결정).
+
+**시험 지침**
+
+| 대상 | 방식 | 목 |
+|---|---|---|
+| 유스케이스 (`*UseCase`) | Kotest `BehaviorSpec`(Given/When/Then, 한국어) | OutPort 만 MockK. `service/support` 협력 객체(`PolicyStore`, `PolicyEvaluator`)는 실제 것을 쓴다 |
+| 대조 단계 (`service/step`) | JUnit5 (`ReconcileStepsTest`, `PlatformStepsTest`) | OutPort 만 |
+| 도메인 모델 | JUnit5, 경계값 포함(63·64자, 빈 값, 잘못된 문자) | 없음 |
+| 어댑터, 도구 클라이언트 | JUnit5 계약 시험 (WireMock, fabric8 목 서버, 로컬 Git) | 없음 |
+| 예외 처리기 | JUnit5, 오류 코드마다 상태 표 | 없음 |
+| 실행 모듈 (`portal-app`) | JUnit5 `@SpringBootTest` + MockMvc + Testcontainers PostgreSQL | 없음 |
+
+- Step 목 허용 기준: 유스케이스 시험에서 Step 은 목으로 둘 수 있다. 각 Step 이 자기 시험을 갖고 있고, 유스케이스 시험이 보는 것은 단계 순서·중단 규칙뿐이기 때문이다. Step 안의 동작을 유스케이스 시험에서 확인하지 않는다.
+- 오류 응답 형식은 `portal-app` 의 `ApiErrorFormatTest`(보안·MVC·모듈 경로)와 `PortalErrorControllerTest`(`/error`, MockMvc 는 오류 디스패치를 하지 않는다)가 회귀를 막는다. 새 보안 경로·오류 경로를 더하면 여기에 한 줄을 더한다.
+- 시험에서 CSRF 는 spring-security-test 의 `csrf()` 대신 `SpaCsrf.kt` 의 `mvc.xsrf(login)`(실제 쿠키 + 헤더)을 쓴다. `csrf()` 는 공유 CsrfFilter 를 바꿔 두어 뒤 시험의 XSRF 쿠키를 지운다(lessons-log 2026-11-24).
+- 손으로 API 를 부를 때는 `http/*.http`(IntelliJ HTTP Client)를 쓴다. 세션 쿠키·CSRF 값은 `http/http-client.private.env.json`(git 제외)에 둔다.
 
 ## 8. 문서와 Git
 

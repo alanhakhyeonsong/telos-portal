@@ -3,7 +3,7 @@ package io.telos.portal.authz.adapter.me.restIn
 import io.telos.portal.authz.application.port.inbound.permissions.PermissionsResult
 import io.telos.portal.authz.domain.model.Principal
 
-/** GET /api/me 응답. 토큰·세션 값은 담지 않는다. */
+/** GET /api/me 응답. 토큰·세션 값은 담지 않는다. platformRoles 는 열거 값이라 UPPER_SNAKE_CASE 다 (CLAUDE.md §5-1) */
 data class MeResponse(
     val subject: String,
     val username: String,
@@ -11,8 +11,7 @@ data class MeResponse(
     val platformRoles: List<String>,
 ) {
     companion object {
-        fun from(p: Principal) =
-            MeResponse(p.subject, p.username, p.teams.map { it.value }, p.platformRoles.map { it.name.lowercase() }.sorted())
+        fun from(p: Principal) = MeResponse(p.subject, p.username, p.teams.map { it.value }, p.platformRoles.map { it.name }.sorted())
     }
 }
 
@@ -47,9 +46,4 @@ data class ResourcePermissionsResponse(
     val resource: String,
     val allowed: List<String>,
     val denied: List<String>,
-)
-
-data class ErrorResponse(
-    val code: String,
-    val message: String?,
 )
