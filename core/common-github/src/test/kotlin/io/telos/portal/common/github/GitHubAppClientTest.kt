@@ -174,4 +174,44 @@ class GitHubAppClientTest {
         client.compareStatus(77, "o", "r", "aaa", "bbb") shouldBe "ahead"
         client.compareStatus(77, "o", "r", "000", "bbb") shouldBe null
     }
+
+    @Test
+    fun `파일 바꾸기는 blob sha 와 base64 내용으로 PUT 하고 커밋 SHA 를 준다`() {
+        server.stubFor(
+            get(urlEqualTo("/repos/o/r/contents/apps/web/envs/alpha/values-image.yaml?ref=main"))
+                .willReturn(aResponse().withBody("""{"type":"file","sha":"7926cf35","encoding":"base64","content":"eA=="}""")),
+        )
+        server.stubFor(
+            com.github.tomakehurst.wiremock.client.WireMock
+                .put(urlEqualTo("/repos/o/r/contents/apps/web/envs/alpha/values-image.yaml"))
+                .withRequestBody(equalToJson("""{"message":"m","content":"aW1hZ2U6IHt9Cg==","sha":"7926cf35","branch":"main"}"""))
+                .willReturn(aResponse().withStatus(200).withBody("""{"content":{"sha":"new"},"commit":{"sha":"c0ffee","html_url":"u"}}""")),
+        )
+        client.fileSha(77, "o", "r", "apps/web/envs/alpha/values-image.yaml", "main") shouldBe "7926cf35"
+        client.putFile(77, "o", "r", "apps/web/envs/alpha/values-image.yaml", "main", "image: {}\n", "m", "7926cf35") shouldBe "c0ffee"
+    }
+
+    @Test
+    fun `브랜치 head 는 object sha, 없으면 null 이고, 브랜치·PR 을 만든다`() {
+        server.stubFor(
+            get(
+                urlEqualTo("/repos/o/r/git/ref/heads/main"),
+            ).willReturn(aResponse().withBody("""{"ref":"refs/heads/main","object":{"sha":"5807d20","type":"commit"}}""")),
+        )
+        server.stubFor(get(urlEqualTo("/repos/o/r/git/ref/heads/nope")).willReturn(aResponse().withStatus(404)))
+        server.stubFor(
+            post(urlEqualTo("/repos/o/r/git/refs"))
+                .withRequestBody(equalToJson("""{"ref":"refs/heads/telos/rollback/x","sha":"5807d20"}"""))
+                .willReturn(aResponse().withStatus(201).withBody("{}")),
+        )
+        server.stubFor(
+            post(urlEqualTo("/repos/o/r/pulls"))
+                .withRequestBody(equalToJson("""{"title":"t","head":"telos/rollback/x","base":"main","body":"b"}"""))
+                .willReturn(aResponse().withStatus(201).withBody("""{"number":3,"html_url":"https://github.com/o/r/pull/3"}""")),
+        )
+        client.branchHead(77, "o", "r", "main") shouldBe "5807d20"
+        client.branchHead(77, "o", "r", "nope") shouldBe null
+        client.createBranch(77, "o", "r", "telos/rollback/x", "5807d20")
+        client.createPullRequest(77, "o", "r", "telos/rollback/x", "main", "t", "b") shouldBe "https://github.com/o/r/pull/3"
+    }
 }

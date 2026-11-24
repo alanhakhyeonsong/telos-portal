@@ -114,6 +114,102 @@ class GitHubAppClient(
         return if (r.status == NOT_FOUND) null else r.json().path("status").asString(null)
     }
 
+    /** 파일의 blob sha (내용을 바꿀 때 낙관적 잠금 값). 없으면 null. 2026-11-24 실측: contents 메타의 sha */
+    fun fileSha(
+        installationId: Long,
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String,
+    ): String? {
+        val segments = path.split('/').joinToString("/") { enc(it) }
+        val r =
+            api {
+                token(installationId)
+            }.send("GET", "/repos/${enc(owner)}/${enc(repo)}/contents/$segments?ref=${enc(ref)}", accept = setOf(NOT_FOUND))
+        return if (r.status == NOT_FOUND) null else r.json().path("sha").asString(null)
+    }
+
+    /**
+     * 파일 내용을 바꾸는 커밋을 브랜치에 만든다(contents API). sha 는 바꾸기 전 blob sha 다(그사이 바뀌었으면 GitHub 가 409).
+     * 만든 커밋 SHA 를 준다. 모양은 GitHub REST 문서 기준이다(라이브 미검증: 실제 저장소에 커밋이 생겨 실측하지 않았다, 2026-11-24)
+     */
+    fun putFile(
+        installationId: Long,
+        owner: String,
+        repo: String,
+        path: String,
+        branch: String,
+        content: String,
+        message: String,
+        sha: String,
+    ): String {
+        val segments = path.split('/').joinToString("/") { enc(it) }
+        val body =
+            mapOf(
+                "message" to message,
+                "content" to
+                    java.util.Base64
+                        .getEncoder()
+                        .encodeToString(content.toByteArray()),
+                "sha" to sha,
+                "branch" to branch,
+            )
+        return api {
+            token(installationId)
+        }.send("PUT", "/repos/${enc(owner)}/${enc(repo)}/contents/$segments", body).json()["commit"]["sha"].asString()
+    }
+
+    /** 브랜치 head 커밋. 없으면 null. 2026-11-24 실측: git/ref/heads/<branch> 의 object.sha, 없는 ref 는 404 */
+    fun branchHead(
+        installationId: Long,
+        owner: String,
+        repo: String,
+        branch: String,
+    ): String? {
+        val r =
+            api {
+                token(installationId)
+            }.send("GET", "/repos/${enc(owner)}/${enc(repo)}/git/ref/heads/${enc(branch)}", accept = setOf(NOT_FOUND))
+        return if (r.status == NOT_FOUND) null else r.json()["object"]["sha"].asString()
+    }
+
+    /** 브랜치를 만든다. 이미 있으면 GitHub 가 422 (ToolApiException). 모양은 문서 기준(라이브 미검증) */
+    fun createBranch(
+        installationId: Long,
+        owner: String,
+        repo: String,
+        branch: String,
+        fromSha: String,
+    ) {
+        api { token(installationId) }.send(
+            "POST",
+            "/repos/${enc(owner)}/${enc(repo)}/git/refs",
+            mapOf(
+                "ref" to "refs/heads/$branch",
+                "sha" to fromSha,
+            ),
+        )
+    }
+
+    /** PR 을 만들고 주소(html_url)를 준다. 모양은 문서 기준(라이브 미검증) */
+    fun createPullRequest(
+        installationId: Long,
+        owner: String,
+        repo: String,
+        head: String,
+        base: String,
+        title: String,
+        body: String,
+    ): String =
+        api { token(installationId) }
+            .send(
+                "POST",
+                "/repos/${enc(owner)}/${enc(repo)}/pulls",
+                mapOf("title" to title, "head" to head, "base" to base, "body" to body),
+            ).json()["html_url"]
+            .asString()
+
     /** Git HTTPS 읽기(JGit)용 설치 토큰. 사용자 이름은 x-access-token */
     fun token(installationId: Long): String {
         val cached = tokens[installationId]
