@@ -82,6 +82,10 @@ POST {{baseUrl}}/api/teams/team-sample/apps/sample-app/reconcile
 Cookie: TELOS_SESSION={{session}}; XSRF-TOKEN={{xsrf}}
 X-XSRF-TOKEN: {{xsrf}}
 
+### 팀 구성원 (iam:Read). 원본은 정책 바인딩 iam/bindings/<팀>.yaml (Keycloak 그룹 소속자 목록이 아니다)
+GET {{baseUrl}}/api/teams/team-sample/members
+Cookie: TELOS_SESSION={{session}}
+
 ### 운영 > 테넌트 목록 (platform:Read, 운영자). 원본은 Argo CD 테넌트 프로젝트 tenant-<id>
 GET {{baseUrl}}/api/platform/tenants
 Cookie: TELOS_SESSION={{session}}
