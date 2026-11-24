@@ -1,5 +1,6 @@
 package io.telos.portal.delivery.adapter.scm.githubOut
 
+import io.telos.portal.common.http.ToolApiException
 import io.telos.portal.delivery.DeliveryPollEnabled
 import io.telos.portal.delivery.adapter.common.config.DeliveryToolClients
 import io.telos.portal.delivery.application.port.outbound.scm.DeployedImage
@@ -31,7 +32,7 @@ class GitHubGitOpsRepositoryAdapter(
         scope: DeliveryScope,
         revision: CommitSha,
     ): DeployedImage? {
-        val path = "apps/${scope.app}/envs/${scope.environment}/values-image.yaml"
+        val path = path(scope)
         val cacheKey = "$repository@$revision:$path"
         cache[cacheKey]?.let { return it.image }
         val installation = installation(repository) ?: return null
@@ -56,6 +57,51 @@ class GitHubGitOpsRepositoryAdapter(
         includes[cacheKey] = result
         return result
     }
+
+    override fun imageFile(
+        repository: GitRepository,
+        scope: DeliveryScope,
+        revision: CommitSha,
+    ): String? {
+        val installation = installation(repository) ?: return null
+        return tools.gitHub.rawFile(installation, repository.owner, repository.name, path(scope), revision.value)
+    }
+
+    override fun commitImageFile(
+        repository: GitRepository,
+        scope: DeliveryScope,
+        content: String,
+        message: String,
+    ): CommitSha {
+        val installation = installation(repository) ?: throw ToolApiException("GET", "/repos/$repository/installation", NOT_FOUND)
+        val sha =
+            tools.gitHub.fileSha(installation, repository.owner, repository.name, path(scope), BASE)
+                ?: throw ToolApiException("GET", "/repos/$repository/contents", NOT_FOUND)
+        return CommitSha(tools.gitHub.putFile(installation, repository.owner, repository.name, path(scope), BASE, content, message, sha))
+    }
+
+    override fun proposeImageFile(
+        repository: GitRepository,
+        scope: DeliveryScope,
+        branch: String,
+        content: String,
+        title: String,
+        body: String,
+    ): String {
+        val installation = installation(repository) ?: throw ToolApiException("GET", "/repos/$repository/installation", NOT_FOUND)
+        val gh = tools.gitHub
+        val head =
+            gh.branchHead(installation, repository.owner, repository.name, BASE)
+                ?: throw ToolApiException("GET", "/repos/$repository/git/ref", NOT_FOUND)
+        gh.createBranch(installation, repository.owner, repository.name, branch, head)
+        val sha =
+            gh.fileSha(installation, repository.owner, repository.name, path(scope), branch)
+                ?: throw ToolApiException("GET", "/repos/$repository/contents", NOT_FOUND)
+        gh.putFile(installation, repository.owner, repository.name, path(scope), branch, content, title, sha)
+        return gh.createPullRequest(installation, repository.owner, repository.name, branch, BASE, title, body)
+    }
+
+    private fun path(scope: DeliveryScope) = "apps/${scope.app}/envs/${scope.environment}/values-image.yaml"
 
     private fun installation(repository: GitRepository): Long? =
         installations[repository]
@@ -84,6 +130,8 @@ class GitHubGitOpsRepositoryAdapter(
 
     private companion object {
         const val MAX_CACHE = 2000
+        const val BASE = "main"
+        const val NOT_FOUND = 404
         const val AHEAD = "ahead"
         const val IDENTICAL = "identical"
     }

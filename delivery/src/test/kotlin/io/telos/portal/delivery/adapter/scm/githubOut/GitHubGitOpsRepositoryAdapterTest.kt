@@ -86,6 +86,71 @@ class GitHubGitOpsRepositoryAdapterTest {
         server.verify(1, getRequestedFor(urlPathEqualTo(comparePath(applied, head))))
     }
 
+    @Test
+    fun `롤백 커밋은 기본 브랜치 파일 sha 로 PUT 하고, PR 은 브랜치를 만든 뒤 그 브랜치에 커밋한다`() {
+        val file = "/repos/o/telos-gitops-team-sample/contents/apps/sample-app/envs/alpha/values-image.yaml"
+        server.stubFor(
+            get(
+                urlPathEqualTo(file),
+            ).withQueryParam(
+                "ref",
+                com.github.tomakehurst.wiremock.client.WireMock
+                    .equalTo("main"),
+            ).willReturn(aResponse().withBody("""{"sha":"blob-main"}""")),
+        )
+        server.stubFor(
+            get(urlPathEqualTo(file))
+                .withQueryParam(
+                    "ref",
+                    com.github.tomakehurst.wiremock.client.WireMock
+                        .equalTo("telos/rollback/x"),
+                ).willReturn(aResponse().withBody("""{"sha":"blob-branch"}""")),
+        )
+        server.stubFor(
+            com.github.tomakehurst.wiremock.client.WireMock
+                .put(urlPathEqualTo(file))
+                .willReturn(aResponse().withBody("""{"commit":{"sha":"${"c".repeat(40)}"}}""")),
+        )
+        server.stubFor(
+            get(
+                urlPathEqualTo("/repos/o/telos-gitops-team-sample/git/ref/heads/main"),
+            ).willReturn(aResponse().withBody("""{"object":{"sha":"head"}}""")),
+        )
+        server.stubFor(
+            post(urlPathEqualTo("/repos/o/telos-gitops-team-sample/git/refs")).willReturn(aResponse().withStatus(201).withBody("{}")),
+        )
+        server.stubFor(
+            post(
+                urlPathEqualTo("/repos/o/telos-gitops-team-sample/pulls"),
+            ).willReturn(aResponse().withStatus(201).withBody("""{"html_url":"https://github.com/o/r/pull/7"}""")),
+        )
+        val adapter = GitHubGitOpsRepositoryAdapter(ToolStubs.clients(server.baseUrl()))
+        adapter.commitImageFile(repo, scope, "image: {}\n", "rollback").value shouldBe "c".repeat(40)
+        server.verify(
+            com.github.tomakehurst.wiremock.client.WireMock
+                .putRequestedFor(urlPathEqualTo(file))
+                .withRequestBody(
+                    com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath(
+                        "$.sha",
+                        com.github.tomakehurst.wiremock.client.WireMock
+                            .equalTo("blob-main"),
+                    ),
+                ),
+        )
+        adapter.proposeImageFile(repo, scope, "telos/rollback/x", "image: {}\n", "t", "b") shouldBe "https://github.com/o/r/pull/7"
+        server.verify(
+            com.github.tomakehurst.wiremock.client.WireMock
+                .putRequestedFor(urlPathEqualTo(file))
+                .withRequestBody(
+                    com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath(
+                        "$.branch",
+                        com.github.tomakehurst.wiremock.client.WireMock
+                            .equalTo("telos/rollback/x"),
+                    ),
+                ),
+        )
+    }
+
     private fun comparePath(
         base: CommitSha,
         head: CommitSha,

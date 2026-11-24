@@ -99,6 +99,11 @@ data class DeliveryRecord private constructor(
         now: Instant,
     ): DeliveryRecord? {
         val next = target(observation) ?: return null
+        // 배포된 기록이 다시 동기화됐다(롤백으로 되돌아옴, 앱과 관계없는 GitOps 커밋). 상태는 그대로 두고 동기화 정보만 새로 한다.
+        // "지금 배포 중인 커밋"은 동기화 관찰이 가장 최근인 DEPLOYED 기록이다. 같은 리비전의 반복 관찰은 무시한다(조회마다 쓰지 않게)
+        if (observation is SyncObserved && next == DeliveryStatus.DEPLOYED && status == DeliveryStatus.DEPLOYED) {
+            return if (sync?.revision != observation.revision) filled(observation, next, now) else null
+        }
         if (!status.canAdvanceTo(next)) return null
         // 같은 단계의 CI 재시도(실패 → 성공)는 더 새 빌드여야 한다. 늦게 온 옛 빌드 결과로 바꾸지 않는다
         if (observation is BuildFinished && next.sameStage(status) && observation.buildNumber <= (build?.number ?: Long.MIN_VALUE)) {

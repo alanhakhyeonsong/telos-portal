@@ -35,3 +35,14 @@ class ToolApiFailedException(
 
 /** 동시 처리 상한 (API 는 503) */
 class ToolsBusyException : DomainException(DeliveryErrorCode.TOOLS_BUSY, "요청이 많아 지금은 처리할 수 없습니다. 잠시 뒤 다시 시도하세요")
+
+/** GitOps 도구에 그 앱·환경이 없다 (API 는 404) */
+class AppNotFoundException : DomainException(DeliveryErrorCode.APP_NOT_FOUND, "앱을 찾을 수 없습니다")
+
+/** 되돌릴 이전 배포가 없다 (API 는 409) */
+class NoRollbackTargetException(
+    message: String,
+) : DomainException(DeliveryErrorCode.NO_ROLLBACK_TARGET, message)
+
+/** 롤백 중 값 파일이 바뀌었다 (API 는 409) */
+class RollbackConflictException : DomainException(DeliveryErrorCode.ROLLBACK_CONFLICT, "다른 변경과 겹쳤습니다. 화면을 새로 고친 뒤 다시 시도하세요")

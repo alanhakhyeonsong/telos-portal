@@ -20,6 +20,15 @@ enum class DeliveryErrorCode {
     /** 동시 로그 스트림 상한에 닿았다 (잠시 뒤 다시) */
     TOOLS_BUSY,
 
+    /** GitOps 도구에 그 앱·환경이 없다 */
+    APP_NOT_FOUND,
+
+    /** 되돌릴 이전 배포가 없다(지정한 커밋이 이전 배포가 아니거나, 그 배포의 이미지 값 파일이 없다) */
+    NO_ROLLBACK_TARGET,
+
+    /** 롤백하는 사이 GitOps 저장소의 값 파일이 바뀌었다(다시 시도한다) */
+    ROLLBACK_CONFLICT,
+
     /** 도구 연결이 꺼져 있다 (주기 조회 설정이 없다). 도구 이벤트 수신, 앱 목록처럼 도구를 읽는 기능을 쓸 수 없다 */
     TOOLS_DISABLED,
 }

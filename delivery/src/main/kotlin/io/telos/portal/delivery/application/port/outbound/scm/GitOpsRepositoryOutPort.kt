@@ -22,4 +22,29 @@ interface GitOpsRepositoryOutPort {
         revision: CommitSha,
         commit: CommitSha,
     ): Boolean
+
+    /** 그 리비전의 이미지 값 파일 원문. 없으면 null */
+    fun imageFile(
+        repository: GitRepository,
+        scope: DeliveryScope,
+        revision: CommitSha,
+    ): String?
+
+    /** 기본 브랜치(main)의 이미지 값 파일을 content 로 바꾸는 커밋을 만들고 커밋 SHA 를 준다. 그사이 파일이 바뀌었으면 ToolApiException(409) */
+    fun commitImageFile(
+        repository: GitRepository,
+        scope: DeliveryScope,
+        content: String,
+        message: String,
+    ): CommitSha
+
+    /** 새 브랜치에 같은 변경을 커밋하고 기본 브랜치로 PR 을 만들어 주소를 준다 */
+    fun proposeImageFile(
+        repository: GitRepository,
+        scope: DeliveryScope,
+        branch: String,
+        content: String,
+        title: String,
+        body: String,
+    ): String
 }

@@ -33,6 +33,9 @@ class DeliveryExceptionHandler {
             DeliveryErrorCode.BUILD_NOT_FOUND -> HttpStatus.NOT_FOUND
             DeliveryErrorCode.TOOL_API_FAILED -> HttpStatus.BAD_GATEWAY
             DeliveryErrorCode.TOOLS_BUSY -> HttpStatus.SERVICE_UNAVAILABLE
+            DeliveryErrorCode.APP_NOT_FOUND -> HttpStatus.NOT_FOUND
+            DeliveryErrorCode.NO_ROLLBACK_TARGET -> HttpStatus.CONFLICT
+            DeliveryErrorCode.ROLLBACK_CONFLICT -> HttpStatus.CONFLICT
         }
 
     private companion object {

@@ -49,6 +49,11 @@ class DeliveryRecordTest {
         deployed.apply(finished(2), T0).shouldBeNull()
         deployed.apply(applied(), T0).shouldBeNull()
         deployed.apply(sync(health = HealthStatus.DEGRADED), T0).shouldBeNull()
+        // 같은 리비전의 반복 관찰은 무시하고, 다른 리비전으로 다시 동기화되면(롤백으로 되돌아옴) 동기화 정보만 새로 한다
+        deployed.apply(sync(), T0).shouldBeNull()
+        val again = deployed.apply(sync(revision = OTHER_GITOPS), T0).shouldNotBeNull()
+        again.status shouldBe DeliveryStatus.DEPLOYED
+        again.sync!!.revision shouldBe OTHER_GITOPS
         open().then(finished()).apply(started(), T0).shouldBeNull()
     }
 

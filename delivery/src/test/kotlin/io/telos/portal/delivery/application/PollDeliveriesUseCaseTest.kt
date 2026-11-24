@@ -210,6 +210,48 @@ class FakeImages(
         revision: CommitSha,
         commit: CommitSha,
     ) = included(commit)
+
+    /** GitOps 리비전 → 값 파일 원문 (롤백 시험) */
+    val files = mutableMapOf<CommitSha, String>()
+
+    /** 만든 커밋 (내용, 메시지) */
+    val commits = mutableListOf<Pair<String, String>>()
+
+    /** 만든 PR (브랜치, 제목) */
+    val proposals = mutableListOf<Pair<String, String>>()
+
+    /** 커밋·PR 에서 던질 예외 (충돌 시험) */
+    var writeFailure: RuntimeException? = null
+
+    override fun imageFile(
+        repository: GitRepository,
+        scope: DeliveryScope,
+        revision: CommitSha,
+    ) = files[revision]
+
+    override fun commitImageFile(
+        repository: GitRepository,
+        scope: DeliveryScope,
+        content: String,
+        message: String,
+    ): CommitSha {
+        writeFailure?.let { throw it }
+        commits += content to message
+        return CommitSha("f".repeat(40))
+    }
+
+    override fun proposeImageFile(
+        repository: GitRepository,
+        scope: DeliveryScope,
+        branch: String,
+        content: String,
+        title: String,
+        body: String,
+    ): String {
+        writeFailure?.let { throw it }
+        proposals += branch to title
+        return "https://github.com/o/r/pull/1"
+    }
 }
 
 /** 시험용 메모리 저장소 (DeliveryRecordOutPort 계약: 같은 키 한 번, version 조건부 갱신, 처음 본 시각 내림차순) */
