@@ -50,5 +50,10 @@ telos:
         - git@github.com:alanhakhyeonsong/telos-platform.git
       poll:
         enabled: true
+    # 런타임 조회 (5-5 P5d). make portal-dev 가 만든 포털 런타임 조회 SA kubeconfig. 비어 있으면 런타임 조회를 끈다(503 TOOLS_DISABLED)
+    runtime:
+      kubeconfig: ${TELOS_PORTAL_RUNTIME_KUBECONFIG:}
+      clusters:
+        alpha: telos-local-alpha
     # FE(P6) 전에는 로그인 뒤 /api/me 로 보내 결과를 바로 본다
     post-login-path: /api/me

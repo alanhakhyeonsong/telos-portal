@@ -16,6 +16,7 @@ rootProject.name = "telos-portal"
 include("provisioner") // 업무 모듈 (자리표시): 팀·앱 단위 도구 설정 대조
 include("authz") // 업무 모듈 (자리표시, 5-5): 사용자 신원 해석과 인가
 include("delivery") // 업무 모듈 (자리표시, 5-5): 배포 기록
+include("runtime") // 업무 모듈 (자리표시, 5-5): 런타임 조회
 include("portal-app") // 배포 모듈 (자리표시): 실행 jar, 업무 모듈을 조립한다
 
 // 도구 API 클라이언트 공통 모듈 (ADR 0018). 업무 모듈의 OutPort 어댑터가 쓴다
