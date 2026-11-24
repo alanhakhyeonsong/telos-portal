@@ -5,6 +5,11 @@ data class TenantSpec(
     val id: TenantId,
     /** 테넌트 GitOps 저장소 주소. 없으면 GitOps·앱 단계는 건너뛴다 */
     val gitopsRepo: String?,
+    /**
+     * 테넌트 파일 deploy.targetClusters (5-5 P7, D4). 첫 항목이 CI 자동 배포 환경이다. 없으면 프로필 값.
+     * 검사(알려진 클러스터, Management 는 플랫폼 테넌트만)는 ProvisionerSettings.targetsOf 가 한다
+     */
+    val targetClusters: List<String>? = null,
 )
 
 /** 앱 원하는 상태 (테넌트 GitOps 저장소 apps/<app>/app.yaml). */

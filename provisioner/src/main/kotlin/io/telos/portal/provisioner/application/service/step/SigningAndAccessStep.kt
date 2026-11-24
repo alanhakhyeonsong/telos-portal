@@ -27,7 +27,7 @@ class SigningAndAccessStep(
             if (!dryRun) secrets.createSigningKey(key)
             changes.created("서명 키 $key")
         }
-        settings.targetClusters.forEach { cluster ->
+        settings.tenantObjectTargetsOf(tenant).forEach { cluster ->
             val policyName = "eso-telos-$cluster-$t"
             val body =
                 "path \"kv/data/tenants/$t/container-registry/pull\" { capabilities = [\"read\"] }\n" +

@@ -1,6 +1,8 @@
 package io.telos.portal.provisioner.application.service.support
 
 import io.telos.portal.provisioner.application.port.outbound.registry.MemberRole
+import io.telos.portal.provisioner.domain.exception.CatalogInvalidException
+import io.telos.portal.provisioner.domain.model.TenantSpec
 
 /**
  * 플랫폼이 정하는 대조 설정 (테넌트가 고치는 파일에 두지 않는다). 값은 5-4 전 임시 역할과 같다 (맥락노트 P5 명세).
@@ -52,4 +54,40 @@ data class ProvisionerSettings(
 ) {
     val appsDomain: String get() = "apps.$domain"
     val openbaoServer: String get() = "https://openbao.ops.$domain"
+
+    /**
+     * 테넌트 배포 대상 클러스터 (5-5 P7, D4). 테넌트 파일 값이 없으면 프로필 값이다.
+     * 알려진 클러스터(대상 클러스터와 Management)만 받고, Management 는 플랫폼 테넌트만 쓸 수 있다(사용자 앱이 Management 에서 돌지 않게).
+     * 어긋나면 원본 데이터 오류 CatalogInvalidException 이다
+     */
+    fun targetsOf(tenant: TenantSpec): List<String> {
+        val declared = tenant.targetClusters ?: return targetClusters
+        val known = targetClusters + managementCluster
+        val invalid =
+            when {
+                declared.isEmpty() -> "비어 있다"
+                declared.any { it !in known } -> "알 수 없는 클러스터가 있다 (${declared.filterNot { it in known }.joinToString()})"
+                declared.distinct().size != declared.size -> "같은 클러스터가 두 번 있다"
+                managementCluster in declared && tenant.id.value != PLATFORM_TENANT -> "$managementCluster 는 플랫폼 테넌트만 쓸 수 있다"
+                else -> null
+            }
+        if (invalid != null) throw CatalogInvalidException("tenants/${tenant.id}.yaml deploy.targetClusters: $invalid")
+        return declared
+    }
+
+    /**
+     * 테넌트 오브젝트(ClusterSecretStore openbao-<t>, ESO 머신 역할 eso-<t>, 검증 정책, Gateway 리스너)를 만들 대상 클러스터.
+     * Management 는 뺀다: 플랫폼 도구가 이미 openbao-platform·eso-platform 을 쓰고 있어 이름이 겹치고(2026-11-24 실측),
+     * 플랫폼 테넌트 앱(포털)의 네임스페이스·비밀값 스토어·검증 정책은 telos-gitops 와 Ansible 이 만든다(5-5 P7). 앱 네임스페이스 단계도 같은 목록을 쓴다.
+     * 프로비저너의 Management 권한(네임스페이스 생성 없음)을 넓히지 않기 위해서다
+     */
+    fun tenantObjectTargetsOf(tenant: TenantSpec): List<String> = targetsOf(tenant).filter { it != managementCluster }
+
+    /** CI 자동 배포 환경 (telos-build-sources DEPLOY_ENV). 테넌트 값이 있으면 그 첫 항목 */
+    fun deployEnvOf(tenant: TenantSpec): String = if (tenant.targetClusters == null) deployEnvCluster else targetsOf(tenant).first()
+
+    companion object {
+        /** 플랫폼 예약 테넌트 (design.md §3.15) */
+        const val PLATFORM_TENANT = "platform"
+    }
 }

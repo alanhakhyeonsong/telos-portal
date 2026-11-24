@@ -37,7 +37,7 @@ class BuildNamespaceStep(
         tenant.gitopsRepo?.let {
             data["GITOPS_REPO"] = it
             data["GITOPS_BRANCH"] = settings.gitopsBranch
-            data["DEPLOY_ENV"] = settings.deployEnvCluster
+            data["DEPLOY_ENV"] = settings.deployEnvOf(tenant)
             data["ssh_known_hosts"] = settings.knownHosts
         }
         val manifest =

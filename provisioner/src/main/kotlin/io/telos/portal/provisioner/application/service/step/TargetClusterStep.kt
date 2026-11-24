@@ -32,7 +32,7 @@ class TargetClusterStep(
         val changes = StepChanges(ReconcileStep.TARGET_CLUSTER)
         val t = tenant.id.value
         val publicKey = secrets.signingPublicKey("cosign-$t")
-        settings.targetClusters.forEach { target ->
+        settings.tenantObjectTargetsOf(tenant).forEach { target ->
             fun apply(
                 manifest: Map<String, Any?>,
                 owner: String? = null,

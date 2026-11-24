@@ -310,4 +310,18 @@ class ReconcileStepsTest {
             mapOf("apiGroup" to "rbac.authorization.k8s.io", "kind" to "ClusterRole", "name" to "telos-portal-runtime-read")
         rb["subjects"] shouldBe listOf(mapOf("kind" to "ServiceAccount", "name" to "telos-portal-runtime", "namespace" to "telos-portal"))
     }
+
+    @Test
+    fun `앱 네임스페이스 - Management 는 건너뛴다 (포털 네임스페이스는 telos-gitops 가 만든다)`() {
+        val cluster = mockk<ClusterOutPort>(relaxed = true)
+        val secrets = mockk<SecretsOutPort>(relaxed = true)
+        every { cluster.namespaceExists("alpha", any()) } returns true
+        every { cluster.apply("alpha", any(), false) } returns ApplyOutcome.UNCHANGED
+        every { secrets.read(any()) } returns mapOf("namespaces" to "app-platform-portal-api")
+        val app = AppSpec(TenantId("platform"), AppName("portal-api"), listOf("platform"), listOf("mgmt", "alpha"), null)
+        AppNamespaceStep(cluster, secrets, settings).run(app, false)
+        verify(exactly = 0) { cluster.apply("mgmt", any(), any(), any()) }
+        verify(exactly = 0) { cluster.namespaceExists("mgmt", any()) }
+        verify(atLeast = 1) { cluster.apply("alpha", any(), false, any()) }
+    }
 }

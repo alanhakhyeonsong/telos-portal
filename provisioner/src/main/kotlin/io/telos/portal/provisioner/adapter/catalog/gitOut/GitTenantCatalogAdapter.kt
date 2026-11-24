@@ -36,7 +36,12 @@ class GitTenantCatalogAdapter(
         val doc = git.readFile(platformRepo, "$TENANTS_DIR/${id.value}.yaml")?.let(yaml::readTree) ?: return null
         val declared = doc.path("id").asString("")
         if (declared != id.value) throw CatalogInvalidException("tenants/${id.value}.yaml 의 id 가 파일 이름과 다르다")
-        return TenantSpec(id, doc.path("gitopsRepo").asString(null))
+        val targets = doc.path("deploy").path("targetClusters")
+        return TenantSpec(
+            id,
+            doc.path("gitopsRepo").asString(null),
+            if (targets.isMissingNode || targets.isNull) null else targets.values().map { it.asString("") },
+        )
     }
 
     override fun listApps(tenant: TenantSpec): List<AppSpec> {
