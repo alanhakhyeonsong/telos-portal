@@ -65,6 +65,23 @@ Content-Type: application/json
 
 {}
 
+### 저장소 연결 (team-admin, repo:Connect). 팀 GitOps 저장소에 apps/<app>/ PR 을 연다(실제 PR 이 생긴다). 202 + Location 연결 상태
+POST {{baseUrl}}/api/teams/team-sample/apps
+Cookie: TELOS_SESSION={{session}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+Content-Type: application/json
+
+{"app": "sample-two", "sourceRepository": "alanhakhyeonsong/telos-sample-app", "environments": ["alpha"], "workloadType": "SERVICE", "containerPort": 8080}
+
+### 연결 상태 (repo:Read): PULL_REQUEST_OPEN, PULL_REQUEST_CLOSED, WAITING_RECONCILE, READY
+GET {{baseUrl}}/api/teams/team-sample/apps/sample-app/connection
+Cookie: TELOS_SESSION={{session}}
+
+### PR 병합 뒤 앱 대조 적용 (team-admin). 프로비저너가 꺼진 실행이면 503 PROVISIONER_DISABLED
+POST {{baseUrl}}/api/teams/team-sample/apps/sample-app/reconcile
+Cookie: TELOS_SESSION={{session}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
 ### 오류 형식 확인: 미인증 → 401 UNAUTHENTICATED
 GET {{baseUrl}}/api/me
 
