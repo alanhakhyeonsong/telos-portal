@@ -1,6 +1,6 @@
 # CLAUDE.md: telos-portal 작업 규칙
 
-Telos 포털 저장소다(BE·FE 모노레포, ADR 0018). 첫 업무 모듈은 5-4 프로비저너이고, 5-5 에서 포털 MVP(FE 포함)를 더한다. 작업 공간 규칙(`../CLAUDE.md`)을 먼저 따르고, 이 파일은 이 저장소에만 해당하는 규칙을 둔다.
+Telos 포털 저장소다(BE·FE 모노레포, ADR 0018). 첫 업무 모듈은 5-4 프로비저너이고, 5-5 에서 포털 MVP(FE 포함)를 더했다. 포털은 Management 클러스터에 `https://portal.<도메인>`(로컬 `portal.telos.internal`)으로 배포된다(5-5 P7). 작업 공간 규칙(`../CLAUDE.md`)을 먼저 따르고, 이 파일은 이 저장소에만 해당하는 규칙을 둔다.
 
 ## 1. 바꾸기 전에 알아야 할 것
 
@@ -8,6 +8,11 @@ Telos 포털 저장소다(BE·FE 모노레포, ADR 0018). 첫 업무 모듈은 5
 - 포털은 **배포 경로 밖**에 있다. 포털이 멈춰도 커밋 → 빌드 → GitOps → 동기화는 돌아야 한다. 포털 API 는 대상 클러스터에 쓰지 않는다. 쓰기는 Jenkins Job 실행, GitOps 커밋·PR 로만 한다.
 - 프로비저너만 예외로 도구 설정을 쓴다. 쓸 수 있는 범위는 머신 신원 권한과 ValidatingAdmissionPolicy `telos-provisioner-scope` 가 정한다. 새 오브젝트 종류를 쓰려면 `telos-platform` 의 `provisioner_kubernetes_identity` 역할과 `scripts/verify-provisioner-identity.sh` 를 같이 고친다.
 - BE 와 FE 는 **별도 이미지**로 배포한다(2026-11-23 결정).
+- **배포 경로** (5-5 P7, D4): 포털은 플랫폼 테넌트 `platform` 의 앱 `portal-api`·`portal-web` 이다. 사용자 앱과 같은 경로를 탄다.
+  - 이 저장소 main push → Jenkins Job `platform/portal-api`·`platform/portal-web` 실행(자동 빌드 없음, 포털·수동) → 서명·SBOM → GitOps 저장소 `telos-gitops-platform` 의 `apps/<app>/envs/mgmt/values-image.yaml` 커밋 → Argo CD 가 mgmt 의 `app-platform-portal-{api,web}` 에 배포.
+  - 앱 values(자원, 라우트, 비밀값 목록)는 `telos-gitops-platform`, 실행 바탕(네임스페이스, 인가 정책 ConfigMap, 스토어 `openbao-portal`, 서명 검증 `telos-verify-portal`)은 `telos-gitops/clusters/mgmt/portal` 에 있다.
+  - 실행 프로필은 `portal-mgmt`(`application-portal-mgmt.yml`)다. 비밀값은 `/secrets`(파일 이름 = Spring 속성 이름), 인가 정책은 `/policy`, 프로필 CA 는 `TELOS_EXTRA_CA_FILE`(기동 때 `/tmp` 신뢰 저장소, `ExtraTrust`).
+  - Management 포털에는 프로비저너가 없다(D2, 머신 신원 이관은 6단계). 대조 API 는 503 `PROVISIONER_DISABLED` 다.
 - 모듈 이름 `provisioner`, `portal-app` 은 자리표시다. 이름을 바꾸는 것은 사용자가 정한다.
 
 ## 2. 구조
@@ -20,11 +25,10 @@ telos-portal/
 ├── core/test-architecture/ # 업무 모듈 공통 ArchUnit 규칙 (시험 전용)
 ├── provisioner/            # 업무 모듈: 팀·앱 단위 도구 설정 대조 (5-4)
 ├── authz/                  # 업무 모듈: 로그인 신원 해석(/api/me)과 인가, 정책 집행 지점 AccessGuard (5-5)
-├── delivery/               # 업무 모듈: 배포 기록과 도구 주기 조회 (5-5 P4). 빌드 실행·롤백(P5)도 여기에 더한다
+├── delivery/               # 업무 모듈: 배포 기록·도구 주기 조회(P4), 앱 목록·빌드·이미지·롤백·저장소 연결·테넌트 목록(P5). 도구 클라이언트 설정을 공유해 한 모듈에 둔다
 ├── runtime/               # 업무 모듈: 런타임 조회 (5-5 P5d, 대상 클러스터 조회 SA)
-├── catalog/               # (5-5, 첫 코드가 들어갈 때 만든다) 앱·저장소 연결
-├── portal-app/             # 실행 jar. 업무 모듈을 조립한다
-└── frontend/               # (5-5 P6) React + TypeScript, Vite. 화면 시험은 Playwright
+├── portal-app/             # 실행 jar. 업무 모듈을 조립한다. Dockerfile(portal-api 이미지)·Jenkinsfile
+└── frontend/               # (5-5 P6) React + TypeScript, Vite. 화면 시험은 Playwright. Dockerfile(portal-web 이미지)·Jenkinsfile
 ```
 
 ## 3. 패키지 규칙 (업무 모듈)
@@ -192,7 +196,7 @@ io.telos.portal.<모듈>/
 - 브라우저는 토큰을 갖지 않는다. `portal-api` 가 BFF 로 OIDC 로그인을 맡고 HttpOnly 세션 쿠키만 준다. 상태를 바꾸는 요청에는 CSRF 토큰을 붙인다. 도구 계정·토큰도 브라우저에 내려보내지 않는다(design.md §3.11.5).
 - BE·FE 는 배포 단위가 따로다. FE 가 쓰는 API 를 BE 가 먼저 깨지 않는다(추가는 자유, 제거·의미 변경은 FE 가 옮긴 뒤).
 - 다른 팀 리소스는 404, 자기 팀 리소스에서 권한이 없으면 403 이다. 화면은 둘을 다르게 다룬다(design.md §3.13.5).
-- 실행 모듈 프로필: `local` 은 프로비저너만(DB·세션 자동 설정 끔, 관리 API 외 거부, 프로필 그룹으로 `provisioner` 를 함께 켠다), `portal-local` 은 BFF 로컬 개발, `provisioner` 는 프로비저너 도구 설정(`portal-local,provisioner` 로 BFF 와 함께 켤 수 있다. 이때 인증 없는 관리 API 는 닫힌다). 포털 DB 스키마는 `portal-app` 의 Flyway(`db/migration`)가 소유한다.
+- 실행 모듈 프로필: `portal-mgmt` 는 Management 배포(위 §1), `local` 은 프로비저너만(DB·세션 자동 설정 끔, 관리 API 외 거부, 프로필 그룹으로 `provisioner` 를 함께 켠다), `portal-local` 은 BFF 로컬 개발, `provisioner` 는 프로비저너 도구 설정(`portal-local,provisioner` 로 BFF 와 함께 켤 수 있다. 이때 인증 없는 관리 API 는 닫힌다). 포털 DB 스키마는 `portal-app` 의 Flyway(`db/migration`)가 소유한다.
 
 **구조와 규칙 (P6)**
 
@@ -233,6 +237,11 @@ make verify-provisioner            # 등록, 멱등, 빌드·배포, 테넌트 �
 make portal-dev                    # BFF 로컬 개발 실행 (127.0.0.1:18080, 프로필 portal-local, Ctrl-C 로 끝낸다)
 make portal-dev WEB=true           # FE 개발 서버(127.0.0.1:18080)와 BFF(18081)를 함께 (Vite 가 /api·로그인 경로를 넘긴다)
 make portal-dev PROVISIONER=true   # 대조 실행(운영·팀 관리자 앱 대조)까지 켠다
+
+# 배포 (5-5 P7): 이 저장소 main push 뒤 Jenkins Job platform/portal-api·platform/portal-web 을 실행한다.
+# 게시 단계가 telos-gitops-platform 에 이미지 digest 를 커밋하고 Argo CD 가 mgmt 에 배포한다. 확인:
+kubectl --context telos-local-mgmt -n telos-argocd get application platform-portal-api-mgmt platform-portal-web-mgmt
+curl --cacert ~/.telos/local/pki/ca.crt -s -o /dev/null -w '%{http_code}\n' https://portal.telos.internal/api/me   # 401
 
 # 이미지 (5-5 P7). 파이프라인과 같은 컨텍스트로 로컬에서 확인할 때
 ./gradlew :portal-app:bootJar && docker build -t telos-local/portal-api:dev portal-app
