@@ -10,5 +10,7 @@ import org.springframework.scheduling.annotation.EnableScheduling
 class PortalApplication
 
 fun main(args: Array<String>) {
+    // 첫 TLS 연결 전에 사설 CA 를 더한다 (Management 배포, TELOS_EXTRA_CA_FILE)
+    ExtraTrust.install()
     runApplication<PortalApplication>(*args)
 }
