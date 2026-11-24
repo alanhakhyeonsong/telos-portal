@@ -22,3 +22,10 @@ data class ArgoSource(
     /** 다른 소스가 값 파일을 참조할 때의 이름 (예: values) */
     val ref: String?,
 )
+
+/** AppProject 요약: 허용 소스 저장소와 배포 대상 클러스터 이름(destinations[].name, 이름이 없는 대상은 뺀다) */
+data class ArgoProject(
+    val name: String,
+    val sourceRepos: List<String>,
+    val destinationNames: List<String>,
+)

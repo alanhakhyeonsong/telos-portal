@@ -2,6 +2,7 @@ package io.telos.portal.common.github
 
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
+import com.github.tomakehurst.wiremock.client.WireMock.delete
 import com.github.tomakehurst.wiremock.client.WireMock.equalToJson
 import com.github.tomakehurst.wiremock.client.WireMock.get
 import com.github.tomakehurst.wiremock.client.WireMock.matching
@@ -213,5 +214,47 @@ class GitHubAppClientTest {
         client.branchHead(77, "o", "r", "nope") shouldBe null
         client.createBranch(77, "o", "r", "telos/rollback/x", "5807d20")
         client.createPullRequest(77, "o", "r", "telos/rollback/x", "main", "t", "b") shouldBe "https://github.com/o/r/pull/3"
+    }
+
+    @Test
+    fun `파일 여러 개를 커밋 하나로 만든다 (parent tree 위에 새 tree)`() {
+        server.stubFor(
+            get(urlEqualTo("/repos/o/r/git/commits/5807d20")).willReturn(aResponse().withBody("""{"sha":"5807d20","tree":{"sha":"t0"}}""")),
+        )
+        server.stubFor(
+            post(urlEqualTo("/repos/o/r/git/trees"))
+                .withRequestBody(
+                    equalToJson(
+                        """{"base_tree":"t0","tree":[{"path":"apps/web/app.yaml","mode":"100644","type":"blob","content":"a: 1"}]}""",
+                    ),
+                ).willReturn(aResponse().withStatus(201).withBody("""{"sha":"t1"}""")),
+        )
+        server.stubFor(
+            post(urlEqualTo("/repos/o/r/git/commits"))
+                .withRequestBody(equalToJson("""{"message":"m","tree":"t1","parents":["5807d20"]}"""))
+                .willReturn(aResponse().withStatus(201).withBody("""{"sha":"c1"}""")),
+        )
+        client.createCommit(77, "o", "r", "5807d20", mapOf("apps/web/app.yaml" to "a: 1"), "m") shouldBe "c1"
+    }
+
+    @Test
+    fun `브랜치를 지우고 없으면 false, PR 은 열림·병합 여부를 준다`() {
+        server.stubFor(delete(urlEqualTo("/repos/o/r/git/refs/heads/telos/connect/web")).willReturn(aResponse().withStatus(204)))
+        server.stubFor(delete(urlEqualTo("/repos/o/r/git/refs/heads/telos/connect/none")).willReturn(aResponse().withStatus(422)))
+        server.stubFor(
+            get(urlEqualTo("/repos/o/r/pulls?head=o%3Atelos%2Fconnect%2Fweb&state=all&per_page=10")).willReturn(
+                aResponse().withBody(
+                    """[{"number":5,"html_url":"https://github.com/o/r/pull/5","state":"closed","merged_at":"2026-11-24T01:00:00Z"},
+                       {"number":4,"html_url":"https://github.com/o/r/pull/4","state":"closed","merged_at":null}]""",
+                ),
+            ),
+        )
+        client.deleteBranch(77, "o", "r", "telos/connect/web") shouldBe true
+        client.deleteBranch(77, "o", "r", "telos/connect/none") shouldBe false
+        client.pullRequests(77, "o", "r", "telos/connect/web") shouldBe
+            listOf(
+                GitHubPullRequest(5, "https://github.com/o/r/pull/5", open = false, merged = true),
+                GitHubPullRequest(4, "https://github.com/o/r/pull/4", open = false, merged = false),
+            )
     }
 }

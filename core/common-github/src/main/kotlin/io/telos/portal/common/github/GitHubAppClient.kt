@@ -170,7 +170,7 @@ class GitHubAppClient(
         val r =
             api {
                 token(installationId)
-            }.send("GET", "/repos/${enc(owner)}/${enc(repo)}/git/ref/heads/${enc(branch)}", accept = setOf(NOT_FOUND))
+            }.send("GET", "/repos/${enc(owner)}/${enc(repo)}/git/ref/heads/${refPath(branch)}", accept = setOf(NOT_FOUND))
         return if (r.status == NOT_FOUND) null else r.json()["object"]["sha"].asString()
     }
 
@@ -210,6 +210,72 @@ class GitHubAppClient(
             ).json()["html_url"]
             .asString()
 
+    /**
+     * parent 커밋 위에 파일 여러 개를 더하거나 바꾸는 커밋 하나를 만들고 SHA 를 준다(git data API: 커밋의 tree → 새 tree → 새 커밋).
+     * 브랜치는 움직이지 않는다(createBranch 로 가리킨다). 모양은 GitHub REST 문서 기준(라이브 미검증, 2026-11-24)
+     */
+    fun createCommit(
+        installationId: Long,
+        owner: String,
+        repo: String,
+        parentSha: String,
+        files: Map<String, String>,
+        message: String,
+    ): String {
+        val http = api { token(installationId) }
+        val base = "/repos/${enc(owner)}/${enc(repo)}/git"
+        val baseTree = http.send("GET", "$base/commits/${enc(parentSha)}").json()["tree"]["sha"].asString()
+        val tree =
+            http
+                .send(
+                    "POST",
+                    "$base/trees",
+                    mapOf(
+                        "base_tree" to baseTree,
+                        "tree" to
+                            files.map { (path, content) ->
+                                mapOf("path" to path, "mode" to FILE_MODE, "type" to "blob", "content" to content)
+                            },
+                    ),
+                ).json()["sha"]
+                .asString()
+        return http
+            .send("POST", "$base/commits", mapOf("message" to message, "tree" to tree, "parents" to listOf(parentSha)))
+            .json()["sha"]
+            .asString()
+    }
+
+    /** 브랜치를 지운다. 없으면 false. 모양은 문서 기준(라이브 미검증: 204, 없는 ref 422) */
+    fun deleteBranch(
+        installationId: Long,
+        owner: String,
+        repo: String,
+        branch: String,
+    ): Boolean =
+        api { token(installationId) }
+            .send("DELETE", "/repos/${enc(owner)}/${enc(repo)}/git/refs/heads/${refPath(branch)}", accept = setOf(UNPROCESSABLE))
+            .status != UNPROCESSABLE
+
+    /** 같은 저장소 브랜치에서 연 PR, 최근 것부터 최대 10개(열림·닫힘 모두). 모양은 문서 기준(라이브 미검증) */
+    fun pullRequests(
+        installationId: Long,
+        owner: String,
+        repo: String,
+        branch: String,
+    ): List<GitHubPullRequest> =
+        api { token(installationId) }
+            .send("GET", "/repos/${enc(owner)}/${enc(repo)}/pulls?head=${enc("$owner:$branch")}&state=all&per_page=10")
+            .json()
+            .values()
+            .map {
+                GitHubPullRequest(
+                    number = it["number"].asLong(),
+                    url = it["html_url"].asString(),
+                    open = it["state"].asString() == "open",
+                    merged = it.path("merged_at").let { m -> !m.isNull && !m.isMissingNode },
+                )
+            }
+
     /** Git HTTPS 읽기(JGit)용 설치 토큰. 사용자 이름은 x-access-token */
     fun token(installationId: Long): String {
         val cached = tokens[installationId]
@@ -231,8 +297,13 @@ class GitHubAppClient(
         const val API_VERSION = "2022-11-28"
         const val RAW = "application/vnd.github.raw+json"
         const val NOT_FOUND = 404
+        const val UNPROCESSABLE = 422
+        const val FILE_MODE = "100644"
         const val REFRESH_BEFORE_SECONDS = 300L
 
         fun enc(s: String) = JsonHttp.encode(s)
+
+        /** 브랜치 이름의 / 는 ref 경로 구분자로 남긴다(telos/connect/<app>) */
+        fun refPath(branch: String) = branch.split('/').joinToString("/") { enc(it) }
     }
 }

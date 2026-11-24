@@ -33,6 +33,21 @@ class ArgoCdClient(
         return if (r.status == FORBIDDEN || r.status == NOT_FOUND) null else toApplication(r.json())
     }
 
+    /**
+     * AppProject 하나(조회 역할 projects get). 없거나 권한 밖이면 null.
+     * 응답 모양은 AppProject 리소스(spec.sourceRepos, spec.destinations[].name) 그대로다
+     */
+    fun project(name: String): ArgoProject? {
+        val r = http.send("GET", "/api/v1/projects/${JsonHttp.encode(name)}", accept = setOf(FORBIDDEN, NOT_FOUND))
+        if (r.status == FORBIDDEN || r.status == NOT_FOUND) return null
+        val spec = r.json().path("spec")
+        return ArgoProject(
+            name = name,
+            sourceRepos = spec.path("sourceRepos").values().map { it.asString() },
+            destinationNames = spec.path("destinations").values().mapNotNull { it.text("name") },
+        )
+    }
+
     private fun toApplication(a: JsonNode): ArgoApplication {
         val status = a.path("status")
         val spec = a.path("spec")

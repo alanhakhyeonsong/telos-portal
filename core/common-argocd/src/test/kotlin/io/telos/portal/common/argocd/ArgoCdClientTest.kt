@@ -100,4 +100,22 @@ class ArgoCdClientTest {
             ]}
             """.trimIndent()
     }
+
+    @Test
+    fun `AppProject 의 소스 저장소와 대상 클러스터 이름을 주고, 없거나 권한 밖이면 null`() {
+        server.stubFor(
+            get(urlPathEqualTo("/api/v1/projects/tenant-team-sample")).willReturn(
+                aResponse().withBody(
+                    """{"metadata":{"name":"tenant-team-sample"},"spec":{"sourceRepos":["git@github.com:o/telos-gitops-team-sample.git",
+                       "harbor.telos.internal/telos-charts"],"destinations":[{"name":"alpha","namespace":"app-team-sample-*"},
+                       {"server":"https://kubernetes.default.svc","namespace":"x"}]}}""",
+                ),
+            ),
+        )
+        server.stubFor(get(urlPathEqualTo("/api/v1/projects/tenant-nope")).willReturn(aResponse().withStatus(403)))
+        val p = client.project("tenant-team-sample")!!
+        p.sourceRepos shouldBe listOf("git@github.com:o/telos-gitops-team-sample.git", "harbor.telos.internal/telos-charts")
+        p.destinationNames shouldBe listOf("alpha")
+        client.project("tenant-nope").shouldBeNull()
+    }
 }
