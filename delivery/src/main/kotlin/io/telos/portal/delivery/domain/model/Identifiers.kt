@@ -90,9 +90,27 @@ data class GitRepository(
     init {
         requireMatch("저장소 소유자", REPO_SEGMENT, owner)
         requireMatch("저장소 이름", REPO_SEGMENT, name)
+        if (name == "." || name == ".." || owner == "." || owner == "..") throw InvalidIdentifierException("저장소 이름 형식이 아닙니다")
     }
 
     override fun toString(): String = "$owner/$name"
+
+    /** 앱 메타데이터 source.repo 에 쓰는 SSH 주소 (테넌트 저장소 기존 표기와 같다) */
+    fun sshUrl(): String = "git@github.com:$owner/$name.git"
+
+    companion object {
+        private val SSH = Regex("^git@github\\.com:([^/]+)/([^/]+?)(?:\\.git)?$")
+        private val HTTPS = Regex("^https://github\\.com/([^/]+)/([^/]+?)(?:\\.git)?/?$")
+        private val SHORT = Regex("^([^/]+)/([^/]+)$")
+
+        /** GitHub 저장소 주소(SSH, HTTPS) 또는 owner/name. 다른 호스트나 형식은 InvalidIdentifierException */
+        fun parse(input: String): GitRepository {
+            val m =
+                listOf(SSH, HTTPS, SHORT).firstNotNullOfOrNull { it.matchEntire(input.trim()) }
+                    ?: throw InvalidIdentifierException("저장소 주소 형식이 아닙니다 (GitHub SSH·HTTPS 주소나 owner/name)")
+            return GitRepository(m.groupValues[1], m.groupValues[2])
+        }
+    }
 }
 
 /** 배포 기록 목록의 범위: 한 팀의 한 앱의 한 환경 */

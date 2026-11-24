@@ -14,4 +14,10 @@ interface CiBuildOutPort {
         app: AppName,
         limit: Int,
     ): List<CiBuild>
+
+    /** 앱의 배포 브랜치 Job 이 있으면 true (프로비저너 앱 대조가 만든다). 도구 호출이 실패하면 ToolApiException */
+    fun jobExists(
+        tenant: TenantId,
+        app: AppName,
+    ): Boolean
 }

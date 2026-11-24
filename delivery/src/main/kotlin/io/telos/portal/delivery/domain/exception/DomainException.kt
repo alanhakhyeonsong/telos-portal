@@ -46,3 +46,21 @@ class NoRollbackTargetException(
 
 /** 롤백 중 값 파일이 바뀌었다 (API 는 409) */
 class RollbackConflictException : DomainException(DeliveryErrorCode.ROLLBACK_CONFLICT, "다른 변경과 겹쳤습니다. 화면을 새로 고친 뒤 다시 시도하세요")
+
+/** 저장소 연결 요청 값이 규칙에 맞지 않는다 (API 는 400) */
+class ConnectRequestInvalidException(
+    message: String,
+) : DomainException(DeliveryErrorCode.CONNECT_REQUEST_INVALID, message)
+
+/** 앱이 이미 있다 (API 는 409) */
+class AppAlreadyConnectedException : DomainException(DeliveryErrorCode.APP_ALREADY_CONNECTED, "이 팀에 같은 이름의 앱이 이미 있습니다")
+
+/** 연결 PR 이 열려 있다 (API 는 409) */
+class ConnectInProgressException : DomainException(DeliveryErrorCode.CONNECT_IN_PROGRESS, "이 앱의 연결 PR 이 이미 열려 있습니다. 병합하거나 닫은 뒤 다시 요청하세요")
+
+/** 팀 GitOps 저장소가 없다 (API 는 409) */
+class GitOpsRepositoryMissingException :
+    DomainException(DeliveryErrorCode.GITOPS_REPOSITORY_MISSING, "팀의 GitOps 저장소가 아직 없습니다. 플랫폼 운영자에게 테넌트 등록을 요청하세요")
+
+/** 연결 요청도 앱도 없다 (API 는 404) */
+class ConnectionNotFoundException : DomainException(DeliveryErrorCode.CONNECTION_NOT_FOUND, "이 앱의 저장소 연결 요청이 없습니다")

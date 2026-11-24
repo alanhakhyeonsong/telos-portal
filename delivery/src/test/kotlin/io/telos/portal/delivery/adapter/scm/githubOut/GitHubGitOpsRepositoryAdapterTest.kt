@@ -151,6 +151,38 @@ class GitHubGitOpsRepositoryAdapterTest {
         )
     }
 
+    @Test
+    fun `앱 정의 여부는 main 의 app yaml 이고, 연결 PR 은 커밋 하나의 새 브랜치에서 main 으로 연다`() {
+        val base = "/repos/o/telos-gitops-team-sample"
+        server.stubFor(get(urlPathEqualTo("$base/contents/apps/web/app.yaml")).willReturn(aResponse().withBody("""{"sha":"s1"}""")))
+        server.stubFor(get(urlPathEqualTo("$base/contents/apps/new/app.yaml")).willReturn(aResponse().withStatus(404)))
+        server.stubFor(
+            get(urlPathEqualTo("$base/git/ref/heads/main")).willReturn(aResponse().withBody("""{"object":{"sha":"5807d20"}}""")),
+        )
+        server.stubFor(get(urlPathEqualTo("$base/git/commits/5807d20")).willReturn(aResponse().withBody("""{"tree":{"sha":"t0"}}""")))
+        server.stubFor(post(urlPathEqualTo("$base/git/trees")).willReturn(aResponse().withStatus(201).withBody("""{"sha":"t1"}""")))
+        server.stubFor(post(urlPathEqualTo("$base/git/commits")).willReturn(aResponse().withStatus(201).withBody("""{"sha":"c1"}""")))
+        server.stubFor(post(urlPathEqualTo("$base/git/refs")).willReturn(aResponse().withStatus(201).withBody("{}")))
+        server.stubFor(
+            post(
+                urlPathEqualTo("$base/pulls"),
+            ).willReturn(aResponse().withStatus(201).withBody("""{"html_url":"https://github.com/o/r/pull/8"}""")),
+        )
+        val adapter = GitHubGitOpsRepositoryAdapter(ToolStubs.clients(server.baseUrl()))
+        adapter.appDefined(repo, AppName("web")) shouldBe true
+        adapter.appDefined(repo, AppName("new")) shouldBe false
+        adapter.propose(repo, "telos/connect/new", mapOf("apps/new/app.yaml" to "a: 1\n"), "t", "b") shouldBe
+            "https://github.com/o/r/pull/8"
+        server.verify(
+            com.github.tomakehurst.wiremock.client.WireMock
+                .postRequestedFor(urlPathEqualTo("$base/git/refs"))
+                .withRequestBody(
+                    com.github.tomakehurst.wiremock.client.WireMock
+                        .equalToJson("""{"ref":"refs/heads/telos/connect/new","sha":"c1"}"""),
+                ),
+        )
+    }
+
     private fun comparePath(
         base: CommitSha,
         head: CommitSha,

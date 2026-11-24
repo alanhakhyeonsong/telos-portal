@@ -50,6 +50,11 @@ class JenkinsCiBuildAdapter(
         }
     }
 
+    override fun jobExists(
+        tenant: TenantId,
+        app: AppName,
+    ): Boolean = tools.jenkins.recentBuilds(listOf(tenant.value, app.value, props.ciBranch), 1) != null
+
     private fun toBuild(
         job: List<String>,
         b: JenkinsBuild,

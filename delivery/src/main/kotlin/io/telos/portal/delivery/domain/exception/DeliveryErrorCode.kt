@@ -29,6 +29,21 @@ enum class DeliveryErrorCode {
     /** 롤백하는 사이 GitOps 저장소의 값 파일이 바뀌었다(다시 시도한다) */
     ROLLBACK_CONFLICT,
 
+    /** 저장소 연결 요청 값이 규칙에 맞지 않는다(이름 길이, 팀에 없는 환경, 포트 범위) */
+    CONNECT_REQUEST_INVALID,
+
+    /** 테넌트 GitOps 저장소에 그 앱이 이미 있다 */
+    APP_ALREADY_CONNECTED,
+
+    /** 같은 앱의 연결 PR 이 열려 있다 */
+    CONNECT_IN_PROGRESS,
+
+    /** 팀의 GitOps 저장소가 아직 없다(테넌트 등록 전) */
+    GITOPS_REPOSITORY_MISSING,
+
+    /** 그 앱의 연결 요청(PR)도 앱 정의도 없다 */
+    CONNECTION_NOT_FOUND,
+
     /** 도구 연결이 꺼져 있다 (주기 조회 설정이 없다). 도구 이벤트 수신, 앱 목록처럼 도구를 읽는 기능을 쓸 수 없다 */
     TOOLS_DISABLED,
 }

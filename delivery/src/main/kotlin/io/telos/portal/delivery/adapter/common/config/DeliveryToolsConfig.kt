@@ -7,6 +7,7 @@ import io.telos.portal.common.harbor.HarborClient
 import io.telos.portal.common.jenkins.JenkinsClient
 import io.telos.portal.common.keycloak.ClientCredentialsTokens
 import io.telos.portal.delivery.DeliveryPollEnabled
+import io.telos.portal.delivery.application.service.support.ConnectSettings
 import io.telos.portal.delivery.application.service.support.PollSettings
 import io.telos.portal.delivery.domain.model.EnvironmentId
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -44,6 +45,9 @@ class DeliveryToolsConfig {
             harbor = HarborClient(props.harborUrl, props.containerRegistry.username, props.containerRegistry.password),
         )
     }
+
+    @Bean
+    fun connectSettings(props: DeliveryToolsProperties) = ConnectSettings(props.appChartVersion)
 
     @Bean
     fun pollSettings(props: DeliveryToolsProperties) =

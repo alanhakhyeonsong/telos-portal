@@ -21,6 +21,8 @@ data class DeliveryToolsProperties(
     val ciBranch: String = "main",
     /** 빌드의 Git 체크아웃 중 앱 소스가 아닌 것(공유 파이프라인 라이브러리)의 원격 주소 */
     val ciLibraryRemotes: List<String> = emptyList(),
+    /** 저장소 연결로 만드는 새 앱의 표준 앱 차트 버전 (정확한 값, 차트를 올리면 같이 올린다) */
+    val appChartVersion: String = DEFAULT_APP_CHART_VERSION,
     val poll: Poll = Poll(),
     val ciEngine: ClientCredentials = ClientCredentials(),
     /** 빌드 실행·중단 전용 계정 (ADR 0017) */
@@ -60,5 +62,6 @@ data class DeliveryToolsProperties(
 
     private companion object {
         const val DEFAULT_BUILD_WINDOW = 10
+        const val DEFAULT_APP_CHART_VERSION = "0.1.0"
     }
 }

@@ -185,11 +185,19 @@ class PollDeliveriesUseCaseTest :
 class FakeBuilds(
     private val answer: (TenantId) -> List<CiBuild>,
 ) : CiBuildOutPort {
+    /** Job 이 있는 앱. 기본은 모두 있다 */
+    var jobs: (AppName) -> Boolean = { true }
+
     override fun recentBuilds(
         tenant: TenantId,
         app: AppName,
         limit: Int,
     ) = answer(tenant)
+
+    override fun jobExists(
+        tenant: TenantId,
+        app: AppName,
+    ) = jobs(app)
 }
 
 /** 시험용 이미지 값 포트 */

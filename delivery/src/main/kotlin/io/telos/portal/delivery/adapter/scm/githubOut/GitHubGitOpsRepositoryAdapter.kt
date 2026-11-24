@@ -3,8 +3,11 @@ package io.telos.portal.delivery.adapter.scm.githubOut
 import io.telos.portal.common.http.ToolApiException
 import io.telos.portal.delivery.DeliveryPollEnabled
 import io.telos.portal.delivery.adapter.common.config.DeliveryToolClients
+import io.telos.portal.delivery.application.port.outbound.scm.AppDefinitionOutPort
 import io.telos.portal.delivery.application.port.outbound.scm.DeployedImage
 import io.telos.portal.delivery.application.port.outbound.scm.GitOpsRepositoryOutPort
+import io.telos.portal.delivery.application.port.outbound.scm.Proposal
+import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.DeliveryScope
 import io.telos.portal.delivery.domain.model.GitRepository
@@ -21,7 +24,8 @@ import java.util.concurrent.ConcurrentHashMap
 @DeliveryPollEnabled
 class GitHubGitOpsRepositoryAdapter(
     private val tools: DeliveryToolClients,
-) : GitOpsRepositoryOutPort {
+) : GitOpsRepositoryOutPort,
+    AppDefinitionOutPort {
     private val yaml = YAMLMapper()
     private val installations = ConcurrentHashMap<GitRepository, Long>()
     private val cache = ConcurrentHashMap<String, Cached>()
@@ -100,6 +104,47 @@ class GitHubGitOpsRepositoryAdapter(
         gh.putFile(installation, repository.owner, repository.name, path(scope), branch, content, title, sha)
         return gh.createPullRequest(installation, repository.owner, repository.name, branch, BASE, title, body)
     }
+
+    override fun appDefined(
+        repository: GitRepository,
+        app: AppName,
+    ): Boolean {
+        val installation = requireInstallation(repository)
+        return tools.gitHub.fileSha(installation, repository.owner, repository.name, "apps/$app/app.yaml", BASE) != null
+    }
+
+    override fun proposals(
+        repository: GitRepository,
+        branch: String,
+    ): List<Proposal> =
+        tools.gitHub
+            .pullRequests(requireInstallation(repository), repository.owner, repository.name, branch)
+            .map { Proposal(it.url, it.open, it.merged) }
+
+    override fun deleteBranch(
+        repository: GitRepository,
+        branch: String,
+    ): Boolean = tools.gitHub.deleteBranch(requireInstallation(repository), repository.owner, repository.name, branch)
+
+    override fun propose(
+        repository: GitRepository,
+        branch: String,
+        files: Map<String, String>,
+        title: String,
+        body: String,
+    ): String {
+        val installation = requireInstallation(repository)
+        val gh = tools.gitHub
+        val head =
+            gh.branchHead(installation, repository.owner, repository.name, BASE)
+                ?: throw ToolApiException("GET", "/repos/$repository/git/ref", NOT_FOUND)
+        val commit = gh.createCommit(installation, repository.owner, repository.name, head, files, "$title\n\n$body")
+        gh.createBranch(installation, repository.owner, repository.name, branch, commit)
+        return gh.createPullRequest(installation, repository.owner, repository.name, branch, BASE, title, body)
+    }
+
+    private fun requireInstallation(repository: GitRepository): Long =
+        installation(repository) ?: throw ToolApiException("GET", "/repos/$repository/installation", NOT_FOUND)
 
     private fun path(scope: DeliveryScope) = "apps/${scope.app}/envs/${scope.environment}/values-image.yaml"
 

@@ -9,6 +9,7 @@ import io.telos.portal.delivery.application.port.inbound.rollback.RollbackResult
 import io.telos.portal.delivery.application.port.outbound.cd.SyncStateOutPort
 import io.telos.portal.delivery.application.port.outbound.record.DeliveryRecordOutPort
 import io.telos.portal.delivery.application.port.outbound.scm.GitOpsRepositoryOutPort
+import io.telos.portal.delivery.application.service.support.CommitText
 import io.telos.portal.delivery.application.service.support.PollSettings
 import io.telos.portal.delivery.application.service.support.RollbackPlanner
 import io.telos.portal.delivery.application.service.support.ToolFailures
@@ -42,7 +43,7 @@ class RollbackUseCase(
             tool { gitops.imageFile(app.repository, scope, target.gitops!!.revision) }
                 ?.takeIf { it.contains(sha.value) }
                 ?: throw NoRollbackTargetException("이전 배포의 이미지 값 파일을 찾을 수 없습니다")
-        val who = SAFE_NAME.replace(command.requestedBy, "_").take(MAX_NAME)
+        val who = CommitText.safeName(command.requestedBy)
         val title = "rollback(${scope.app}): ${scope.environment} ${sha.value.take(SHORT)}"
         val body = "요청 ${command.requestId}, 사용자 $who. 이전 배포(소스 ${sha.value})의 이미지 값으로 되돌린다 (Telos 포털)"
         val result =
@@ -71,12 +72,8 @@ class RollbackUseCase(
         val log = LoggerFactory.getLogger(RollbackUseCase::class.java)
         const val WINDOW = 50
         const val SHORT = 7
-        const val MAX_NAME = 64
         const val CONFLICT = 409
         const val UNPROCESSABLE = 422
         const val ROLE = "source-control"
-
-        /** 커밋 메시지에 넣는 사용자 이름은 허용 문자만 (줄바꿈·제어 문자 주입 방지) */
-        val SAFE_NAME = Regex("[^A-Za-z0-9._@-]")
     }
 }

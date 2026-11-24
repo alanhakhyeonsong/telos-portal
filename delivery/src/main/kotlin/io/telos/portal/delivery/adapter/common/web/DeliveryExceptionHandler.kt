@@ -36,6 +36,11 @@ class DeliveryExceptionHandler {
             DeliveryErrorCode.APP_NOT_FOUND -> HttpStatus.NOT_FOUND
             DeliveryErrorCode.NO_ROLLBACK_TARGET -> HttpStatus.CONFLICT
             DeliveryErrorCode.ROLLBACK_CONFLICT -> HttpStatus.CONFLICT
+            DeliveryErrorCode.CONNECT_REQUEST_INVALID -> HttpStatus.BAD_REQUEST
+            DeliveryErrorCode.APP_ALREADY_CONNECTED -> HttpStatus.CONFLICT
+            DeliveryErrorCode.CONNECT_IN_PROGRESS -> HttpStatus.CONFLICT
+            DeliveryErrorCode.GITOPS_REPOSITORY_MISSING -> HttpStatus.CONFLICT
+            DeliveryErrorCode.CONNECTION_NOT_FOUND -> HttpStatus.NOT_FOUND
         }
 
     private companion object {
