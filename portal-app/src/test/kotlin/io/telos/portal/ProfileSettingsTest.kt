@@ -56,7 +56,7 @@ class ProfileSettingsTest {
 
     @Test
     fun `provisioner-local 은 지금까지의 로컬 값 그대로다`() {
-        listOf(arrayOf("local", "provisioner-local"), arrayOf("portal-local", "provisioner")).forEach { profiles ->
+        listOf(arrayOf("local", "provisioner-local"), arrayOf("portal-dev-local", "provisioner")).forEach { profiles ->
             val p = provisioner(environment(*profiles))
             p.clusters shouldBe mapOf("mgmt" to "telos-local-mgmt", "alpha" to "telos-local-alpha")
             p.platformRepo shouldBe "git@github.com:alanhakhyeonsong/telos-gitops.git"
@@ -74,6 +74,29 @@ class ProfileSettingsTest {
             s.knownHosts.lines().first() shouldBe
                 "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
         }
+    }
+
+    @Test
+    fun `로컬 개발 portal-dev-local 은 로컬 값, portal-dev-nhncloud 는 nhncloud 값이고 서로 섞이지 않는다`() {
+        val local = environment("portal-dev-local")
+        delivery(local, "ci-environment") shouldBe "alpha"
+        delivery(local, "management-cluster") shouldBe "mgmt"
+        delivery(local, "keycloak-url") shouldBe "https://sso.telos.internal"
+        local.getProperty("spring.security.oauth2.client.provider.keycloak.issuer-uri") shouldBe "https://sso.telos.internal/realms/telos"
+        runtime(local).clusters shouldBe mapOf("alpha" to "telos-local-alpha")
+        provisioner(environment("portal-dev-local", "provisioner")).clusters shouldBe
+            mapOf("mgmt" to "telos-local-mgmt", "alpha" to "telos-local-alpha")
+
+        val kr1 = environment("portal-dev-nhncloud", "provisioner")
+        delivery(kr1, "ci-environment") shouldBe "alpha-kr1"
+        delivery(kr1, "management-cluster") shouldBe "mgmt-kr1"
+        delivery(kr1, "keycloak-url") shouldBe "https://sso.telos-srep.cloud"
+        kr1.getProperty("spring.security.oauth2.client.provider.keycloak.issuer-uri") shouldBe
+            "https://sso.telos-srep.cloud/realms/telos"
+        kr1.getProperty("springdoc.swagger-ui.enabled") shouldBe "true"
+        runtime(kr1).clusters shouldBe mapOf("alpha-kr1" to "telos-nhncloud-alpha-kr1")
+        provisioner(kr1).clusters shouldBe mapOf("mgmt-kr1" to "telos-nhncloud-mgmt-kr1", "alpha-kr1" to "telos-nhncloud-alpha-kr1")
+        provisioner(kr1).settings.profile shouldBe "nhncloud"
     }
 
     @Test

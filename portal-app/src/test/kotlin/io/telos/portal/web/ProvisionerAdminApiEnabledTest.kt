@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration
 
 /**
  * 인증 없는 관리 API 는 make provision 실행(프로비저너 + admin-api-enabled)에서만 열린다.
- * 포털 BFF 와 함께 프로비저너를 켠 실행(portal-local,provisioner)은 openbao-url 이 있어도 닫힌다 (5-5 P5g)
+ * 포털 BFF 와 함께 프로비저너를 켠 실행(portal-dev-<프로필>,provisioner)은 openbao-url 이 있어도 닫힌다 (5-5 P5g)
  */
 class ProvisionerAdminApiEnabledTest {
     @Configuration(proxyBeanMethods = false)

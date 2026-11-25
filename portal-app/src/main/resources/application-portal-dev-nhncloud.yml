@@ -1,0 +1,12 @@
+# 포털 BFF 로컬 개발 실행: nhncloud 프로필 클러스터 값 (make portal-dev PROFILE=nhncloud, 프로필 portal-dev-nhncloud, N6 계약 D1).
+# 공통 값은 portal-local, 프로비저너 프로필 값은 provisioner-nhncloud 다 (application.yml 프로필 그룹)
+# 공통 파일의 sso.${TELOS_DOMAIN} 에 쓰는 기본 도메인. 환경 변수 TELOS_DOMAIN 이 있으면 그것이 먼저다
+TELOS_DOMAIN: telos-srep.cloud
+telos:
+  portal:
+    delivery:
+      ci-environment: alpha-kr1
+      management-cluster: mgmt-kr1
+    runtime:
+      clusters:
+        alpha-kr1: telos-nhncloud-alpha-kr1

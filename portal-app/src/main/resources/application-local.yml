@@ -1,5 +1,5 @@
 # 프로비저너만 실행한다(make provision). 프로비저너 설정은 프로필 provisioner 이고 application.yml 의 프로필 그룹이 함께 켠다.
-# 인증 없는 관리 API(/internal/provisioner)는 이 실행에서만 연다. BFF 의 DB·세션·로그인 자동 설정은 끈다 (5-5, BFF 는 portal-local 프로필)
+# 인증 없는 관리 API(/internal/provisioner)는 이 실행에서만 연다. BFF 의 DB·세션·로그인 자동 설정은 끈다 (5-5, BFF 는 portal-dev-<프로필> 프로필)
 telos:
   provisioner:
     admin-api-enabled: true

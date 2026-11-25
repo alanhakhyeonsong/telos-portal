@@ -196,7 +196,7 @@ io.telos.portal.<모듈>/
 - 브라우저는 토큰을 갖지 않는다. `portal-api` 가 BFF 로 OIDC 로그인을 맡고 HttpOnly 세션 쿠키만 준다. 상태를 바꾸는 요청에는 CSRF 토큰을 붙인다. 도구 계정·토큰도 브라우저에 내려보내지 않는다(design.md §3.11.5).
 - BE·FE 는 배포 단위가 따로다. FE 가 쓰는 API 를 BE 가 먼저 깨지 않는다(추가는 자유, 제거·의미 변경은 FE 가 옮긴 뒤).
 - 다른 팀 리소스는 404, 자기 팀 리소스에서 권한이 없으면 403 이다. 화면은 둘을 다르게 다룬다(design.md §3.13.5).
-- 실행 모듈 프로필: `portal-mgmt` 는 Management 배포(위 §1), `local` 은 프로비저너만(DB·세션 자동 설정 끔, 관리 API 외 거부, 프로필 그룹으로 `provisioner` 를 함께 켠다), `portal-local` 은 BFF 로컬 개발, `provisioner` 는 프로비저너 공통 도구 설정(`portal-local,provisioner` 로 BFF 와 함께 켤 수 있다. 이때 인증 없는 관리 API 는 닫힌다), `provisioner-<프로필>`(`local`, `nhncloud`)은 클러스터·대조 설정이다(`make provision` 은 `local,provisioner-$TELOS_PROFILE`, `portal-local` 은 `provisioner-local` 을 묶는다, N6 계약). 포털 DB 스키마는 `portal-app` 의 Flyway(`db/migration`)가 소유한다.
+- 실행 모듈 프로필: `portal-mgmt` 는 Management 배포(위 §1), `local` 은 프로비저너만(DB·세션 자동 설정 끔, 관리 API 외 거부, 프로필 그룹으로 `provisioner` 를 함께 켠다), `portal-dev-<프로필>`(`portal-dev-local`, `portal-dev-nhncloud`)은 BFF 로컬 개발이고 공통 값 `portal-local` 과 `provisioner-<프로필>` 을 묶는다(2026-11-25), `provisioner` 는 프로비저너 공통 도구 설정(`portal-dev-<프로필>,provisioner` 로 BFF 와 함께 켤 수 있다. 이때 인증 없는 관리 API 는 닫힌다), `provisioner-<프로필>`(`local`, `nhncloud`)은 클러스터·대조 설정이다(`make provision` 은 `local,provisioner-$TELOS_PROFILE`, N6 계약). 포털 DB 스키마는 `portal-app` 의 Flyway(`db/migration`)가 소유한다.
 
 **구조와 규칙 (P6)**
 
@@ -234,7 +234,7 @@ make provisioner-login             # 머신 신원 준비
 make provision                     # 드라이런 (기본)
 make provision DRY_RUN=false       # 적용
 make verify-provisioner            # 등록, 멱등, 빌드·배포, 테넌트 간 거부
-make portal-dev                    # BFF 로컬 개발 실행 (127.0.0.1:18080, 프로필 portal-local, Ctrl-C 로 끝낸다)
+make portal-dev                    # BFF 로컬 개발 실행 (127.0.0.1:18080, 프로필 portal-dev-<프로필>, Ctrl-C 로 끝낸다. nhncloud 는 PROFILE=nhncloud)
 make portal-dev WEB=true           # FE 개발 서버(127.0.0.1:18080)와 BFF(18081)를 함께 (Vite 가 /api·로그인 경로를 넘긴다)
 make portal-dev PROVISIONER=true   # 대조 실행(운영·팀 관리자 앱 대조)까지 켠다
 
@@ -275,7 +275,7 @@ npm run api:sync                   # BE OpenAPI 문서 → openapi/ 사본, src/
 - 오류 응답 형식은 `portal-app` 의 `ApiErrorFormatTest`(보안·MVC·모듈 경로)와 `PortalErrorControllerTest`(`/error`, MockMvc 는 오류 디스패치를 하지 않는다)가 회귀를 막는다. 새 보안 경로·오류 경로를 더하면 여기에 한 줄을 더한다.
 - 포트 인자가 검증 생성자를 가진 value class(`TenantId`, `CommitSha`)면 MockK `any()` 가 임의 값으로 생성자를 불러 실패한다. 그런 포트는 람다로 답하는 가짜 구현을 쓴다(`PollDeliveriesUseCaseTest` 의 `FakeBuilds`).
 - 시험에서 CSRF 는 spring-security-test 의 `csrf()` 대신 `SpaCsrf.kt` 의 `mvc.xsrf(login)`(실제 쿠키 + 헤더)을 쓴다. `csrf()` 는 공유 CsrfFilter 를 바꿔 두어 뒤 시험의 XSRF 쿠키를 지운다(lessons-log 2026-11-24).
-- 브라우저에서 API 를 볼 때는 `make portal-dev` 로 띄우고 로그인한 뒤 Swagger UI(`/swagger-ui.html`)를 쓴다. 문서·UI 는 `portal-local` 프로필에서만 켜지고(springdoc, 기본 꺼짐), 문서에는 `/api` 경로만 싣는다.
+- 브라우저에서 API 를 볼 때는 `make portal-dev` 로 띄우고 로그인한 뒤 Swagger UI(`/swagger-ui.html`)를 쓴다. 문서·UI 는 `portal-local`(로컬 개발 공통) 프로필에서만 켜지고(springdoc, 기본 꺼짐), 문서에는 `/api` 경로만 싣는다.
 - 빌드 파일·버전 카탈로그를 바꾼 뒤 build-logic 컴파일이 이상하게 실패하면 IDE(VS Code Java 확장)의 Gradle 가져오기와 겹친 것이다. 가져오기가 끝난 뒤 `rm -rf build-logic/build` 와 `--no-build-cache --no-configuration-cache` 로 한 번 빌드한다(lessons-log 2026-11-24).
 - 손으로 API 를 부를 때는 `http/*.http`(IntelliJ HTTP Client)를 쓴다. 세션 쿠키·CSRF 값은 `http/http-client.private.env.json`(git 제외)에 둔다.
 

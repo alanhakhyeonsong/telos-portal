@@ -1,5 +1,7 @@
-# 포털 BFF 로컬 개발 실행 (5-5 P2~P6, 운영자 Mac). 실행 스크립트(telos-platform make portal-dev)가 환경 변수와
+# 포털 BFF 로컬 개발 실행 (5-5 P2~P6, 운영자 Mac)의 공통 값. 실행 스크립트(telos-platform make portal-dev)가 환경 변수와
 # 비밀값 configtree 디렉토리(0600 파일: spring.datasource.password, ...client-secret)를 준다. 비밀값은 이 파일에 두지 않는다
+# 프로필(클러스터) 값은 portal-dev-<프로필>(portal-dev-local, portal-dev-nhncloud)에 두고, 그 프로필이 이 파일과 provisioner-<프로필> 을 묶는다
+# (Management 배포의 portal-deploy + portal-<CLUSTER_ID> 와 같은 방식, 2026-11-25)
 spring:
   config:
     import: "optional:configtree:${TELOS_PORTAL_SECRETS_DIR}/"
@@ -20,7 +22,7 @@ spring:
             scope: [openid, profile, email, groups]
         provider:
           keycloak:
-            issuer-uri: https://sso.telos.internal/realms/telos
+            issuer-uri: https://sso.${TELOS_DOMAIN:telos.internal}/realms/telos
 # Swagger UI http://127.0.0.1:<포트>/swagger-ui.html (로그인 세션으로 본다). Try it out 의 POST 는 XSRF-TOKEN 쿠키를 헤더로 붙인다
 springdoc:
   api-docs:
@@ -50,10 +52,7 @@ telos:
       jenkins-url: ${TELOS_JENKINS_URL}
       argocd-url: ${TELOS_ARGOCD_URL}
       harbor-url: ${TELOS_HARBOR_URL}
-      keycloak-url: https://sso.telos.internal
-      ci-environment: alpha
-      # 빌드가 도는 Management 클러스터 (빌드 리소스 trn:telos:<이 값>:<team>:app/<app>)
-      management-cluster: mgmt
+      keycloak-url: https://sso.${TELOS_DOMAIN:telos.internal}
       ci-branch: main
       # 표준 파이프라인 공유 라이브러리 (빌드의 Git 체크아웃 중 앱 소스가 아닌 것)
       ci-library-remotes:
@@ -63,8 +62,6 @@ telos:
     # 런타임 조회 (5-5 P5d). make portal-dev 가 만든 포털 런타임 조회 SA kubeconfig. 비어 있으면 런타임 조회를 끈다(503 TOOLS_DISABLED)
     runtime:
       kubeconfig: ${TELOS_PORTAL_RUNTIME_KUBECONFIG:}
-      clusters:
-        alpha: telos-local-alpha
     # 로그인 뒤 이동. BE 만 띄우면 /api/me 로 결과를 바로 보고, FE 를 함께 띄우면(make portal-dev WEB=true) FE 첫 화면(/)이다
     post-login-path: ${TELOS_PORTAL_POST_LOGIN_PATH:/api/me}
 # readiness 에 포털 DB 를 넣는다 (DB 가 없으면 트래픽을 받지 않는다)

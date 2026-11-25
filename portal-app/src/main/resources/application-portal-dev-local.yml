@@ -1,0 +1,12 @@
+# 포털 BFF 로컬 개발 실행: local 프로필 클러스터 값 (make portal-dev, 프로필 portal-dev-local).
+# 공통 값은 portal-local, 프로비저너 프로필 값은 provisioner-local 이다 (application.yml 프로필 그룹)
+TELOS_DOMAIN: telos.internal
+telos:
+  portal:
+    delivery:
+      ci-environment: alpha
+      # 빌드가 도는 Management 클러스터 (빌드 리소스 trn:telos:<이 값>:<team>:app/<app>)
+      management-cluster: mgmt
+    runtime:
+      clusters:
+        alpha: telos-local-alpha

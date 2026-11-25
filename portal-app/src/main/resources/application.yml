@@ -14,12 +14,13 @@ spring:
   main:
     banner-mode: off
   # make provision 은 local 로 프로비저너 공통 설정까지 켜고, 프로필 값은 스크립트가 provisioner-<프로필> 로 더한다 (N6 계약).
-  # portal-dev 는 portal-local,provisioner 로 고르고, portal-local(로컬 프로필 전용 BFF)이 provisioner-local 을 묶는다.
+  # portal-dev 는 portal-dev-<프로필>(,provisioner) 로 고르고, 그 프로필이 공통 portal-local 과 provisioner-<프로필> 을 묶는다.
   # Management 배포는 클러스터마다 portal-<Management CLUSTER_ID>(portal-mgmt, portal-mgmt-kr1)이고 공통 값은 portal-deploy 다
   profiles:
     group:
       local: [provisioner]
-      portal-local: [provisioner-local]
+      portal-dev-local: [portal-local, provisioner-local]
+      portal-dev-nhncloud: [portal-local, provisioner-nhncloud]
       portal-mgmt: [portal-deploy]
       portal-mgmt-kr1: [portal-deploy]
 # 로컬 실행은 127.0.0.1 에만 연다 (ADR 0022). 인증·인가 경계는 web/SecurityConfig (5-5 BFF, 프로비저너 관리 API 는 로컬 실행에서만)
