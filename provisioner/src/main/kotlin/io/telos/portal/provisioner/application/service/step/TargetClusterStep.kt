@@ -2,6 +2,7 @@ package io.telos.portal.provisioner.application.service.step
 
 import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.cluster.ClusterOutPort
+import io.telos.portal.provisioner.application.port.outbound.cluster.ResourceRef
 import io.telos.portal.provisioner.application.port.outbound.secrets.SecretsOutPort
 import io.telos.portal.provisioner.application.service.support.Manifests
 import io.telos.portal.provisioner.application.service.support.ProvisionerSettings
@@ -18,6 +19,9 @@ import org.springframework.stereotype.Component
  * - Gateway 리스너 tenant-<t> 와 인증서 (GitOps 저장소가 있는 테넌트만). 인증서는 설정 tenant-tls-source 에 따라
  *   대상 클러스터 cert-manager Certificate(issuer) 또는 OpenBao 에서 받는 ExternalSecret(external) 이다 (N6 계약 D2)
  * 정책 본문은 고정 템플릿이다. 대상 클러스터 승인 정책이 이름·모양을 다시 제한한다.
+ *
+ * 플랫폼 테넌트는 Management 의 포털 서명 검증 정책 telos-verify-portal 의 공개키(spec.attestors)만 맞춘다 (ADR 0027).
+ * 정책 본문은 GitOps(telos-gitops clusters/<mgmt>/portal)가 갖고, 그 공개키는 맞는 개인키가 없는 자리표시라 맞추기 전에는 거부한다.
  */
 @Component
 @ProvisionerEnabled
@@ -58,8 +62,53 @@ class TargetClusterStep(
                 apply(gatewayListener(t), owner = "tenant-$t")
             }
         }
-        return changes.result()
+        val note = if (t == ProvisionerSettings.PLATFORM_TENANT) portalPolicyKey(publicKey, dryRun, changes) else null
+        return changes.result(note)
     }
+
+    /**
+     * Management 포털 검증 정책의 공개키를 Transit cosign-platform 공개키로 맞춘다 (ADR 0027). attestors 는 원자 목록이라 통째로 보낸다.
+     * 정책이 아직 없으면(포털 앱 동기화 전, 포털을 켜지 않은 프로필) 만들지 않고 알린다. 반환값은 단계 결과 메모다
+     */
+    private fun portalPolicyKey(
+        publicKey: String?,
+        dryRun: Boolean,
+        changes: StepChanges,
+    ): String? {
+        val mgmt = settings.managementCluster
+        val what = "$mgmt ImageValidatingPolicy $PORTAL_POLICY 공개키"
+        if (publicKey == null) {
+            changes.created("$what (서명 키 생성 뒤)")
+            return null
+        }
+        if (cluster.get(mgmt, ResourceRef(IVP_API_VERSION, IVP_KIND, PORTAL_POLICY)) == null) {
+            return "$what 건너뜀 (정책이 아직 없다. 포털 앱 동기화 뒤 다시 대조한다)"
+        }
+        changes.record(what, cluster.apply(mgmt, portalPolicyAttestors(publicKey), dryRun))
+        return null
+    }
+
+    /** Management 포털 정책에 보내는 부분 매니페스트. 필드 관리자 telos-provisioner 가 spec.attestors 만 갖는다 */
+    fun portalPolicyAttestors(publicKey: String): Map<String, Any?> =
+        mapOf(
+            "apiVersion" to IVP_API_VERSION,
+            "kind" to IVP_KIND,
+            "metadata" to mapOf("name" to PORTAL_POLICY),
+            "spec" to mapOf("attestors" to cosignAttestors(publicKey)),
+        )
+
+    private fun cosignAttestors(publicKey: String) =
+        listOf(
+            mapOf(
+                "name" to "cosign",
+                "cosign" to
+                    mapOf(
+                        "key" to mapOf("data" to publicKey),
+                        // 키 기반 서명이고 투명성 로그(Rekor)를 쓰지 않는다 (design.md §3.8)
+                        "ctlog" to mapOf("insecureIgnoreTlog" to true),
+                    ),
+            ),
+        )
 
     private fun tenantLabels(t: String) = mapOf(Manifests.TENANT to t, Manifests.MANAGED_BY to Manifests.MANAGER)
 
@@ -135,8 +184,8 @@ class TargetClusterStep(
         publicKey: String,
     ): Map<String, Any?> =
         mapOf(
-            "apiVersion" to "policies.kyverno.io/v1",
-            "kind" to "ImageValidatingPolicy",
+            "apiVersion" to IVP_API_VERSION,
+            "kind" to IVP_KIND,
             "metadata" to Manifests.meta("telos-verify-$t", null, tenantLabels(t)),
             "spec" to
                 mapOf(
@@ -150,18 +199,7 @@ class TargetClusterStep(
                         ),
                     "matchImageReferences" to listOf(mapOf("glob" to "${settings.registryHost}/$t/*")),
                     "credentials" to mapOf("secrets" to listOf("registry-pull-$t")),
-                    "attestors" to
-                        listOf(
-                            mapOf(
-                                "name" to "cosign",
-                                "cosign" to
-                                    mapOf(
-                                        "key" to mapOf("data" to publicKey),
-                                        // 키 기반 서명이고 투명성 로그(Rekor)를 쓰지 않는다 (design.md §3.8)
-                                        "ctlog" to mapOf("insecureIgnoreTlog" to true),
-                                    ),
-                            ),
-                        ),
+                    "attestors" to cosignAttestors(publicKey),
                     "validationConfigurations" to mapOf("mutateDigest" to false, "verifyDigest" to true, "required" to true),
                     "validations" to
                         listOf(
@@ -356,6 +394,11 @@ class TargetClusterStep(
 
     companion object {
         const val KYVERNO_NAMESPACE = "telos-kyverno"
+
+        /** Management 포털 서명 검증 정책 (telos-gitops clusters/<mgmt>/portal/manifests/verify.yaml) */
+        const val PORTAL_POLICY = "telos-verify-portal"
+        private const val IVP_API_VERSION = "policies.kyverno.io/v1"
+        private const val IVP_KIND = "ImageValidatingPolicy"
 
         /** 대상 클러스터 telos-gateway 전용 스토어 (Ansible target_platform_addons, N6 계약 D2) */
         const val GATEWAY_SECRET_STORE = "openbao-gateway"
