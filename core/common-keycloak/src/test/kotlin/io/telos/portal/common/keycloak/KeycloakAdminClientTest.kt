@@ -9,6 +9,7 @@ import com.github.tomakehurst.wiremock.client.WireMock.get
 import com.github.tomakehurst.wiremock.client.WireMock.post
 import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.put
+import com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import io.kotest.matchers.shouldBe
@@ -54,6 +55,17 @@ class KeycloakAdminClientTest {
         )
         client.findTopLevelGroup("tenant-a") shouldBe KeycloakGroup("g1", "tenant-a", "telos-managed tenant=a")
         client.findTopLevelGroup("none") shouldBe null
+    }
+
+    @Test
+    fun `사용자 그룹 소속 추가는 본문 없는 PUT 이고 204 다 (이미 소속이어도 같다)`() {
+        server.stubFor(
+            put("/admin/realms/telos/users/u1/groups/g1")
+                .withHeader("Authorization", equalTo("Bearer at"))
+                .willReturn(aResponse().withStatus(204)),
+        )
+        client.addUserToGroup("u1", "g1")
+        server.verify(putRequestedFor(urlEqualTo("/admin/realms/telos/users/u1/groups/g1")))
     }
 
     @Test

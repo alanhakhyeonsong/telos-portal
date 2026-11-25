@@ -9,9 +9,13 @@ import io.mockk.mockk
 import io.mockk.verify
 import io.telos.portal.provisioner.application.port.outbound.cluster.ApplyOutcome
 import io.telos.portal.provisioner.application.port.outbound.cluster.ClusterOutPort
+import io.telos.portal.provisioner.application.port.outbound.cluster.ResourceRef
+import io.telos.portal.provisioner.application.port.outbound.identity.IdentityOutPort
+import io.telos.portal.provisioner.application.port.outbound.identity.TeamGroup
 import io.telos.portal.provisioner.application.port.outbound.scm.ScmRepository
 import io.telos.portal.provisioner.application.port.outbound.secrets.SecretsOutPort
 import io.telos.portal.provisioner.application.service.step.CiPipelineStep
+import io.telos.portal.provisioner.application.service.step.IdentityStep
 import io.telos.portal.provisioner.application.service.step.TargetClusterStep
 import io.telos.portal.provisioner.application.service.support.ProvisionerSettings
 import io.telos.portal.provisioner.domain.exception.ProvisionerErrorCode
@@ -156,6 +160,101 @@ class PlatformStepsTest {
         result.outcome shouldBe ReconcileOutcome.CREATED
         result.detail!! shouldContain "서명 키 생성 뒤"
         kinds(applied) shouldBe listOf("ClusterSecretStore", "ExternalSecret")
+    }
+
+    private val platform =
+        TenantSpec(
+            TenantId("platform"),
+            "git@github.com:o/telos-gitops-platform.git",
+            targetClusters = listOf("mgmt", "mgmt-kr1"),
+        )
+    private val portalPolicy = ResourceRef("policies.kyverno.io/v1", "ImageValidatingPolicy", "telos-verify-portal")
+
+    @Test
+    fun `플랫폼 테넌트 - Management 포털 검증 정책은 공개키(spec attestors)만 보낸다 (ADR 0027)`() {
+        val cluster = mockk<ClusterOutPort>()
+        val secrets = mockk<SecretsOutPort>()
+        val applied = mutableListOf<Map<String, Any?>>()
+        every { secrets.signingPublicKey("cosign-platform") } returns "PEM"
+        every { cluster.get("mgmt", portalPolicy) } returns mapOf("kind" to "ImageValidatingPolicy")
+        every { cluster.apply("mgmt", capture(applied), false, null) } returns ApplyOutcome.UPDATED
+        val result = TargetClusterStep(cluster, secrets, settings).run(platform, false)
+        result.outcome shouldBe ReconcileOutcome.UPDATED
+        result.detail!! shouldContain "telos-verify-portal 공개키"
+        // 대상 클러스터 테넌트 오브젝트는 만들지 않는다 (플랫폼 테넌트의 대상은 Management 뿐)
+        applied.size shouldBe 1
+        applied[0] shouldBe
+            mapOf(
+                "apiVersion" to "policies.kyverno.io/v1",
+                "kind" to "ImageValidatingPolicy",
+                "metadata" to mapOf("name" to "telos-verify-portal"),
+                "spec" to
+                    mapOf(
+                        "attestors" to
+                            listOf(
+                                mapOf(
+                                    "name" to "cosign",
+                                    "cosign" to mapOf("key" to mapOf("data" to "PEM"), "ctlog" to mapOf("insecureIgnoreTlog" to true)),
+                                ),
+                            ),
+                    ),
+            )
+    }
+
+    @Test
+    fun `플랫폼 테넌트 - 포털 정책이 아직 없으면 만들지 않고 알린다, 서명 키가 없으면(드라이런) 보고만`() {
+        val cluster = mockk<ClusterOutPort>()
+        val secrets = mockk<SecretsOutPort>()
+        every { secrets.signingPublicKey("cosign-platform") } returns "PEM"
+        every { cluster.get("mgmt", portalPolicy) } returns null
+        val absent = TargetClusterStep(cluster, secrets, settings).run(platform, false)
+        absent.outcome shouldBe ReconcileOutcome.UNCHANGED
+        absent.detail!! shouldContain "건너뜀"
+        verify(exactly = 0) { cluster.apply(any(), any(), any(), any()) }
+
+        every { secrets.signingPublicKey("cosign-platform") } returns null
+        val noKey = TargetClusterStep(cluster, secrets, settings).run(platform, true)
+        noKey.outcome shouldBe ReconcileOutcome.CREATED
+        noKey.detail!! shouldContain "서명 키 생성 뒤"
+        verify(exactly = 1) { cluster.get(any(), any()) }
+    }
+
+    private val opA = "11111111-1111-1111-1111-111111111111"
+    private val opB = "22222222-2222-2222-2222-222222222222"
+    private val withOperators = settings.copy(operatorTeams = mapOf(opA to listOf("platform"), opB to listOf("team-a", "platform")))
+
+    @Test
+    fun `신원 - 그룹을 만들 때 그 팀 운영자 소속도 넣고 생성으로 보고한다 (2026-11-25 결정)`() {
+        val identity = mockk<IdentityOutPort>(relaxUnitFun = true)
+        val created = TeamGroup("g1", "tenant-platform", "telos-managed tenant=platform")
+        every { identity.findGroup("tenant-platform") } returns null
+        every { identity.createGroup("tenant-platform", "telos-managed tenant=platform") } returns created
+        val result = IdentityStep(identity, withOperators).run(platform, false)
+        result.outcome shouldBe ReconcileOutcome.CREATED
+        result.detail!! shouldContain "운영자 소속 2명"
+        verify { identity.addMember(created, opA) }
+        verify { identity.addMember(created, opB) }
+    }
+
+    @Test
+    fun `신원 - 있는 그룹은 운영자 소속을 멱등으로 넣고 변경으로 보고하지 않는다, 다른 팀 운영자는 넣지 않는다`() {
+        val identity = mockk<IdentityOutPort>(relaxUnitFun = true)
+        val group = TeamGroup("g2", "tenant-team-a", "telos-managed tenant=team-a")
+        every { identity.findGroup("tenant-team-a") } returns group
+        IdentityStep(identity, withOperators).run(tenant, false).outcome shouldBe ReconcileOutcome.UNCHANGED
+        verify(exactly = 1) { identity.addMember(group, opB) }
+        verify(exactly = 0) { identity.addMember(group, opA) }
+    }
+
+    @Test
+    fun `신원 - 드라이런은 그룹을 만들지도 소속을 넣지도 않고 보고만 한다`() {
+        val identity = mockk<IdentityOutPort>()
+        every { identity.findGroup("tenant-platform") } returns null
+        val result = IdentityStep(identity, withOperators).run(platform, true)
+        result.outcome shouldBe ReconcileOutcome.CREATED
+        result.detail!! shouldContain "운영자 소속 2명"
+        verify(exactly = 0) { identity.createGroup(any(), any()) }
+        verify(exactly = 0) { identity.addMember(any(), any()) }
     }
 
     private val app = AppSpec(TenantId("team-a"), AppName("web"), listOf("team-a"), listOf("alpha"), "git@github.com:o/web-src.git")

@@ -16,4 +16,13 @@ interface IdentityOutPort {
         group: TeamGroup,
         description: String,
     )
+
+    /**
+     * 사용자(ID)를 그룹에 넣는다. 이미 소속이면 아무것도 바뀌지 않는다(멱등).
+     * 프로비저너 신원은 사용자·구성원을 읽지 못하므로 현재 소속을 확인하지 않고 넣는다. 도구 호출 실패는 ToolApiException
+     */
+    fun addMember(
+        group: TeamGroup,
+        userId: String,
+    )
 }

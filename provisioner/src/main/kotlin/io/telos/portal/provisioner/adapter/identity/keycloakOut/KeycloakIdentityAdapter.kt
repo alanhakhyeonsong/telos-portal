@@ -23,4 +23,9 @@ class KeycloakIdentityAdapter(
         group: TeamGroup,
         description: String,
     ) = client.updateGroupDescription(KeycloakGroup(group.id, group.name, group.description), description)
+
+    override fun addMember(
+        group: TeamGroup,
+        userId: String,
+    ) = client.addUserToGroup(userId, group.id)
 }

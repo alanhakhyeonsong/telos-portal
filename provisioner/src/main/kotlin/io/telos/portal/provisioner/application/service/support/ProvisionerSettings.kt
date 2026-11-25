@@ -54,7 +54,15 @@ data class ProvisionerSettings(
     val portalRuntimeServiceAccount: String = "telos-portal-runtime",
     /** 대상 클러스터 테넌트 와일드카드 인증서를 어디서 얻는가 (N6 계약 D2). local 은 ISSUER, nhncloud 는 EXTERNAL */
     val tenantTlsSource: TenantTlsSource = TenantTlsSource.ISSUER,
+    /**
+     * 운영자 팀 소속 원하는 상태: Keycloak 사용자 ID → 테넌트 ID 목록 (2026-11-25 결정).
+     * 원본은 telos-platform profiles/<프로필>/operators.yaml 의 teams 이고, Ansible 이 사용자 ID 로 바꿔 KV platform/provisioner/operator-teams 에 둔다
+     */
+    val operatorTeams: Map<String, List<String>> = emptyMap(),
 ) {
+    /** 이 테넌트 팀 그룹에 넣을 운영자 사용자 ID */
+    fun operatorsOf(tenant: TenantSpec): List<String> = operatorTeams.filterValues { tenant.id.value in it }.keys.sorted()
+
     val appsDomain: String get() = "apps.$domain"
     val openbaoServer: String get() = "https://openbao.ops.$domain"
 

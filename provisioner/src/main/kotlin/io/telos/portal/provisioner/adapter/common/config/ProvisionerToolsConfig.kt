@@ -64,7 +64,10 @@ class ProvisionerToolsConfig {
         ClusterClients(props.clusters.mapValues { (_, context) -> ClusterClient.fromKubeconfig(props.kubeconfig, context) })
 
     @Bean
-    fun provisionerSettings(props: ProvisionerToolsProperties): ProvisionerSettings {
+    fun provisionerSettings(
+        props: ProvisionerToolsProperties,
+        openBao: OpenBaoClient,
+    ): ProvisionerSettings {
         val s = props.settings
         // 프로필별 파일(application-provisioner-<프로필>.yml)을 켜지 않으면 클러스터 값이 비거나 어긋난다. 기동에서 멈춘다
         require(s.profile.isNotBlank()) { "telos.provisioner.settings.profile 이 비었다 (프로필 provisioner-<프로필> 을 켰는지 확인)" }
@@ -86,12 +89,27 @@ class ProvisionerToolsConfig {
             imageVerifyAction = s.imageVerifyAction,
             sbomVerifyAction = s.sbomVerifyAction,
             tenantTlsSource = s.tenantTlsSource,
+            operatorTeams = operatorTeams(openBao),
         )
     }
+
+    /** KV platform/provisioner/operator-teams: 키 = Keycloak 사용자 ID, 값 = 쉼표로 이은 테넌트 ID. 없으면 소속을 다루지 않는다 */
+    private fun operatorTeams(openBao: OpenBaoClient): Map<String, List<String>> =
+        (openBao.kvRead("platform/provisioner/operator-teams") ?: emptyMap()).mapValues { (userId, teams) ->
+            require(USER_ID.matches(userId)) { "kv/platform/provisioner/operator-teams 의 키가 사용자 ID 형식이 아니다" }
+            teams.split(',').map { it.trim() }.filter { it.isNotEmpty() }.onEach {
+                require(TENANT.matches(it)) { "kv/platform/provisioner/operator-teams 의 테넌트 ID 형식이 아니다: $it" }
+            }
+        }
 
     private fun credentials(
         openBao: OpenBaoClient,
         role: String,
     ): Map<String, String> =
         requireNotNull(openBao.kvRead("platform/provisioner/$role")) { "kv/platform/provisioner/$role 가 없다 (make configure)" }
+
+    private companion object {
+        val USER_ID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+        val TENANT = Regex("^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
+    }
 }

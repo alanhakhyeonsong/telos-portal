@@ -67,6 +67,17 @@ class KeycloakAdminClient(
         admin.send("PUT", "/groups/${JsonHttp.encode(group.id)}", mapOf("name" to group.name, "description" to description))
     }
 
+    /**
+     * 사용자를 그룹에 넣는다. 이미 소속이어도 204 다(멱등). 2026-11-25 실측: 프로비저너 신원은 사용자·구성원 조회가 403 이고
+     * (Users view 없음) 소속 추가(Users manage-group-membership + Groups manage-membership)만 된다
+     */
+    fun addUserToGroup(
+        userId: String,
+        groupId: String,
+    ) {
+        admin.send("PUT", "/users/${JsonHttp.encode(userId)}/groups/${JsonHttp.encode(groupId)}")
+    }
+
     override fun toString(): String = "KeycloakAdminClient(realm=$realm, clientId=$clientId, secret=<REDACTED>)"
 
     private companion object {
