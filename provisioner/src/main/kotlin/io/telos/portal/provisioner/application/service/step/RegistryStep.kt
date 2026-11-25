@@ -16,7 +16,7 @@ import java.time.Clock
 import java.util.Base64
 
 /**
- * 레지스트리 프로젝트, 불변 규칙, 운영자 그룹 멤버, robot ci-push·pull 과 그 KV (design.md §3.14.1).
+ * 레지스트리 프로젝트, push 때 취약점 스캔(ADR 0029, 표시만), 불변 규칙, 운영자 그룹 멤버, robot ci-push·pull 과 그 KV (design.md §3.14.1).
  * KV 모양은 소비자 계약이다: ci-push 는 username·password, pull 은 .dockerconfigjson.
  * robot 은 KV 자격 증명과 이름이 맞으면 건드리지 않는다. 없거나 만료가 가까우면 지우고 다시 만든다(수정 권한을 주지 않았다)
  */
@@ -40,6 +40,10 @@ class RegistryStep(
                 if (dryRun) return changes.result("프로젝트가 없어 나머지는 생성 예정")
                 registry.createProject(name)
             }
+        if (!registry.scanOnPush(project)) {
+            if (!dryRun) registry.enableScanOnPush(project)
+            changes.updated("push 때 취약점 스캔")
+        }
         if (settings.immutableTagPattern !in registry.immutableTagPatterns(project)) {
             if (!dryRun) registry.addImmutableTagRule(project, settings.immutableTagPattern)
             changes.created("불변 규칙 ${settings.immutableTagPattern}")

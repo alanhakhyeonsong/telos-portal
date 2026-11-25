@@ -1,6 +1,7 @@
 package io.telos.portal.provisioner.adapter.registry.harborOut
 
 import io.telos.portal.common.harbor.HarborClient
+import io.telos.portal.common.harbor.HarborMetadata
 import io.telos.portal.common.harbor.HarborRobot
 import io.telos.portal.provisioner.ProvisionerEnabled
 import io.telos.portal.provisioner.application.port.outbound.registry.ContainerRegistryOutPort
@@ -22,6 +23,10 @@ class HarborContainerRegistryAdapter(
 
     override fun createProject(name: String): RegistryProject =
         client.createProject(name).let { RegistryProject(it.id, it.name, it.public) }
+
+    override fun scanOnPush(project: RegistryProject): Boolean = client.projectMetadata(project.name)[HarborMetadata.AUTO_SCAN] == "true"
+
+    override fun enableScanOnPush(project: RegistryProject) = client.setProjectMetadata(project.name, HarborMetadata.AUTO_SCAN, "true")
 
     override fun immutableTagPatterns(project: RegistryProject): List<String> = client.immutableTagPatterns(project.name)
 

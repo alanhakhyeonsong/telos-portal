@@ -76,6 +76,7 @@ class ReconcileStepsTest {
         val registry = mockk<ContainerRegistryOutPort>(relaxed = true)
         val secrets = mockk<SecretsOutPort>(relaxed = true)
         every { registry.findProject("team-a") } returns project
+        every { registry.scanOnPush(project) } returns true
         every { registry.immutableTagPatterns(project) } returns listOf("*-*-*")
         every { registry.listGroupMembers(project) } returns
             listOf(GroupMember(1, "telos-viewers", MemberRole.LIMITED_GUEST), GroupMember(2, "telos-operators", MemberRole.GUEST))
@@ -123,6 +124,24 @@ class ReconcileStepsTest {
         every { registry.findProject("team-a") } returns null
         RegistryStep(registry, mockk(relaxed = true), settings, clock).run(tenant, dryRun = true).outcome shouldBe ReconcileOutcome.CREATED
         verify(exactly = 0) { registry.createProject(any()) }
+    }
+
+    @Test
+    fun `레지스트리 - push 때 취약점 스캔이 꺼져 있으면 켜고 UPDATED`() {
+        val (registry, secrets) = registryWithEverything()
+        every { registry.scanOnPush(project) } returns false
+        val result = RegistryStep(registry, secrets, settings, clock).run(tenant, dryRun = false)
+        result.outcome shouldBe ReconcileOutcome.UPDATED
+        result.detail!! shouldContain "취약점 스캔"
+        verify(exactly = 1) { registry.enableScanOnPush(project) }
+    }
+
+    @Test
+    fun `레지스트리 - 드라이런은 꺼진 취약점 스캔을 보고만 하고 켜지 않는다`() {
+        val (registry, secrets) = registryWithEverything()
+        every { registry.scanOnPush(project) } returns false
+        RegistryStep(registry, secrets, settings, clock).run(tenant, dryRun = true).outcome shouldBe ReconcileOutcome.UPDATED
+        verify(exactly = 0) { registry.enableScanOnPush(any()) }
     }
 
     @Test

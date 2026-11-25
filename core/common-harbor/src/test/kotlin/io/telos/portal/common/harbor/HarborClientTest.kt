@@ -10,6 +10,7 @@ import com.github.tomakehurst.wiremock.client.WireMock.get
 import com.github.tomakehurst.wiremock.client.WireMock.post
 import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.put
+import com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import io.kotest.assertions.throwables.shouldThrow
@@ -52,10 +53,10 @@ class HarborClientTest {
     }
 
     @Test
-    fun `프로젝트 생성은 private 이고 만든 뒤 조회한다`() {
+    fun `프로젝트 생성은 private 에 push 때 취약점 스캔을 켜고 만든 뒤 조회한다`() {
         server.stubFor(
             post("/api/v2.0/projects")
-                .withRequestBody(equalToJson("""{"project_name":"team-a","metadata":{"public":"false"}}"""))
+                .withRequestBody(equalToJson("""{"project_name":"team-a","metadata":{"public":"false","auto_scan":"true"}}"""))
                 .willReturn(aResponse().withStatus(201)),
         )
         server.stubFor(
@@ -109,6 +110,37 @@ class HarborClientTest {
             ).willReturn(aResponse().withStatus(403).withBody("""{"errors":[{"message":"permission scope is invalid"}]}""")),
         )
         shouldThrow<ToolApiException> { client.createProjectRobot("team-a", "ci-push", setOf("push", "pull"), 90, "d") }.status shouldBe 403
+    }
+
+    @Test
+    fun `메타데이터가 없는 키는 POST 로 만든다 (없는 키 PUT 은 200 이지만 바뀌지 않는다, 2026-11-25 실측)`() {
+        server.stubFor(
+            get("/api/v2.0/projects/team-a/metadatas/")
+                .withHeader("X-Is-Resource-Name", equalTo("true"))
+                .willReturn(aResponse().withBody("""{"public":"false"}""")),
+        )
+        server.stubFor(post("/api/v2.0/projects/team-a/metadatas/").willReturn(aResponse()))
+        client.projectMetadata("team-a") shouldBe mapOf("public" to "false")
+        client.setProjectMetadata("team-a", HarborMetadata.AUTO_SCAN, "true")
+        server.verify(
+            postRequestedFor(urlEqualTo("/api/v2.0/projects/team-a/metadatas/")).withRequestBody(equalToJson("""{"auto_scan":"true"}""")),
+        )
+        server.verify(0, putRequestedFor(urlEqualTo("/api/v2.0/projects/team-a/metadatas/auto_scan")))
+    }
+
+    @Test
+    fun `메타데이터가 있는 키는 PUT 으로 바꾼다 (있는 키 POST 는 409)`() {
+        server.stubFor(
+            get("/api/v2.0/projects/team-a/metadatas/").willReturn(aResponse().withBody("""{"public":"false","auto_scan":"false"}""")),
+        )
+        server.stubFor(put("/api/v2.0/projects/team-a/metadatas/auto_scan").willReturn(aResponse()))
+        client.setProjectMetadata("team-a", HarborMetadata.AUTO_SCAN, "true")
+        server.verify(
+            putRequestedFor(
+                urlEqualTo("/api/v2.0/projects/team-a/metadatas/auto_scan"),
+            ).withRequestBody(equalToJson("""{"auto_scan":"true"}""")),
+        )
+        server.verify(0, postRequestedFor(urlEqualTo("/api/v2.0/projects/team-a/metadatas/")))
     }
 
     @Test

@@ -8,6 +8,12 @@ interface ContainerRegistryOutPort {
     /** 프로젝트를 만든다. 공개 여부는 구현이 정하고 결과의 public 으로 알린다 */
     fun createProject(name: String): RegistryProject
 
+    /** push 때 취약점 스캔이 켜져 있으면 true. 설정이 없으면 false (design.md §3.8, ADR 0029) */
+    fun scanOnPush(project: RegistryProject): Boolean
+
+    /** push 때 취약점 스캔을 켠다. 이미 켜져 있어도 실패하지 않는다. 차단(취약점 등급 기준 pull 거부)은 켜지 않는다 */
+    fun enableScanOnPush(project: RegistryProject)
+
     /** 프로젝트에 걸린 불변 태그 규칙의 태그 패턴 */
     fun immutableTagPatterns(project: RegistryProject): List<String>
 

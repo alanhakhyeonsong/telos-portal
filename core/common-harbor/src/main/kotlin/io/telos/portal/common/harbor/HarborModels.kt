@@ -56,3 +56,9 @@ data class HarborVulnerabilities(
     val low: Int,
     val total: Int,
 )
+
+/** 프로젝트 메타데이터 키 (Harbor v2.16.0, 값은 문자열 "true"·"false") */
+object HarborMetadata {
+    /** push 때 취약점 스캔 (ADR 0029) */
+    const val AUTO_SCAN = "auto_scan"
+}

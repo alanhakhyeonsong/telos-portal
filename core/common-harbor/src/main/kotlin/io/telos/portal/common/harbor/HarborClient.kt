@@ -35,9 +35,41 @@ class HarborClient(
                 )
             }
 
+    /** private, push 때 취약점 스캔(auto_scan, ADR 0029) 으로 만든다 */
     fun createProject(name: String): HarborProject {
-        http.send("POST", "/projects", mapOf("project_name" to name, "metadata" to mapOf("public" to "false")))
+        http.send(
+            "POST",
+            "/projects",
+            mapOf(
+                "project_name" to name,
+                "metadata" to mapOf("public" to "false", HarborMetadata.AUTO_SCAN to "true"),
+            ),
+        )
         return requireNotNull(findProject(name)) { "생성한 프로젝트를 조회하지 못했다: $name" }
+    }
+
+    /** 프로젝트 메타데이터 (metadata:list). 목록 조회(with_detail=false)에는 메타데이터가 없어 따로 읽는다 */
+    fun projectMetadata(project: String): Map<String, String> =
+        http
+            .send("GET", "/projects/${enc(project)}/metadatas/", extra = BY_NAME)
+            .json()
+            .properties()
+            .associate { (key, value) -> key to value.asString() }
+
+    /**
+     * 메타데이터 값 하나를 맞춘다. 2026-11-25 실측(v2.16.0): 없는 키에 PUT 은 200 이지만 아무것도 바꾸지 않고,
+     * 있는 키에 POST 는 409 다. 그래서 지금 값이 있는지 보고 POST(생성)·PUT(수정)을 고른다
+     */
+    fun setProjectMetadata(
+        project: String,
+        key: String,
+        value: String,
+    ) {
+        if (key in projectMetadata(project)) {
+            http.send("PUT", "/projects/${enc(project)}/metadatas/${enc(key)}", mapOf(key to value), extra = BY_NAME)
+        } else {
+            http.send("POST", "/projects/${enc(project)}/metadatas/", mapOf(key to value), extra = BY_NAME)
+        }
     }
 
     fun immutableTagPatterns(project: String): List<String> =
