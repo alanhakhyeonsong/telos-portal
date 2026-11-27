@@ -21,6 +21,7 @@ import java.time.Clock
 /**
  * Argo CD Application → 앱 동기화 상태 (2026-11-24 실측). 대상은 프로비저너가 만든 테넌트 앱(라벨 telos.io/tenant, app, cluster-id)이다.
  * 값 파일 저장소는 ref=values 소스이고, 그 리비전은 같은 자리의 status.sync.revisions 다.
+ * 그 자리에 리비전이 없으면(첫 빌드 전이라 values-image 가 없어 한 번도 비교·동기화하지 못함, 2026-11-28 실측) 배포 전 상태로 포함한다(revision null).
  * 동기화 작업이 Failed·Error 로 끝났으면 실패로 본다. 라벨 telos.io/deploy-env("true"·"false")는 자동 배포 환경 표시다(없거나 다른 값이면 null)
  */
 @Component
@@ -56,12 +57,16 @@ class ArgoCdSyncStateAdapter(
         val app = a.labels[APP_LABEL] ?: return null
         val env = a.labels[CLUSTER_LABEL] ?: return null
         val index = a.sources.indexOfFirst { it.ref == VALUES_REF }
-        if (index < 0 || index >= a.syncRevisions.size) return null
+        if (index < 0) return null
         val repository = repository(a.sources[index].repoUrl) ?: return null
         return AppSyncState(
             scope = DeliveryScope(TenantId(tenant), AppName(app), EnvironmentId(env)),
             repository = repository,
-            revision = CommitSha(a.syncRevisions[index]),
+            revision =
+                a.syncRevisions
+                    .getOrNull(index)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(::CommitSha),
             sync =
                 when (a.syncStatus) {
                     "Synced" -> SyncStatus.SYNCED

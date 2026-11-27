@@ -175,7 +175,7 @@ class GitHubAppClient(
         return if (r.status == NOT_FOUND) null else r.json()["object"]["sha"].asString()
     }
 
-    /** 브랜치를 만든다. 이미 있으면 GitHub 가 422 (ToolApiException). 모양은 문서 기준(라이브 미검증) */
+    /** 브랜치를 만든다. 이미 있으면 GitHub 가 422 (ToolApiException). 2026-11-28 실측(팀 등록 브랜치 portal/register-tenant-<id>), 이미 있는 경우의 422 는 문서 기준 */
     fun createBranch(
         installationId: Long,
         owner: String,
@@ -211,7 +211,7 @@ class GitHubAppClient(
             ).json()["html_url"]
             .asString()
 
-    /** PR 을 만들고 번호·주소를 준다(팀 등록 응답에 PR 번호가 필요하다). 모양은 문서 기준(라이브 미검증, 2026-11-28) */
+    /** PR 을 만들고 번호·주소를 준다(팀 등록 응답에 PR 번호가 필요하다). 2026-11-28 실측(작성자 app/telos-portal-nhncloud) */
     fun openPullRequest(
         installationId: Long,
         owner: String,
@@ -272,7 +272,7 @@ class GitHubAppClient(
 
     /**
      * parent 커밋 위에 파일 여러 개를 더하거나 바꾸는 커밋 하나를 만들고 SHA 를 준다(git data API: 커밋의 tree → 새 tree → 새 커밋).
-     * 브랜치는 움직이지 않는다(createBranch 로 가리킨다). 모양은 GitHub REST 문서 기준(라이브 미검증, 2026-11-24)
+     * 브랜치는 움직이지 않는다(createBranch 로 가리킨다). 2026-11-28 실측(팀 등록 커밋 1개·파일 2개)
      */
     fun createCommit(
         installationId: Long,

@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * 플랫폼 카탈로그 어댑터 (ADR 0032). 쓰기 경계(등록 브랜치만, 두 경로만, main 직접 커밋·병합 없음)와 읽기 모양을 고정한다.
- * GitHub 쓰기 API 모양은 문서 기준이다(라이브 미검증, 2026-11-28)
+ * 등록 PR 을 여는 쓰기 경로(커밋 → 브랜치 → PR)는 2026-11-28 실측이고, 브랜치 지우기는 문서 기준이다(라이브 미검증)
  */
 class GitHubPlatformCatalogAdapterTest {
     private val server = WireMockServer(options().dynamicPort())

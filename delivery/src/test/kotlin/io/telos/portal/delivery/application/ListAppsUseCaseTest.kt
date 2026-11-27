@@ -27,10 +27,11 @@ class ListAppsUseCaseTest :
             tenant: String,
             app: String,
             env: String,
+            revision: CommitSha? = CommitSha("9".repeat(40)),
         ) = AppSyncState(
             DeliveryScope(TenantId(tenant), AppName(app), EnvironmentId(env)),
             GitRepository("o", "telos-gitops-$tenant"),
-            CommitSha("9".repeat(40)),
+            revision,
             SyncStatus.SYNCED,
             HealthStatus.HEALTHY,
             false,
@@ -46,6 +47,7 @@ class ListAppsUseCaseTest :
                         state("team-a", "api", "alpha"),
                         state("team-a", "hidden", "alpha"),
                         state("team-b", "api", "alpha"),
+                        state("team-c", "gopher-api", "alpha", revision = null),
                     )
 
                 override fun application(name: String): AppSyncState? = null
@@ -84,6 +86,27 @@ class ListAppsUseCaseTest :
                         .single()
                         .key.app.value shouldBe "web"
                     second.next.shouldBeNull()
+                }
+            }
+        }
+
+        Given("team-c 앱은 첫 빌드 전이라 동기화 리비전이 없다") {
+            When("읽으면") {
+                val page = useCase.list(ListAppsQuery(setOf(TenantId("team-c")), { true }, 20, null))
+                Then("목록에서 빼지 않고 배포 전으로 표시한다") {
+                    val env =
+                        page.items
+                            .single()
+                            .environments
+                            .single()
+                    env.environment.value shouldBe "alpha"
+                    env.awaitingFirstDeploy shouldBe true
+                }
+            }
+            When("리비전이 있는 앱(대조군)을 읽으면") {
+                val page = useCase.list(ListAppsQuery(teamA, { true }, 20, null))
+                Then("배포 전이 아니다") {
+                    page.items.flatMap { it.environments }.none { it.awaitingFirstDeploy } shouldBe true
                 }
             }
         }

@@ -13,7 +13,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/** 빌드 영역 = Application build-<id> (Application 응답 모양은 2026-11-24 실측과 같다, build-<id> 자체는 라이브 미검증) */
+/** 빌드 영역 = Application build-<id> (Application 응답 모양은 2026-11-24 실측과 같다, build-<id> 조회는 2026-11-28 실측) */
 class ArgoCdBuildAreaAdapterTest {
     private val server = WireMockServer(options().dynamicPort())
 

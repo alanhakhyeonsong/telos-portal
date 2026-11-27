@@ -40,6 +40,7 @@ export function AppDetailPage() {
   const env = environments.includes(params.get('env') ?? '') ? (params.get('env') as string) : environments[0]
   const envTrn = env ? trn.envApp(stages, env, team, app) : ''
   const deployEnv = entry?.environments.find((e) => e.environment === env)?.deployEnv ?? false
+  const awaitingFirstDeploy = entry?.environments.find((e) => e.environment === env)?.awaitingFirstDeploy ?? false
   const p = permissions.data
   const tabs: TabItem[] = [
     ...(env && any(p, READ.deliveries, envTrn) ? [{ value: 'deliveries', label: '배포' }] : []),
@@ -65,7 +66,7 @@ export function AppDetailPage() {
   if (!entry) return <NotFoundPage title="앱을 찾을 수 없어요" />
 
   const current = entry.environments.find((e) => e.environment === env)
-  const view = current && environmentView(current.syncStatus, current.healthStatus)
+  const view = current && environmentView(current.syncStatus, current.healthStatus, current.awaitingFirstDeploy)
   const scope = { team, app }
 
   return (
@@ -93,7 +94,7 @@ export function AppDetailPage() {
             value={env ?? ''}
             onChange={(value) => update({ env: value })}
             options={entry.environments.map((e) => {
-              const v = environmentView(e.syncStatus, e.healthStatus)
+              const v = environmentView(e.syncStatus, e.healthStatus, e.awaitingFirstDeploy)
               return { value: e.environment, label: <><StatusDot tone={v.tone} label={v.label} />{e.environment}</> }
             })}
           />
@@ -110,7 +111,14 @@ export function AppDetailPage() {
         <Tabs label="앱 정보" value={tab} onValueChange={(value) => update({ tab: value })} items={tabs}>
           {env && (
             <TabPanel value="deliveries">
-              <DeliveriesTab scope={scope} environment={env} deployEnv={deployEnv} permissions={p} />
+              <DeliveriesTab
+                scope={scope}
+                environment={env}
+                deployEnv={deployEnv}
+                awaitingFirstDeploy={awaitingFirstDeploy}
+                permissions={p}
+                onOpenBuilds={tabs.some((t) => t.value === 'builds') ? () => update({ tab: 'builds' }) : undefined}
+              />
             </TabPanel>
           )}
           <TabPanel value="builds">

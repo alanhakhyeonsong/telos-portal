@@ -11,8 +11,11 @@ data class AppSyncState(
     val scope: DeliveryScope,
     /** 값 파일을 읽는 테넌트 GitOps 저장소 */
     val repository: GitRepository,
-    /** GitOps 도구가 비교·동기화한 그 저장소 커밋 */
-    val revision: CommitSha,
+    /**
+     * GitOps 도구가 비교·동기화한 그 저장소 커밋. 아직 한 번도 비교하지 못했으면 null 이다(배포 전).
+     * 첫 빌드 전에는 값 저장소에 values-image 가 없어 동기화가 되지 않는다(2026-11-28 실측)
+     */
+    val revision: CommitSha?,
     val sync: SyncStatus,
     val health: HealthStatus,
     /** 마지막 동기화 작업이 실패했다 */

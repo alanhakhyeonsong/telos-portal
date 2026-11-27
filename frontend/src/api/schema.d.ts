@@ -935,6 +935,7 @@ export interface components {
             syncStatus: string;
             healthStatus: string;
             deployEnv: boolean;
+            awaitingFirstDeploy: boolean;
         };
         AppResponse: {
             tenant: string;

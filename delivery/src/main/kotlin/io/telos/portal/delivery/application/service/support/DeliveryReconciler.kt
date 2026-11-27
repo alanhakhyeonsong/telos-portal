@@ -9,6 +9,7 @@ import io.telos.portal.delivery.application.port.outbound.record.DeliveryRecordO
 import io.telos.portal.delivery.application.port.outbound.scm.GitOpsRepositoryOutPort
 import io.telos.portal.delivery.domain.model.BuildFinished
 import io.telos.portal.delivery.domain.model.BuildStarted
+import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.DeliveryKey
 import io.telos.portal.delivery.domain.model.DeliveryObservation
 import io.telos.portal.delivery.domain.model.DeliveryStatus
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Component
  * 2. GitOps 도구가 동기화한 리비전의 이미지 값 파일로 배포된 소스 커밋을 찾아 동기화를 관찰한다
  * 3. 동기화가 끝났으면, 동기화된 리비전이 자기 GitOps 커밋을 포함하는데도 배포되지 않은(다른 소스 커밋이 배포된) 기록을 SUPERSEDED 로 끝낸다.
  *    뒤 커밋이 먼저 배포된 경우와 GitOps 되돌리기(revert)를 함께 다룬다. 동기화가 아직 그 커밋에 닿지 않았으면 포함하지 않으므로 끝내지 않는다
+ * 배포 전(동기화 리비전 없음)이면 1 만 한다. 첫 빌드의 진행은 기록하고, 동기화 관찰은 첫 리비전이 생긴 뒤에 한다
  * 관찰은 멱등이다(같은 관찰을 다시 넣어도 바뀌지 않는다). 그래서 매번 최근 창 전체를 다시 넣는다. 반환값은 바뀐 기록 수다
  */
 @Component
@@ -46,11 +48,12 @@ class DeliveryReconciler(
                 changed += observations(build, target).count { recorder.record(key, it) != ObserveOutcome.IGNORED }
             }
         }
-        val image = gitops.deployedImage(target.repository, scope, target.revision) ?: return changed
+        val revision = target.revision ?: return changed
+        val image = gitops.deployedImage(target.repository, scope, revision) ?: return changed
         val deployed = DeliveryKey(scope, image.sourceSha)
-        val sync = SyncObserved(target.revision, target.sync, target.health, target.operationFailed, target.observedAt)
+        val sync = SyncObserved(revision, target.sync, target.health, target.operationFailed, target.observedAt)
         if (recorder.record(deployed, sync) != ObserveOutcome.IGNORED) changed++
-        if (target.sync == SyncStatus.SYNCED && !target.operationFailed) changed += supersede(deployed, target)
+        if (target.sync == SyncStatus.SYNCED && !target.operationFailed) changed += supersede(deployed, target, revision)
         return changed
     }
 
@@ -71,10 +74,11 @@ class DeliveryReconciler(
     private fun supersede(
         deployed: DeliveryKey,
         target: AppSyncState,
+        revision: CommitSha,
     ): Int =
         records
             .list(deployed.scope, settings.supersedeWindow, null)
             .filter { it.status == DeliveryStatus.GITOPS_APPLIED && it.key != deployed }
-            .filter { r -> r.gitops?.let { gitops.includes(target.repository, target.revision, it.revision) } ?: false }
+            .filter { r -> r.gitops?.let { gitops.includes(target.repository, revision, it.revision) } ?: false }
             .count { recorder.record(it.key, Superseded(deployed.commitSha, target.observedAt)) != ObserveOutcome.IGNORED }
 }
