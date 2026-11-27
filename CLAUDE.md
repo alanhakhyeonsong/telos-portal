@@ -149,7 +149,7 @@ io.telos.portal.<모듈>/
 ```
 
 - `code` 는 UPPER_SNAKE_CASE 이고 화면은 이것으로 분기한다. `detail` 은 한국어 문장이고 5xx 는 고정 문구다(원문은 로그).
-- `traceId` 는 응답 헤더 `X-Trace-Id`, 로그 MDC 와 같은 값이다(`web/TraceIdFilter`). 성공 응답에도 헤더가 있다.
+- `traceId` 는 응답 헤더 `X-Trace-Id`, 로그 MDC 와 같은 값이다(`web/TraceIdFilter`). 성공 응답에도 헤더가 있다. 추적이 켜진 실행에서는 서버 스팬의 OpenTelemetry 트레이스 ID 이고, 들어오는 전파 헤더(`traceparent`, B3)는 `web/PropagationHeaderFilter` 가 가린다(ADR 0023 갱신). 배포 프로필은 로그가 JSON(logstash)이고 트레이스·지표를 OTLP 로 보낸다.
 - 만드는 곳: 업무 모듈은 `adapter/common/web/<모듈>ExceptionHandler` 하나(`@RestControllerAdvice`, `@Order(ApiProblems.MODULE_HANDLER_ORDER)`)가 자기 `DomainException` 을 받아 오류 코드 → 상태를 `when` 으로 빠짐없이 바꾼다. `basePackages` 로 묶지 않는다. 다른 모듈 컨트롤러가 이 모듈 포트를 불러 난 예외도 받아야 하고, 처리기마다 자기 sealed 예외만 잡아 겹치지 않는다. 본문은 `ApiProblems.of(...)`(`core/common-web`)로 만든다.
 - 실행 모듈은 `web/PortalProblemHandler`(MVC 표준 예외와 나머지, 5xx 는 ERROR 로그), `web/ApiSecurityProblems`(보안 401·403), `web/PortalErrorController`(MVC 밖 오류: 방화벽 거부 URL, 필터 예외)를 둔다.
 - 컨트롤러에는 `@ExceptionHandler` 를 두지 않는다. 새 오류 코드를 더하면 처리기의 `when` 이 컴파일에서 누락을 알린다.
