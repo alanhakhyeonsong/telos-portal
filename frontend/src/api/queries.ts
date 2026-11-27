@@ -13,6 +13,7 @@ export const keys = {
   connection: (team: string, app: string) => ['connection', team, app] as const,
   tenants: ['tenants'] as const,
   members: (team: string) => ['members', team] as const,
+  observe: (team: string, app: string, env: string) => ['observe', team, app, env] as const,
 }
 
 type AppPath = { team: string; app: string }
@@ -199,5 +200,132 @@ export function usePlatformReconcile() {
       const url = target.kind === 'tenant' ? `${base}/reconcile` : `${base}/apps/${encodeURIComponent(target.app)}/reconcile`
       return { kind: 'single', report: await reconcileReport<Schemas['ReconcileResponse']>(url, dryRun) }
     },
+  })
+}
+
+/** 관측 기간: 화면은 최근 N 시간만 고른다. 끝은 서버가 지금으로 정하고 step 경계로 내린다 */
+export type ObserveRange = '1h' | '6h' | '24h' | '7d'
+const RANGE_HOURS: Record<ObserveRange, number> = { '1h': 1, '6h': 6, '24h': 24, '7d': 168 }
+
+function since(range: ObserveRange): string {
+  return new Date(Date.now() - RANGE_HOURS[range] * 3_600_000).toISOString()
+}
+
+type ObservePath = AppPath & { environment: string }
+
+function observePath({ team, app, environment }: ObservePath) {
+  return { team, app, environment }
+}
+
+export function useObservePanels(scope: ObservePath, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.observe(scope.team, scope.app, scope.environment), 'panels'],
+    enabled,
+    queryFn: () =>
+      call(() => api.GET('/api/teams/{team}/apps/{app}/environments/{environment}/observe/panels', { params: { path: observePath(scope) } })),
+    staleTime: 60_000,
+  })
+}
+
+/** 패널 하나. 패널마다 따로 읽어 한 패널의 실패(502)가 다른 패널을 막지 않는다 */
+export function useObserveMetric(scope: ObservePath, panel: string, range: ObserveRange, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.observe(scope.team, scope.app, scope.environment), 'metric', panel, range],
+    enabled,
+    queryFn: () =>
+      call(() =>
+        api.GET('/api/teams/{team}/apps/{app}/environments/{environment}/observe/metrics/{panel}', {
+          params: { path: { ...observePath(scope), panel }, query: { from: since(range) } },
+        }),
+      ),
+    refetchInterval: 30_000,
+    placeholderData: keepPreviousData,
+    retry: 1,
+  })
+}
+
+export type LogSearch = { level?: string; q?: string; pod?: string; traceId?: string; range: ObserveRange }
+
+export function useObserveLogs(scope: ObservePath, search: LogSearch, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: [...keys.observe(scope.team, scope.app, scope.environment), 'logs', search],
+    enabled,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      call(() =>
+        api.GET('/api/teams/{team}/apps/{app}/environments/{environment}/observe/logs', {
+          params: {
+            path: observePath(scope),
+            query: {
+              from: since(search.range),
+              level: search.level || undefined,
+              q: search.q || undefined,
+              pod: search.pod || undefined,
+              traceId: search.traceId || undefined,
+              limit: 100,
+              cursor: pageParam,
+            },
+          },
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    retry: 1,
+  })
+}
+
+export function useObserveTraces(scope: ObservePath, range: ObserveRange, errorsOnly: boolean, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.observe(scope.team, scope.app, scope.environment), 'traces', range, errorsOnly],
+    enabled,
+    queryFn: () =>
+      call(() =>
+        api.GET('/api/teams/{team}/apps/{app}/environments/{environment}/observe/traces', {
+          params: { path: observePath(scope), query: { from: since(range), errorsOnly, limit: 30 } },
+        }),
+      ),
+    retry: 1,
+  })
+}
+
+export function useTrace(scope: ObservePath, traceId: string | null) {
+  return useQuery({
+    queryKey: [...keys.observe(scope.team, scope.app, scope.environment), 'trace', traceId],
+    enabled: Boolean(traceId),
+    queryFn: () =>
+      call(() =>
+        api.GET('/api/teams/{team}/apps/{app}/environments/{environment}/observe/traces/{traceId}', {
+          params: { path: { ...observePath(scope), traceId: traceId ?? '' } },
+        }),
+      ),
+    retry: false,
+  })
+}
+
+export function useObserveAlerts(scope: ObservePath, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.observe(scope.team, scope.app, scope.environment), 'alerts'],
+    enabled,
+    queryFn: () =>
+      call(() =>
+        api.GET('/api/teams/{team}/apps/{app}/environments/{environment}/observe/alerts', {
+          params: { path: observePath(scope), query: { limit: 20 } },
+        }),
+      ),
+    refetchInterval: 60_000,
+  })
+}
+
+/** 배포 전후 비교 (배포 기록 상세). 배포 시각이 없으면 409 NOT_DEPLOYED 다 */
+export function useDeliveryComparison(scope: ObservePath, commitSha: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.observe(scope.team, scope.app, scope.environment), 'comparison', commitSha],
+    enabled: enabled && Boolean(commitSha),
+    queryFn: () =>
+      call(() =>
+        api.GET('/api/teams/{team}/apps/{app}/environments/{environment}/observe/deliveries/{commitSha}/comparison', {
+          params: { path: { ...observePath(scope), commitSha: commitSha ?? '' }, query: { window: '30m' } },
+        }),
+      ),
+    retry: false,
   })
 }

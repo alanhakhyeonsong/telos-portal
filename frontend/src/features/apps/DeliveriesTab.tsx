@@ -2,11 +2,12 @@ import { Check, GitCommitHorizontal, RotateCcw, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Schemas } from '@/api/client'
 import { errorMessage } from '@/api/errors'
-import { useDeliveries, useMe, useRollback } from '@/api/queries'
+import { useDeliveries, useDeliveryComparison, useMe, useRollback } from '@/api/queries'
 import { Badge, Button, Card, DescriptionList, ErrorView, GuardedButton, List, ListRow, ListSkeleton, Section, Sheet, StateView, StatusDot, cx, useToast } from '@/design/components'
 import { check, trn, type Permissions } from '@/lib/authz'
 import { absoluteTime, relativeTime, shortDigest, shortSha } from '@/lib/format'
 import { buildResult, DELIVERY_STEPS, deliveryStatus, deliveryStep, healthStatus, syncStatus } from '@/lib/status'
+import { DeliveryComparison, comparisonRegressed } from './DeliveryComparison'
 import styles from './DeliveriesTab.module.css'
 
 type Delivery = Schemas['DeliveryResponse']
@@ -46,7 +47,9 @@ export function DeliveriesTab({
   const [selected, setSelected] = useState<Delivery | null>(null)
   const [rollbackTarget, setRollbackTarget] = useState<Delivery | null>(null)
   const stages = useMe().data?.environments
-  const rollbackAccess = check(permissions, 'deploy:Rollback', trn.envApp(stages, environment, scope.team, scope.app))
+  const envResource = trn.envApp(stages, environment, scope.team, scope.app)
+  const rollbackAccess = check(permissions, 'deploy:Rollback', envResource)
+  const compareAllowed = check(permissions, 'observe:ReadMetrics', envResource).allowed
   const auto = deployEnv
   const rollbackLabel = auto ? '이전 정상 버전으로 되돌리기' : '롤백 PR 만들기'
 
@@ -131,6 +134,7 @@ export function DeliveriesTab({
       <DeliverySheet
         delivery={selected}
         current={current}
+        compare={compareAllowed ? { ...scope, environment } : undefined}
         onClose={() => setSelected(null)}
         rollback={
           selected && candidates.some((c) => c.commitSha === selected.commitSha)
@@ -171,14 +175,22 @@ function StepDots({ status }: { status: string }) {
 function DeliverySheet({
   delivery,
   current,
+  compare,
   onClose,
   rollback,
 }: {
   delivery: Delivery | null
   current: Delivery | undefined
+  /** 배포 전후 비교 범위 (observe:ReadMetrics 가 있을 때만) */
+  compare?: { team: string; app: string; environment: string }
   onClose: () => void
   rollback?: { access: ReturnType<typeof check>; label: string; onClick: () => void }
 }) {
+  const comparison = useDeliveryComparison(
+    compare ?? { team: '', app: '', environment: '' },
+    delivery?.deployedAt ? delivery.commitSha : null,
+    Boolean(compare),
+  )
   if (!delivery) return <Sheet open={false} onOpenChange={onClose} title="" />
   const { step, failed } = deliveryStep(delivery.status)
   const s = deliveryStatus(delivery.status)
@@ -196,7 +208,12 @@ function DeliverySheet({
       }
       description={`${delivery.environment} · 처음 본 시각 ${absoluteTime(delivery.firstSeenAt)}`}
       footer={rollback && (
-        <GuardedButton variant="weak" access={rollback.access} icon={<RotateCcw size={16} aria-hidden="true" />} onClick={rollback.onClick}>
+        <GuardedButton
+          variant={comparisonRegressed(comparison.data) ? 'danger' : 'weak'}
+          access={rollback.access}
+          icon={<RotateCcw size={16} aria-hidden="true" />}
+          onClick={rollback.onClick}
+        >
           {rollback.label}
         </GuardedButton>
       )}
@@ -217,6 +234,12 @@ function DeliverySheet({
           )
         })}
       </ol>
+      {compare && delivery.deployedAt && (
+        <section className={styles.comparisonSection} aria-label="배포 전후 비교">
+          <h3>배포 전후 비교</h3>
+          <DeliveryComparison query={comparison} />
+        </section>
+      )}
     </Sheet>
   )
 }

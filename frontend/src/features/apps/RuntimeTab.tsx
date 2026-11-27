@@ -1,6 +1,7 @@
 import { Box, FileText, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import type { Schemas } from '@/api/client'
+import { ApiError } from '@/api/errors'
 import { useMe, useRuntime } from '@/api/queries'
 import { Badge, Card, ErrorView, GuardedButton, List, ListRow, ListSkeleton, Section, SelectField, Sheet, StateView, StatusDot } from '@/design/components'
 import { check, trn, type Permissions } from '@/lib/authz'
@@ -20,6 +21,8 @@ export function RuntimeTab({ scope, environment, permissions }: { scope: Scope; 
   const [logPod, setLogPod] = useState<Pod | null>(null)
 
   if (runtime.isPending) return <ListSkeleton rows={3} />
+  if (runtime.isError && unavailable(runtime.error))
+    return <StateView compact emoji="🛰️" title={`${environment} 는 포털에서 런타임을 조회하지 않아요`} description="포털이 이 환경 클러스터에 조회 연결을 갖고 있지 않아요. 운영자에게 문의하세요." />
   if (runtime.isError) return <ErrorView error={runtime.error} onRetry={() => runtime.refetch()} compact />
   const { deployments, pods, events } = runtime.data
   if (deployments.length === 0 && pods.length === 0)
@@ -146,4 +149,9 @@ function PodLogSheet({ scope, environment, pod, onClose }: { scope: Scope; envir
       )}
     </Sheet>
   )
+}
+
+/** 조회 대상이 아닌 환경(연결 없음, 백로그 5.2): 권한 문제가 아니므로 사유를 따로 보인다 */
+function unavailable(error: unknown): boolean {
+  return error instanceof ApiError && (error.code === 'ENVIRONMENT_NOT_FOUND' || error.code === 'TOOLS_DISABLED')
 }

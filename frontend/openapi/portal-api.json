@@ -522,6 +522,466 @@
         }
       }
     },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/traces" : {
+      "get" : {
+        "tags" : [ "observe-controller" ],
+        "operationId" : "traces",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "from",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "to",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "minDurationMs",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "errorsOnly",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TraceListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/traces/{traceId}" : {
+      "get" : {
+        "tags" : [ "observe-controller" ],
+        "operationId" : "trace",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "traceId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TraceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/panels" : {
+      "get" : {
+        "tags" : [ "observe-controller" ],
+        "operationId" : "panels",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PanelListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/metrics/{panel}" : {
+      "get" : {
+        "tags" : [ "observe-controller" ],
+        "operationId" : "metric",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "panel",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "from",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "to",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MetricResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/logs" : {
+      "get" : {
+        "tags" : [ "observe-controller" ],
+        "operationId" : "logs",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "from",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "to",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "pod",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "level",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "q",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "traceId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "cursor",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageLogLineResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/deliveries/{commitSha}/comparison" : {
+      "get" : {
+        "tags" : [ "observe-controller" ],
+        "operationId" : "comparison",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "commitSha",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "window",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ComparisonResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/alerts" : {
+      "get" : {
+        "tags" : [ "observe-controller" ],
+        "operationId" : "alerts",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "state",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "from",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "to",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "cursor",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageAlertResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/teams/{team}/apps/{app}/environments/{environment}/deliveries" : {
       "get" : {
         "tags" : [ "delivery-history-controller" ],
@@ -764,6 +1224,54 @@
         }
       }
     },
+    "/api/platform/alerts" : {
+      "get" : {
+        "tags" : [ "platform-alert-controller" ],
+        "operationId" : "list_3",
+        "parameters" : [ {
+          "name" : "cluster",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "state",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "cursor",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageAlertResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/me" : {
       "get" : {
         "tags" : [ "me-controller" ],
@@ -814,7 +1322,7 @@
     "/api/apps" : {
       "get" : {
         "tags" : [ "app-list-controller" ],
-        "operationId" : "list_3",
+        "operationId" : "list_4",
         "parameters" : [ {
           "name" : "limit",
           "in" : "query",
@@ -1342,6 +1850,297 @@
           "timeout" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "TraceListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TraceSummaryResponse"
+            }
+          }
+        }
+      },
+      "TraceSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "traceId" : {
+            "type" : "string"
+          },
+          "rootName" : {
+            "type" : [ "string", "null" ]
+          },
+          "start" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "durationMs" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          }
+        }
+      },
+      "SpanResponse" : {
+        "type" : "object",
+        "properties" : {
+          "spanId" : {
+            "type" : "string"
+          },
+          "parentSpanId" : {
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "service" : {
+            "type" : [ "string", "null" ]
+          },
+          "start" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "durationMs" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "error" : {
+            "type" : "boolean"
+          },
+          "attributes" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "TraceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "traceId" : {
+            "type" : "string"
+          },
+          "spans" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SpanResponse"
+            }
+          },
+          "hiddenSpans" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "PanelInfoResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "available" : {
+            "type" : "boolean"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "PanelListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PanelInfoResponse"
+            }
+          }
+        }
+      },
+      "MetricResponse" : {
+        "type" : "object",
+        "properties" : {
+          "panel" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          },
+          "stepSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "series" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MetricSeriesResponse"
+            }
+          }
+        }
+      },
+      "MetricSeriesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "points" : {
+            "type" : "array",
+            "items" : {
+              "type" : "array",
+              "items" : {
+                "type" : "number",
+                "format" : "double"
+              }
+            }
+          }
+        }
+      },
+      "CursorPageLogLineResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LogLineResponse"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "LogLineResponse" : {
+        "type" : "object",
+        "properties" : {
+          "time" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "pod" : {
+            "type" : [ "string", "null" ]
+          },
+          "container" : {
+            "type" : [ "string", "null" ]
+          },
+          "level" : {
+            "type" : [ "string", "null" ]
+          },
+          "traceId" : {
+            "type" : [ "string", "null" ]
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "AlertResponse" : {
+        "type" : "object",
+        "properties" : {
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "alertname" : {
+            "type" : "string"
+          },
+          "severity" : {
+            "type" : [ "string", "null" ]
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "startsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "endsAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "summary" : {
+            "type" : [ "string", "null" ]
+          },
+          "cluster" : {
+            "type" : [ "string", "null" ]
+          },
+          "namespace" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "ComparisonResponse" : {
+        "type" : "object",
+        "properties" : {
+          "deployedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "windowMinutes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "afterComplete" : {
+            "type" : "boolean"
+          },
+          "signals" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SignalResponse"
+            }
+          },
+          "alerts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AlertResponse"
+            }
+          }
+        }
+      },
+      "SignalResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          },
+          "before" : {
+            "type" : [ "number", "null" ],
+            "format" : "double"
+          },
+          "after" : {
+            "type" : [ "number", "null" ],
+            "format" : "double"
+          }
+        }
+      },
+      "CursorPageAlertResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AlertResponse"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
           }
         }
       },

@@ -130,7 +130,7 @@ test('팀 사용자는 운영 화면도, 다른 팀 앱도 존재를 알 수 없
 
 test('좁은 화면에서도 가로로 넘치지 않는다 @mobile', async ({ page }) => {
   await mockApi(page, 'developer')
-  for (const path of ['/apps', '/apps/team-a/web', '/apps/team-a/web?tab=runtime']) {
+  for (const path of ['/apps', '/apps/team-a/web', '/apps/team-a/web?tab=runtime', '/apps/team-a/web?env=alpha&tab=observe']) {
     await page.goto(path)
     await page.waitForLoadState('networkidle')
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
@@ -155,4 +155,42 @@ test('운영자에게는 구성원 메뉴가 없고, 다른 팀 구성원 주소
   await expect(page.getByRole('link', { name: '구성원' })).toHaveCount(0)
   await page.goto('/teams/team-a/members')
   await expect(page.getByRole('heading', { name: '찾는 화면이 없어요' })).toBeVisible()
+})
+
+test('조회자: 관측 탭에서 지표·알림은 보이고 로그·트레이스는 권한 사유를 보인다', async ({ page }) => {
+  await mockApi(page, 'viewer')
+  await page.goto('/apps/team-a/web?env=alpha&tab=observe')
+  await expect(page.getByTestId('panel-cpu')).toBeVisible()
+  await expect(page.getByTestId('panel-cpu').locator('svg').first()).toBeVisible()
+  await expect(page.getByText('KubePodCrashLooping')).toBeVisible()
+  await expect(page.getByText('로그를 볼 권한이 없어요')).toBeVisible()
+  await expect(page.getByText('트레이스를 볼 권한이 없어요')).toBeVisible()
+})
+
+test('개발자: 로그에서 traceId 로 트레이스 워터폴로 넘어간다', async ({ page }) => {
+  const recorded = await mockApi(page, 'developer')
+  await page.goto('/apps/team-a/web?env=alpha&tab=observe')
+  const logs = page.getByTestId('observe-logs')
+  await expect(logs).toContainText('payment failed')
+  await page.getByRole('textbox', { name: '키워드' }).fill('payment')
+  await page.getByRole('button', { name: '검색' }).click()
+  await logs.getByRole('button', { name: '트레이스' }).first().click()
+  await expect(page.getByRole('dialog')).toContainText('http post /api/pay')
+  await expect(page.getByRole('dialog')).toContainText('다른 범위 스팬 1개는 숨김')
+  expect(recorded).toEqual([])
+})
+
+test('개발자: 배포 기록 상세에 전후 비교가 있고 나빠진 신호를 표시한다', async ({ page }) => {
+  await mockApi(page, 'developer')
+  await page.goto('/apps/team-a/web?env=alpha')
+  await page.getByRole('button', { name: '자세히' }).first().click()
+  const comparison = page.getByTestId('delivery-comparison')
+  await expect(comparison).toContainText('5xx 비율')
+  await expect(comparison).toContainText('나빠짐')
+})
+
+test('개발자: 런타임 조회 연결이 없는 환경은 권한 문제가 아니라 사유를 보인다', async ({ page }) => {
+  await mockApi(page, 'developer')
+  await page.goto('/apps/team-a/web?env=prod&tab=runtime')
+  await expect(page.getByText('prod 는 포털에서 런타임을 조회하지 않아요')).toBeVisible()
 })

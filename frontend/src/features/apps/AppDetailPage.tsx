@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { lazy, Suspense, useMemo } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { useApps, useMe, usePermissions } from '@/api/queries'
 import { NotFoundPage } from '@/app/NotFoundPage'
@@ -11,11 +11,15 @@ import { ImagesTab } from './ImagesTab'
 import { RuntimeTab } from './RuntimeTab'
 import styles from './AppDetailPage.module.css'
 
+// 관측 탭은 차트 라이브러리(Recharts)를 쓰므로 탭을 열 때 받는다 (앱 상세 첫 화면을 가볍게)
+const ObserveTab = lazy(() => import('./ObserveTab').then((m) => ({ default: m.ObserveTab })))
+
 const READ = {
   deliveries: ['deploy:Read'],
   builds: ['build:Read'],
   images: ['image:Read'],
   runtime: ['runtime:Read'],
+  observe: ['observe:ReadMetrics', 'observe:ReadLogs', 'observe:ReadTraces'],
 }
 
 /**
@@ -42,6 +46,7 @@ export function AppDetailPage() {
     ...(any(p, READ.builds, mgmt) ? [{ value: 'builds', label: '빌드' }] : []),
     ...(any(p, READ.images, mgmt) ? [{ value: 'images', label: '이미지' }] : []),
     ...(env && any(p, READ.runtime, envTrn) ? [{ value: 'runtime', label: '런타임' }] : []),
+    ...(env && any(p, READ.observe, envTrn) ? [{ value: 'observe', label: '관측' }] : []),
   ]
   const tab = tabs.some((t) => t.value === params.get('tab')) ? (params.get('tab') as string) : tabs[0]?.value
 
@@ -117,6 +122,13 @@ export function AppDetailPage() {
           {env && (
             <TabPanel value="runtime">
               <RuntimeTab scope={scope} environment={env} permissions={p} />
+            </TabPanel>
+          )}
+          {env && (
+            <TabPanel value="observe">
+              <Suspense fallback={<ListSkeleton rows={3} />}>
+                <ObserveTab scope={scope} environment={env} permissions={p} />
+              </Suspense>
             </TabPanel>
           )}
         </Tabs>

@@ -192,6 +192,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/traces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["traces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/traces/{traceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["trace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/panels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["panels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/metrics/{panel}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["metric"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/deliveries/{commitSha}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["comparison"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teams/{team}/apps/{app}/environments/{environment}/observe/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["alerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/teams/{team}/apps/{app}/environments/{environment}/deliveries": {
         parameters: {
             query?: never;
@@ -288,6 +400,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -327,7 +455,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -508,6 +636,107 @@ export interface components {
         SseEmitter: {
             /** Format: int64 */
             timeout: number;
+        };
+        TraceListResponse: {
+            items: components["schemas"]["TraceSummaryResponse"][];
+        };
+        TraceSummaryResponse: {
+            traceId: string;
+            rootName: string | null;
+            /** Format: date-time */
+            start: string;
+            /** Format: int64 */
+            durationMs: number | null;
+        };
+        SpanResponse: {
+            spanId: string;
+            parentSpanId: string | null;
+            name: string;
+            service: string | null;
+            /** Format: date-time */
+            start: string;
+            /** Format: double */
+            durationMs: number;
+            error: boolean;
+            attributes: {
+                [key: string]: string;
+            };
+        };
+        TraceResponse: {
+            traceId: string;
+            spans: components["schemas"]["SpanResponse"][];
+            /** Format: int32 */
+            hiddenSpans: number;
+        };
+        PanelInfoResponse: {
+            id: string;
+            title: string;
+            unit: string;
+            kind: string;
+            available: boolean;
+            reason: string | null;
+        };
+        PanelListResponse: {
+            items: components["schemas"]["PanelInfoResponse"][];
+        };
+        MetricResponse: {
+            panel: string;
+            unit: string;
+            /** Format: int64 */
+            stepSeconds: number;
+            series: components["schemas"]["MetricSeriesResponse"][];
+        };
+        MetricSeriesResponse: {
+            name: string;
+            points: number[][];
+        };
+        CursorPageLogLineResponse: {
+            items: components["schemas"]["LogLineResponse"][];
+            nextCursor: string | null;
+        };
+        LogLineResponse: {
+            /** Format: date-time */
+            time: string;
+            pod: string | null;
+            container: string | null;
+            level: string | null;
+            traceId: string | null;
+            message: string;
+            truncated: boolean;
+        };
+        AlertResponse: {
+            fingerprint: string;
+            alertname: string;
+            severity: string | null;
+            state: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string | null;
+            summary: string | null;
+            cluster: string | null;
+            namespace: string | null;
+        };
+        ComparisonResponse: {
+            /** Format: date-time */
+            deployedAt: string;
+            /** Format: int64 */
+            windowMinutes: number;
+            afterComplete: boolean;
+            signals: components["schemas"]["SignalResponse"][];
+            alerts: components["schemas"]["AlertResponse"][];
+        };
+        SignalResponse: {
+            id: string;
+            unit: string;
+            /** Format: double */
+            before: number | null;
+            /** Format: double */
+            after: number | null;
+        };
+        CursorPageAlertResponse: {
+            items: components["schemas"]["AlertResponse"][];
+            nextCursor: string | null;
         };
         CursorPageDeliveryResponse: {
             items: components["schemas"]["DeliveryResponse"][];
@@ -960,6 +1189,203 @@ export interface operations {
             };
         };
     };
+    traces: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                minDurationMs?: number;
+                errorsOnly?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                team: string;
+                app: string;
+                environment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceListResponse"];
+                };
+            };
+        };
+    };
+    trace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+                app: string;
+                environment: string;
+                traceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceResponse"];
+                };
+            };
+        };
+    };
+    panels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+                app: string;
+                environment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelListResponse"];
+                };
+            };
+        };
+    };
+    metric: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                team: string;
+                app: string;
+                environment: string;
+                panel: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricResponse"];
+                };
+            };
+        };
+    };
+    logs: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                pod?: string;
+                level?: string;
+                q?: string;
+                traceId?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                team: string;
+                app: string;
+                environment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageLogLineResponse"];
+                };
+            };
+        };
+    };
+    comparison: {
+        parameters: {
+            query?: {
+                window?: string;
+            };
+            header?: never;
+            path: {
+                team: string;
+                app: string;
+                environment: string;
+                commitSha: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComparisonResponse"];
+                };
+            };
+        };
+    };
+    alerts: {
+        parameters: {
+            query?: {
+                state?: string;
+                from?: string;
+                to?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                team: string;
+                app: string;
+                environment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageAlertResponse"];
+                };
+            };
+        };
+    };
     list_2: {
         parameters: {
             query?: {
@@ -1105,6 +1531,31 @@ export interface operations {
             };
         };
     };
+    list_3: {
+        parameters: {
+            query?: {
+                cluster?: string;
+                state?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageAlertResponse"];
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -1147,7 +1598,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query?: {
                 limit?: number;

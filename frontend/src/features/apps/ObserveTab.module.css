@@ -1,0 +1,169 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.muted {
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--space-4);
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.panelHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.chart {
+  min-width: 0;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  font-size: var(--text-xs);
+  color: var(--text-sub);
+}
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend span {
+  width: 10px;
+  height: 3px;
+  border-radius: var(--radius-full);
+}
+.traces {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.logs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.logForm {
+  display: grid;
+  grid-template-columns: 140px 1fr 1fr auto;
+  gap: var(--space-3);
+  align-items: end;
+}
+@media (max-width: 720px) {
+  .logForm {
+    grid-template-columns: 1fr;
+  }
+}
+.logLines {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--log-bg);
+  color: var(--log-text);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  max-height: 480px;
+  overflow: auto;
+}
+.logLine {
+  display: grid;
+  grid-template-columns: 150px 56px 180px 1fr auto;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: 3px 0;
+}
+.logTime,
+.logPod {
+  color: var(--log-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.logMessage {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.traceLink {
+  background: none;
+  border: none;
+  color: var(--blue-400);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+.waterfall ol {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.spanRow {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 2fr 72px;
+  gap: var(--space-3);
+  align-items: center;
+}
+.spanName {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.spanTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+}
+.spanTrack {
+  position: relative;
+  height: 10px;
+  background: var(--surface-muted);
+  border-radius: var(--radius-full);
+}
+.spanBar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--accent);
+  border-radius: var(--radius-full);
+}
+.spanBar[data-error] {
+  background: var(--tone-danger);
+}
+.spanDuration {
+  font-size: var(--text-xs);
+  color: var(--text-sub);
+  text-align: right;
+}
+.spanAttrs {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+  word-break: break-all;
+}

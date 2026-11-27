@@ -12,10 +12,12 @@ const ago = (min: number) => new Date(NOW - min * 60_000).toISOString()
 const sha = (c: string) => c.repeat(40).slice(0, 40)
 
 const READ = ['repo:Read', 'build:Read', 'deploy:Read', 'image:Read', 'runtime:Read', 'iam:Read', 'console:Read']
+const OBSERVE = ['observe:ReadMetrics', 'observe:ReadLogs', 'observe:ReadTraces']
 const ROLE_ACTIONS: Record<Exclude<Role, 'operator'>, string[]> = {
-  viewer: READ,
-  developer: [...READ, 'build:Run', 'build:Cancel', 'deploy:Rollback', 'runtime:ReadLogs'],
-  'team-admin': [...READ, 'build:Run', 'build:Cancel', 'deploy:Rollback', 'deploy:Promote', 'runtime:ReadLogs', 'repo:Connect', 'iam:ManageBinding'],
+  // 관측은 지표만 (D7)
+  viewer: [...READ, 'observe:ReadMetrics'],
+  developer: [...READ, 'build:Run', 'build:Cancel', 'deploy:Rollback', 'runtime:ReadLogs', ...OBSERVE],
+  'team-admin': [...READ, 'build:Run', 'build:Cancel', 'deploy:Rollback', 'deploy:Promote', 'runtime:ReadLogs', 'repo:Connect', 'iam:ManageBinding', ...OBSERVE],
 }
 
 function allowed(role: Role, resource: string): string[] {
@@ -54,9 +56,67 @@ function delivery(commit: string, status: string, minutes: number, build: number
     image: status === 'BUILDING' || status === 'CI_FAILED' ? null : { digest: `sha256:${sha(commit)}${sha(commit)}`.slice(0, 71), signed: true },
     gitops: deployed || status === 'GITOPS_APPLIED' ? { revision: sha(commit === 'a' ? 'f' : 'e'), appliedAt: ago(minutes + 1) } : null,
     sync: deployed ? { revision: sha('e'), syncStatus: 'SYNCED', healthStatus: status === 'DEGRADED' ? 'DEGRADED' : 'HEALTHY', observedAt: ago(status === 'DEPLOYED' ? minutes : minutes + 30) } : null,
+    deployedAt: deployed ? ago(minutes) : null,
     firstSeenAt: ago(minutes + 6),
     updatedAt: ago(minutes),
   }
+}
+
+const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736'
+const epoch = (min: number) => Math.floor((NOW - min * 60_000) / 1000)
+
+/** 관측 API 흉내 (observe API 설계). 패널은 앱 지표가 있는 앱(web)만 앱 패널을 쓸 수 있다 */
+function observe(rest: string): unknown {
+  if (rest.endsWith('/observe/panels'))
+    return {
+      items: [
+        { id: 'requests', title: '요청 수', unit: 'req/s', kind: 'APP', available: true, reason: null },
+        { id: 'error-rate', title: '5xx 비율', unit: 'ratio', kind: 'APP', available: true, reason: null },
+        { id: 'cpu', title: 'CPU', unit: 'cores', kind: 'RESOURCE', available: true, reason: null },
+      ],
+    }
+  const metric = /\/observe\/metrics\/([a-z-]+)$/.exec(rest)
+  if (metric)
+    return {
+      panel: metric[1],
+      unit: metric[1] === 'cpu' ? 'cores' : metric[1] === 'error-rate' ? 'ratio' : 'req/s',
+      stepSeconds: 15,
+      series: [{ name: metric[1] === 'cpu' ? 'web-7d9c-abcde' : 'SUCCESS', points: [3, 2, 1, 0].map((m) => [epoch(m), m === 1 ? null : 0.2 + m / 10]) }],
+    }
+  if (rest.endsWith('/observe/alerts'))
+    return { items: [{ fingerprint: '0123456789abcdef', alertname: 'KubePodCrashLooping', severity: 'warning', state: 'FIRING', startsAt: ago(12), endsAt: null, summary: 'Pod 재시작 반복', cluster: 'alpha', namespace: 'app-team-a-web' }], nextCursor: null }
+  if (rest.includes('/observe/logs'))
+    return {
+      items: [
+        { time: ago(1), pod: 'web-7d9c-abcde', container: 'app', level: 'error', traceId: TRACE, message: 'payment failed', truncated: false },
+        { time: ago(2), pod: 'web-7d9c-abcde', container: 'app', level: 'info', traceId: null, message: 'started', truncated: false },
+      ],
+      nextCursor: null,
+    }
+  if (rest.endsWith(`/observe/traces/${TRACE}`))
+    return {
+      traceId: TRACE,
+      hiddenSpans: 1,
+      spans: [
+        { spanId: 'a1', parentSpanId: null, name: 'http post /api/pay', service: 'web', start: ago(1), durationMs: 120, error: true, attributes: { status: '500' } },
+        { spanId: 'b2', parentSpanId: 'a1', name: 'db select', service: 'web', start: ago(1), durationMs: 40, error: false, attributes: {} },
+      ],
+    }
+  if (rest.includes('/observe/traces')) return { items: [{ traceId: TRACE, rootName: 'http post /api/pay', start: ago(1), durationMs: 120 }] }
+  if (rest.includes('/comparison'))
+    return {
+      deployedAt: ago(20),
+      windowMinutes: 30,
+      afterComplete: false,
+      signals: [
+        { id: 'requests', unit: 'req/s', before: 2, after: 2.1 },
+        { id: 'error-rate', unit: 'ratio', before: 0.001, after: 0.08 },
+        { id: 'latency-p95', unit: 's', before: 0.1, after: 0.11 },
+        { id: 'restarts', unit: 'count', before: 0, after: 0 },
+      ],
+      alerts: [],
+    }
+  return null
 }
 
 const deliveries = [delivery('d', 'BUILDING', 1, 42), delivery('c', 'DEPLOYED', 20, 41), delivery('b', 'CI_FAILED', 90, 40), delivery('a', 'DEPLOYED', 300, 39)]
@@ -147,6 +207,13 @@ export async function mockApi(page: Page, role: Role | null): Promise<Recorded[]
       const body = req.postDataJSON() as { app: string }
       return json({ app: body.app, branch: `telos/connect/${body.app}`, pullRequestUrl: 'https://github.com/o/telos-gitops-team-a/pull/7' }, 202)
     }
+    if (rest.includes('/observe/')) {
+      const env = /^\/environments\/([^/]+)\//.exec(rest)?.[1] ?? ''
+      const needed = rest.includes('/observe/logs') ? 'observe:ReadLogs' : rest.includes('/observe/traces') ? 'observe:ReadTraces' : 'observe:ReadMetrics'
+      if (!allowed(role, `trn:telos:${env}:${team}:app/${app}`).includes(needed)) return problem(403, 'ACCESS_DENIED', '권한 없음')
+      const body = observe(rest)
+      return body ? json(body) : problem(404, 'NOT_FOUND', '없음')
+    }
     if (rest.startsWith('/environments/alpha/deliveries')) return json({ items: deliveries, nextCursor: null })
     if (rest.startsWith('/environments/prod/deliveries')) return json({ items: [], nextCursor: null })
     if (rest.endsWith('/rollback')) return json({ targetCommitSha: sha('a'), mode: 'COMMIT', gitopsCommit: sha('9'), pullRequestUrl: null }, 202)
@@ -158,6 +225,8 @@ export async function mockApi(page: Page, role: Role | null): Promise<Recorded[]
       return route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'event:log\ndata:{"text":"Started\\n","lines":["Started"]}\n\nevent:end\ndata:{"reason":"COMPLETED","next":8}\n\n' })
     if (rest === '/images')
       return json({ items: [{ digest: `sha256:${sha('c')}${sha('c')}`.slice(0, 71), tags: ['main-ccccccc'], pushedAt: ago(22), size: 48_000_000, signed: true, sbom: true, vulnerabilities: { status: 'Success', critical: 0, high: 2, medium: 5, low: 9, total: 16 } }], nextCursor: null })
+    // prod 는 포털이 런타임 조회 연결을 갖지 않은 환경이다 (백로그 5.2)
+    if (rest.startsWith('/environments/prod/runtime')) return problem(404, 'ENVIRONMENT_NOT_FOUND', '조회할 수 없는 환경입니다')
     if (rest.includes('/runtime'))
       return json({
         deployments: [{ name: 'web', replicas: 2, readyReplicas: 2, updatedReplicas: 2, availableReplicas: 2, images: ['harbor.telos.internal/team-a/web@sha256:cc'], revision: '4', conditions: [] }],
