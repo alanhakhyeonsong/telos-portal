@@ -26,7 +26,7 @@ project(":common-web").projectDir = file("core/common-web")
 include("test-architecture") // 업무 모듈 공통 ArchUnit 규칙 (시험 전용)
 project(":test-architecture").projectDir = file("core/test-architecture")
 
-listOf("http", "openbao", "github", "harbor", "keycloak", "kubernetes", "git", "jenkins", "argocd").forEach { tool ->
+listOf("http", "openbao", "github", "harbor", "keycloak", "kubernetes", "git", "jenkins", "argocd", "prometheus", "loki", "tempo").forEach { tool ->
     include("common-$tool")
     project(":common-$tool").projectDir = file("core/common-$tool")
 }
