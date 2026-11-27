@@ -141,7 +141,9 @@ class TenantRegistrationStatusUseCaseTest :
             Then("저장소 수동 항목과 team-admin 안내는 PENDING 이어도 보인다(PR 브랜치 파일 기준)") {
                 val repoStep = s.step(RegistrationStepKey.GITOPS_REPOSITORY)
                 repoStep.actions.map { it.kind } shouldBe
-                    listOf(NextActionKind.MANUAL, NextActionKind.LINK, NextActionKind.LINK, NextActionKind.MANUAL)
+                    listOf(NextActionKind.MANUAL, NextActionKind.LINK, NextActionKind.LINK)
+                // main 보호는 안내하지 않는다(CI 게시·Alpha 롤백이 main 에 바로 커밋한다. 2026-11-28 실측에서 발견한 결함의 회귀 시험)
+                repoStep.actions.none { it.label.contains("보호") } shouldBe true
                 repoStep.actions[0].label shouldContain "telos-gitops-team-order"
                 repoStep.actions[1].href shouldBe "https://github.com/apps/telos-provisioner-nhncloud/installations/new"
                 repoStep.actions[2].href shouldBe "https://github.com/apps/telos-portal-nhncloud/installations/new"
@@ -202,7 +204,7 @@ class TenantRegistrationStatusUseCaseTest :
             Then("GITOPS_REPOSITORY ACTION_REQUIRED 와 수동 항목, 대조는 PENDING 이고 드라이런을 하지 않는다") {
                 val s = w.status()
                 s.step(RegistrationStepKey.GITOPS_REPOSITORY).status shouldBe StepStatus.ACTION_REQUIRED
-                s.step(RegistrationStepKey.GITOPS_REPOSITORY).actions.size shouldBe 4
+                s.step(RegistrationStepKey.GITOPS_REPOSITORY).actions.size shouldBe 3
                 s.step(RegistrationStepKey.RECONCILE).status shouldBe StepStatus.PENDING
                 w.calls shouldBe listOf("buildArea", "project", "installed")
             }

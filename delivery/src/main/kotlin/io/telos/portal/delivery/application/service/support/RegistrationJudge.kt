@@ -202,6 +202,11 @@ class RegistrationJudge(
             return RegistrationStatus(tenant, state, pr, steps.toList())
         }
 
+        /**
+         * 테넌트 GitOps 저장소에 사람이 할 일. main 보호는 안내하지 않는다: CI 게시(values-image 커밋)와 Alpha 롤백이 main 에 바로
+         * 커밋하므로 "PR 리뷰 필수" 보호를 걸면 두 경로가 막힌다. 보호가 필요한 프로필은 프로비저너 설정(branch-protection-required)이
+         * 정하고, 빠지면 대조 단계가 BRANCH_NOT_PROTECTED 로 알린다 (design.md §3.13.10 E2, 2026-11-28 실측에서 발견)
+         */
         private fun repositoryActions(repo: GitRepository?): List<NextAction> {
             val name = repo?.name ?: "telos-gitops-$tenant"
             val provisioner =
@@ -211,7 +216,6 @@ class RegistrationJudge(
                 NextAction.manual("저장소 $name 생성 (private, README 로 main 생성)"),
                 provisioner,
                 NextAction.link("포털 App 설치", settings.installLink(settings.portalAppSlug)),
-                NextAction.manual("main 브랜치 보호 (PR 리뷰 필수)"),
             )
         }
     }
