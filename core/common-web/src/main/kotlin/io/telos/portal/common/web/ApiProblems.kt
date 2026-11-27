@@ -16,6 +16,12 @@ object ApiProblems {
     const val TRACE_ID = "traceId"
 
     /**
+     * 필드별 입력 오류 확장 필드 (400 VALIDATION_FAILED, 팀 등록에서 처음 씀 2026-11-28). 값은 [FieldProblem] 목록이다.
+     * 화면은 field 로 입력 칸을 찾아 message 를 붙인다
+     */
+    const val ERRORS = "errors"
+
+    /**
      * 업무 모듈 예외 처리기의 순서. 실행 모듈의 공통 처리기(가장 낮은 순서)보다 먼저 골라야
      * 공통 처리기의 Exception 처리가 도메인 예외를 가로채지 않는다
      */
@@ -30,4 +36,10 @@ object ApiProblems {
             setProperty(CODE, code)
             TraceIds.current()?.let { setProperty(TRACE_ID, it) }
         }
+
+    /** 필드별 입력 오류를 errors 확장 필드로 싣는다. 메시지는 우리가 쓴 한국어 문장이고 입력 원문을 넣지 않는다 */
+    fun withFieldErrors(
+        problem: ProblemDetail,
+        errors: List<FieldProblem>,
+    ): ProblemDetail = problem.apply { setProperty(ERRORS, errors) }
 }

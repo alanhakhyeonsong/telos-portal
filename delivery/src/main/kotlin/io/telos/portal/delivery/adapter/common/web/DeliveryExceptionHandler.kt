@@ -1,8 +1,12 @@
 package io.telos.portal.delivery.adapter.common.web
 
 import io.telos.portal.common.web.ApiProblems
+import io.telos.portal.common.web.FieldProblem
 import io.telos.portal.delivery.domain.exception.DeliveryErrorCode
 import io.telos.portal.delivery.domain.exception.DomainException
+import io.telos.portal.delivery.domain.exception.RegistrationInProgressException
+import io.telos.portal.delivery.domain.exception.TenantIdConflictException
+import io.telos.portal.delivery.domain.exception.TenantRegistrationInvalidException
 import org.slf4j.LoggerFactory
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpStatus
@@ -21,7 +25,19 @@ class DeliveryExceptionHandler {
     fun domain(e: DomainException): ProblemDetail {
         val status = status(e.code)
         log.debug("요청 거부 code={} message={}", e.code, e.message)
-        return ApiProblems.of(status, e.code.name, e.message ?: e.code.name)
+        val problem = ApiProblems.of(status, e.code.name, e.message ?: e.code.name)
+        // 화면이 다음 행동을 고르는 데 필요한 값만 확장 필드로 싣는다 (팀 등록 API 계약)
+        when (e) {
+            is TenantRegistrationInvalidException ->
+                ApiProblems.withFieldErrors(
+                    problem,
+                    e.violations.map { FieldProblem(it.field, it.message) },
+                )
+            is RegistrationInProgressException -> problem.setProperty(PULL_REQUEST_URL, e.pullRequestUrl)
+            is TenantIdConflictException -> problem.setProperty(CONFLICTING_TENANT, e.conflictingTenant)
+            else -> Unit
+        }
+        return problem
     }
 
     private fun status(code: DeliveryErrorCode): HttpStatus =
@@ -41,9 +57,19 @@ class DeliveryExceptionHandler {
             DeliveryErrorCode.CONNECT_IN_PROGRESS -> HttpStatus.CONFLICT
             DeliveryErrorCode.GITOPS_REPOSITORY_MISSING -> HttpStatus.CONFLICT
             DeliveryErrorCode.CONNECTION_NOT_FOUND -> HttpStatus.NOT_FOUND
+            DeliveryErrorCode.VALIDATION_FAILED -> HttpStatus.BAD_REQUEST
+            DeliveryErrorCode.TENANT_EXISTS -> HttpStatus.CONFLICT
+            DeliveryErrorCode.REGISTRATION_IN_PROGRESS -> HttpStatus.CONFLICT
+            DeliveryErrorCode.TENANT_ID_CONFLICT -> HttpStatus.CONFLICT
+            DeliveryErrorCode.TENANT_ID_RESERVED -> HttpStatus.CONFLICT
+            DeliveryErrorCode.CATALOG_WRITE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE
+            DeliveryErrorCode.SCM_API_FAILED -> HttpStatus.BAD_GATEWAY
+            DeliveryErrorCode.TENANT_NOT_FOUND -> HttpStatus.NOT_FOUND
         }
 
     private companion object {
         val log = LoggerFactory.getLogger(DeliveryExceptionHandler::class.java)
+        const val PULL_REQUEST_URL = "pullRequestUrl"
+        const val CONFLICTING_TENANT = "conflictingTenant"
     }
 }

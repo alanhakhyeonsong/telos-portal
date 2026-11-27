@@ -1,0 +1,5 @@
+# id 와 파일 이름 다름
+id: other-name
+displayName: 이름 불일치
+build:
+  quota: { pods: "2", requestsCpu: "2", requestsMemory: 3Gi, limitsMemory: 5Gi }

@@ -244,8 +244,9 @@ class GitHubAppClientTest {
         server.stubFor(
             get(urlEqualTo("/repos/o/r/pulls?head=o%3Atelos%2Fconnect%2Fweb&state=all&per_page=10")).willReturn(
                 aResponse().withBody(
-                    """[{"number":5,"html_url":"https://github.com/o/r/pull/5","state":"closed","merged_at":"2026-11-24T01:00:00Z"},
-                       {"number":4,"html_url":"https://github.com/o/r/pull/4","state":"closed","merged_at":null}]""",
+                    """[{"number":5,"html_url":"https://github.com/o/r/pull/5","state":"closed","merged_at":"2026-11-24T01:00:00Z",
+                         "head":{"ref":"telos/connect/web"}},
+                       {"number":4,"html_url":"https://github.com/o/r/pull/4","state":"closed","merged_at":null,"head":{"ref":"telos/connect/web"}}]""",
                 ),
             ),
         )
@@ -253,8 +254,50 @@ class GitHubAppClientTest {
         client.deleteBranch(77, "o", "r", "telos/connect/none") shouldBe false
         client.pullRequests(77, "o", "r", "telos/connect/web") shouldBe
             listOf(
-                GitHubPullRequest(5, "https://github.com/o/r/pull/5", open = false, merged = true),
-                GitHubPullRequest(4, "https://github.com/o/r/pull/4", open = false, merged = false),
+                GitHubPullRequest(5, "https://github.com/o/r/pull/5", open = false, merged = true, head = "telos/connect/web"),
+                GitHubPullRequest(4, "https://github.com/o/r/pull/4", open = false, merged = false, head = "telos/connect/web"),
             )
+    }
+
+    @Test
+    fun `PR 을 만들면 번호와 주소를 주고, 열린 PR 목록은 브랜치 이름을 준다 (팀 등록, 문서 기준)`() {
+        server.stubFor(
+            post(urlEqualTo("/repos/o/telos-gitops/pulls"))
+                .withRequestBody(equalToJson("""{"title":"t","head":"portal/register-tenant-team-a","base":"main","body":"b"}"""))
+                .willReturn(
+                    aResponse().withStatus(201).withBody("""{"number":12,"html_url":"https://github.com/o/telos-gitops/pull/12"}"""),
+                ),
+        )
+        server.stubFor(
+            get(urlEqualTo("/repos/o/telos-gitops/pulls?state=open&base=main&per_page=100")).willReturn(
+                aResponse().withBody(
+                    """[{"number":12,"html_url":"https://github.com/o/telos-gitops/pull/12","state":"open","merged_at":null,
+                         "head":{"ref":"portal/register-tenant-team-a"}}]""",
+                ),
+            ),
+        )
+        client.openPullRequest(77, "o", "telos-gitops", "portal/register-tenant-team-a", "main", "t", "b") shouldBe
+            GitHubPullRequest(
+                12,
+                "https://github.com/o/telos-gitops/pull/12",
+                open = true,
+                merged = false,
+                head = "portal/register-tenant-team-a",
+            )
+        client.openPullRequests(77, "o", "telos-gitops", "main").single().head shouldBe "portal/register-tenant-team-a"
+    }
+
+    @Test
+    fun `디렉토리 목록은 파일 이름만 주고, 없는 디렉토리는 null 이다`() {
+        server.stubFor(
+            get(urlEqualTo("/repos/o/telos-gitops/contents/tenants?ref=main")).willReturn(
+                aResponse().withBody(
+                    """[{"name":"platform.yaml","type":"file"},{"name":"team-a.yaml","type":"file"},{"name":"old","type":"dir"}]""",
+                ),
+            ),
+        )
+        server.stubFor(get(urlEqualTo("/repos/o/telos-gitops/contents/none?ref=main")).willReturn(aResponse().withStatus(404)))
+        client.listFiles(77, "o", "telos-gitops", "tenants", "main") shouldBe listOf("platform.yaml", "team-a.yaml")
+        client.listFiles(77, "o", "telos-gitops", "none", "main") shouldBe null
     }
 }

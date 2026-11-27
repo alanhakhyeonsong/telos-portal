@@ -22,9 +22,15 @@ class IdentifiersTest {
     }
 
     @Test
-    fun `길이 경계는 63자다`() {
-        TenantId("a".repeat(63)).value.length shouldBe 63
-        shouldThrow<InvalidIdentifierException> { TenantId("a".repeat(64)) }
+    fun `테넌트 ID 길이 경계는 42자다 (빌드 네임스페이스 차트 제한)`() {
+        TenantId("a".repeat(42)).value.length shouldBe 42
+        shouldThrow<InvalidIdentifierException> { TenantId("a".repeat(43)) }
+    }
+
+    @Test
+    fun `앱 이름 길이 경계는 63자다`() {
+        AppName("a".repeat(63)).value.length shouldBe 63
+        shouldThrow<InvalidIdentifierException> { AppName("a".repeat(64)) }
     }
 
     @Test

@@ -1,0 +1,5 @@
+# 메모리 단위 오류
+id: bad-memory
+displayName: 메모리 단위
+build:
+  quota: { pods: "2", requestsCpu: "2", requestsMemory: 3GB, limitsMemory: 5Gi }

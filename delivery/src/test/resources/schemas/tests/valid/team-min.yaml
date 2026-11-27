@@ -1,0 +1,5 @@
+# 필수 필드만 (GitOps 저장소 없는 테넌트)
+id: team-min
+displayName: 최소 테넌트
+build:
+  quota: { pods: "2", requestsCpu: "2", requestsMemory: 3Gi, limitsMemory: 5Gi }

@@ -7,6 +7,10 @@ telos:
     environments:
       mgmt: mgmt
       alpha: alpha
+    # 팀 등록 설치 링크 (GitHub App slug, telos-platform docs/guides/github-app.md)
+    tenant-registration:
+      portal-app-slug: telos-portal-local
+      provisioner-app-slug: telos-provisioner-local
     delivery:
       ci-environment: alpha
     runtime:

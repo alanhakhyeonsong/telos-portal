@@ -2,6 +2,7 @@ package io.telos.portal.common.github
 
 import io.telos.portal.common.http.JsonHttp
 import io.telos.portal.common.http.ToolApiException
+import tools.jackson.databind.JsonNode
 import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -210,6 +211,65 @@ class GitHubAppClient(
             ).json()["html_url"]
             .asString()
 
+    /** PR 을 만들고 번호·주소를 준다(팀 등록 응답에 PR 번호가 필요하다). 모양은 문서 기준(라이브 미검증, 2026-11-28) */
+    fun openPullRequest(
+        installationId: Long,
+        owner: String,
+        repo: String,
+        head: String,
+        base: String,
+        title: String,
+        body: String,
+    ): GitHubPullRequest {
+        val pr =
+            api { token(installationId) }
+                .send(
+                    "POST",
+                    "/repos/${enc(owner)}/${enc(repo)}/pulls",
+                    mapOf("title" to title, "head" to head, "base" to base, "body" to body),
+                ).json()
+        return GitHubPullRequest(pr["number"].asLong(), pr["html_url"].asString(), open = true, merged = false, head = head)
+    }
+
+    /**
+     * base 브랜치로 가는 열린 PR, 최근 것부터 최대 100개(팀 등록 중인 PR 찾기). head 는 PR 브랜치 이름이다.
+     * 모양은 문서 기준(라이브 미검증, 2026-11-28)
+     */
+    fun openPullRequests(
+        installationId: Long,
+        owner: String,
+        repo: String,
+        base: String,
+    ): List<GitHubPullRequest> =
+        api { token(installationId) }
+            .send("GET", "/repos/${enc(owner)}/${enc(repo)}/pulls?state=open&base=${enc(base)}&per_page=100")
+            .json()
+            .values()
+            .map(::toPullRequest)
+
+    /**
+     * 디렉토리 바로 아래 파일 이름(contents API 목록, 하위 디렉토리는 뺀다). 디렉토리·ref 가 없으면 null.
+     * 모양은 문서 기준(라이브 미검증, 2026-11-28): 디렉토리 경로는 배열, 항목의 type 은 file·dir
+     */
+    fun listFiles(
+        installationId: Long,
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String,
+    ): List<String>? {
+        val segments = path.split('/').joinToString("/") { enc(it) }
+        val r =
+            api { token(installationId) }
+                .send("GET", "/repos/${enc(owner)}/${enc(repo)}/contents/$segments?ref=${enc(ref)}", accept = setOf(NOT_FOUND))
+        if (r.status == NOT_FOUND) return null
+        return r
+            .json()
+            .values()
+            .filter { it.path("type").asString("") == "file" }
+            .map { it["name"].asString() }
+    }
+
     /**
      * parent 커밋 위에 파일 여러 개를 더하거나 바꾸는 커밋 하나를 만들고 SHA 를 준다(git data API: 커밋의 tree → 새 tree → 새 커밋).
      * 브랜치는 움직이지 않는다(createBranch 로 가리킨다). 모양은 GitHub REST 문서 기준(라이브 미검증, 2026-11-24)
@@ -267,14 +327,16 @@ class GitHubAppClient(
             .send("GET", "/repos/${enc(owner)}/${enc(repo)}/pulls?head=${enc("$owner:$branch")}&state=all&per_page=10")
             .json()
             .values()
-            .map {
-                GitHubPullRequest(
-                    number = it["number"].asLong(),
-                    url = it["html_url"].asString(),
-                    open = it["state"].asString() == "open",
-                    merged = it.path("merged_at").let { m -> !m.isNull && !m.isMissingNode },
-                )
-            }
+            .map(::toPullRequest)
+
+    private fun toPullRequest(it: JsonNode) =
+        GitHubPullRequest(
+            number = it["number"].asLong(),
+            url = it["html_url"].asString(),
+            open = it["state"].asString() == "open",
+            merged = it.path("merged_at").let { m -> !m.isNull && !m.isMissingNode },
+            head = it.path("head").path("ref").asString(""),
+        )
 
     /** Git HTTPS 읽기(JGit)용 설치 토큰. 사용자 이름은 x-access-token */
     fun token(installationId: Long): String {

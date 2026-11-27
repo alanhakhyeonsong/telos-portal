@@ -59,6 +59,13 @@ telos:
         - git@github.com:alanhakhyeonsong/telos-platform.git
       poll:
         enabled: true
+    # 팀 등록 (계획 portal-tenant-registration, ADR 0032). 포털 App 으로 플랫폼 카탈로그에 PR 만 연다. App slug 는 클러스터 프로필 파일에 둔다.
+    # 쿼터 프리셋 처음 값: small = team-sample·team-prove, medium = platform. 더 큰 값은 ci-build 노드 용량을 실측한 뒤 더한다
+    tenant-registration:
+      catalog-repository: alanhakhyeonsong/telos-gitops
+      quota-presets:
+        - { name: small, pods: "2", requests-cpu: "2", requests-memory: 3Gi, limits-memory: 5Gi }
+        - { name: medium, pods: "4", requests-cpu: "4", requests-memory: 6Gi, limits-memory: 10Gi }
     # 런타임 조회 (5-5 P5d). make portal-dev 가 만든 포털 런타임 조회 SA kubeconfig. 비어 있으면 런타임 조회를 끈다(503 TOOLS_DISABLED)
     runtime:
       kubeconfig: ${TELOS_PORTAL_RUNTIME_KUBECONFIG:}

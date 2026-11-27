@@ -110,7 +110,8 @@ class ObserveQueryUseCaseTest :
                 ObserveTracesUseCase(traces).list(TraceListQuery(scope, TimeRange.of(null, null, now), 250, true, 20))
                 Then("TraceQL 에 범위 라벨과 조건이 들어간다") {
                     q.captured shouldBe
-                        "{resource.cluster=\"alpha-kr1\" && resource.namespace=\"app-team-a-web\" && resource.service.namespace=\"team-a\"" +
+                        "{resource.cluster=\"alpha-kr1\" && resource.namespace=\"app-team-a-web\"" +
+                        " && resource.service.namespace=\"team-a\"" +
                         " && duration >= 250ms && status = error}"
                 }
             }

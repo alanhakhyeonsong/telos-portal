@@ -1,0 +1,5 @@
+# id 43자 (빌드 네임스페이스 차트 제한 42자)
+id: a234567890123456789012345678901234567890123
+displayName: 긴 ID
+build:
+  quota: { pods: "2", requestsCpu: "2", requestsMemory: 3Gi, limitsMemory: 5Gi }

@@ -6,6 +6,10 @@ telos:
     environments:
       mgmt: mgmt
       alpha: alpha
+    # 팀 등록 설치 링크 (GitHub App slug, telos-platform docs/guides/github-app.md)
+    tenant-registration:
+      portal-app-slug: telos-portal-local
+      provisioner-app-slug: telos-provisioner-local
     delivery:
       # CI 배포 환경 기본값 (Application 라벨 telos.io/deploy-env 가 없을 때, DeployEnvPolicy)
       ci-environment: alpha

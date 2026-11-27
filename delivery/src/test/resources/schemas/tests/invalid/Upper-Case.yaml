@@ -1,0 +1,5 @@
+# 대문자 id
+id: Upper-Case
+displayName: 대문자
+build:
+  quota: { pods: "2", requestsCpu: "2", requestsMemory: 3Gi, limitsMemory: 5Gi }
