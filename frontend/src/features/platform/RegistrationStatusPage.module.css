@@ -187,3 +187,9 @@
 .retry {
   margin-top: var(--space-4);
 }
+
+/* 5단계 포털 대조 적용 버튼 (TR-b) */
+.reconcileAction {
+  display: flex;
+  margin-top: var(--space-2);
+}

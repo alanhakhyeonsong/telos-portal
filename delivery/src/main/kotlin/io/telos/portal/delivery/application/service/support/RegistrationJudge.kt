@@ -131,7 +131,8 @@ class RegistrationJudge(
         }
 
         /**
-         * 프로비저너 포트가 없으면 UNKNOWN + 로컬 명령(TR-a). 앞 단계가 끝났을 때만 드라이런: 변경 없음 → DONE, 변경 있음 → ACTION_REQUIRED,
+         * 프로비저너 포트가 없으면 UNKNOWN + 로컬 명령(TR-a). 앞 단계가 끝났을 때만 드라이런: 변경 없음 → DONE,
+         * 변경 있음 → ACTION_REQUIRED(포털 적용 버튼 RECONCILE 과 프로비저너 장애 때 쓰는 로컬 명령, TR-b),
          * 단계 오류 → FAILED(오류 코드). 드라이런 자체가 예외로 끝나면 FAILED 이고 원문은 로그에만 둔다
          */
         fun reconcile(
@@ -165,7 +166,7 @@ class RegistrationJudge(
                         RegistrationStepKey.RECONCILE,
                         StepStatus.ACTION_REQUIRED,
                         "대조를 적용하면 바뀌는 것이 있습니다",
-                        listOf(NextAction.manual("운영 > 테넌트·대조에서 적용"), command),
+                        listOf(NextAction.reconcile("포털에서 대조 적용"), command),
                     )
                 else -> add(RegistrationStepKey.RECONCILE, StepStatus.DONE, "모든 대조 단계가 원하는 상태와 같습니다")
             }

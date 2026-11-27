@@ -77,14 +77,18 @@ enum class StepStatus {
     MANUAL,
 }
 
-/** 다음 할 일 종류: 사람이 하는 일, 링크, 로컬 명령 */
+/**
+ * 다음 할 일 종류: 사람이 하는 일, 링크, 로컬 명령, 포털 대조 적용(테넌트 단위, platform:Reconcile).
+ * RECONCILE 은 화면이 POST /api/platform/tenants/{tenant}/reconcile?dryRun=false 를 부르는 버튼으로 보인다(계획 portal-tenant-registration TR-b)
+ */
 enum class NextActionKind {
     MANUAL,
     LINK,
     COMMAND,
+    RECONCILE,
 }
 
-/** 다음 할 일. href 는 LINK, command 는 COMMAND 일 때만 값이 있다(팩토리로만 만든다) */
+/** 다음 할 일. href 는 LINK, command 는 COMMAND 일 때만 값이 있다. RECONCILE 은 둘 다 없다(대상은 등록 상태의 테넌트). 팩토리로만 만든다 */
 @ConsistentCopyVisibility
 data class NextAction private constructor(
     val kind: NextActionKind,
@@ -104,6 +108,8 @@ data class NextAction private constructor(
             label: String,
             command: String,
         ) = NextAction(NextActionKind.COMMAND, label, null, command)
+
+        fun reconcile(label: String) = NextAction(NextActionKind.RECONCILE, label, null, null)
     }
 }
 

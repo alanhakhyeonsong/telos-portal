@@ -172,8 +172,8 @@ test('운영자: 등록 상태는 단계별 상태와 할 일(체크 항목, 링
   const reconcile = page.getByTestId('step-RECONCILE')
   await expect(reconcile).toContainText('확인 불가')
   await expect(reconcile.locator('code')).toHaveText('make provision TARGET=tenants/team-new DRY_RUN=false')
-  // 이 단계에는 적용 버튼이 없다 (TR-b)
-  await expect(reconcile.getByRole('button', { name: '적용', exact: true })).toHaveCount(0)
+  // 프로비저너가 없는 포털은 적용 버튼 대신 로컬 명령만 있다 (TR-b)
+  await expect(reconcile.getByRole('button', { name: '포털에서 대조 적용' })).toHaveCount(0)
   await reconcile.getByRole('button', { name: '로컬 대조 적용 명령 복사' }).click()
   await expect(page.getByText('명령을 복사했어요')).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('make provision TARGET=tenants/team-new DRY_RUN=false')
@@ -207,4 +207,47 @@ test('등록 화면은 좁은 화면에서도 가로로 넘치지 않는다 @mob
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow, path).toBeLessThanOrEqual(0)
   }
+})
+
+test('운영자: 5단계 대조에 바뀔 것이 있으면 포털에서 확인 뒤 적용하고 결과를 본다 (TR-b)', async ({ page }) => {
+  const recorded = await mockApi(page, 'operator')
+  await page.goto('/platform/tenants/team-apply/registration')
+  const reconcile = page.getByTestId('step-RECONCILE')
+  await expect(reconcile).toHaveAttribute('data-status', 'ACTION_REQUIRED')
+  // 프로비저너 장애 때 쓰는 로컬 명령도 함께 보인다
+  await expect(reconcile.locator('code')).toHaveText('make provision TARGET=tenants/team-apply DRY_RUN=false')
+  await reconcile.getByRole('button', { name: '포털에서 대조 적용' }).click()
+  const dialog = page.getByRole('dialog', { name: '대조를 적용할까요?' })
+  await expect(dialog).toContainText('team-apply')
+  await dialog.getByRole('button', { name: '적용', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '바뀔 것이 있어요' }).or(page.getByRole('dialog', { name: '원하는 상태로 맞췄어요' }))).toBeVisible()
+  await expect(page.getByText('robot 권한')).toBeVisible()
+  expect(recorded.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /api/platform/tenants/team-apply/reconcile'])
+})
+
+test('platform:Reconcile 이 없으면 5단계 적용 버튼은 보이되 꺼지고 사유를 보인다 (TR-b)', async ({ page }) => {
+  const recorded = await mockApi(page, 'operator', { platformActions: ['platform:Read'] })
+  await page.goto('/platform/tenants/team-apply/registration')
+  const button = page.getByTestId('step-RECONCILE').getByRole('button', { name: '포털에서 대조 적용' })
+  await expect(button).toBeVisible()
+  await expect(button).toBeDisabled()
+  await expect(page.getByTestId('step-RECONCILE').locator('[data-blocked-reason]')).toHaveAttribute('data-blocked-reason', /platform:Reconcile/)
+  expect(recorded).toEqual([])
+})
+
+test('운영자: 다른 적용이 진행 중이면 보유자를, 프로비저너가 닿지 않으면 로컬 전환 안내를 보인다', async ({ page }) => {
+  await mockApi(page, 'operator')
+  await page.goto('/platform/tenants/team-busy/registration')
+  await page.getByTestId('step-RECONCILE').getByRole('button', { name: '포털에서 대조 적용' }).click()
+  await page.getByRole('dialog', { name: '대조를 적용할까요?' }).getByRole('button', { name: '적용', exact: true }).click()
+  const busy = page.getByTestId('reconcile-error')
+  await expect(busy).toContainText('다른 대조 적용이 진행 중이에요')
+  await expect(busy).toContainText('운영자 로컬 실행(alice)')
+
+  await page.goto('/platform/tenants/team-down/registration')
+  await page.getByTestId('step-RECONCILE').getByRole('button', { name: '포털에서 대조 적용' }).click()
+  await page.getByRole('dialog', { name: '대조를 적용할까요?' }).getByRole('button', { name: '적용', exact: true }).click()
+  const down = page.getByTestId('reconcile-error')
+  await expect(down).toContainText('프로비저너에 연결하지 못했어요')
+  await expect(down).toContainText('make provision TARGET=tenants/team-down DRY_RUN=false')
 })
