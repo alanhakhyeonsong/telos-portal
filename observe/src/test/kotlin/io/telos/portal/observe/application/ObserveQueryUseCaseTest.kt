@@ -18,6 +18,7 @@ import io.telos.portal.observe.application.port.outbound.logs.LogsOutPort
 import io.telos.portal.observe.application.port.outbound.metrics.MetricSample
 import io.telos.portal.observe.application.port.outbound.metrics.MetricsOutPort
 import io.telos.portal.observe.application.port.outbound.traces.SpanRecord
+import io.telos.portal.observe.application.port.outbound.traces.TraceSummaryRecord
 import io.telos.portal.observe.application.port.outbound.traces.TracesOutPort
 import io.telos.portal.observe.application.service.DeliveryComparisonUseCase
 import io.telos.portal.observe.application.service.ObserveLogsUseCase
@@ -52,6 +53,7 @@ class ObserveQueryUseCaseTest :
             cluster: String,
             namespace: String,
             attrs: Map<String, String> = emptyMap(),
+            tenant: String = "team-a",
         ) = SpanRecord(
             id,
             null,
@@ -59,7 +61,7 @@ class ObserveQueryUseCaseTest :
             1,
             2,
             false,
-            mapOf("cluster" to cluster, "namespace" to namespace, "service.name" to "web"),
+            mapOf("cluster" to cluster, "namespace" to namespace, "service.name" to "web", "service.namespace" to tenant),
             attrs,
         )
 
@@ -82,13 +84,15 @@ class ObserveQueryUseCaseTest :
                     span("a", "alpha-kr1", "app-team-a-web", mapOf("uri" to "/api", "http.url" to "http://x/?token=s")),
                     span("b", "alpha-kr1", "app-team-b-api"),
                     span("c", "mgmt-kr1", "app-team-a-web"),
+                    // 같은 네임스페이스 이름이지만 다른 테넌트가 낸 스팬 (ADR 0008 갱신의 한 겹 더 막기)
+                    span("d", "alpha-kr1", "app-team-a-web", tenant = "team"),
                 )
             val useCase = ObserveTracesUseCase(traces)
             When("상세를 보면") {
                 val detail = useCase.detail(scope, traceId)
                 Then("범위 안 스팬만 보이고 나머지는 개수만, 속성은 허용 목록만") {
                     detail.spans.map { it.spanId } shouldBe listOf("a")
-                    detail.hiddenSpans shouldBe 2
+                    detail.hiddenSpans shouldBe 3
                     detail.spans.single().attributes shouldBe mapOf("uri" to "/api")
                 }
             }
@@ -106,7 +110,36 @@ class ObserveQueryUseCaseTest :
                 ObserveTracesUseCase(traces).list(TraceListQuery(scope, TimeRange.of(null, null, now), 250, true, 20))
                 Then("TraceQL 에 범위 라벨과 조건이 들어간다") {
                     q.captured shouldBe
-                        "{resource.cluster=\"alpha-kr1\" && resource.namespace=\"app-team-a-web\" && duration >= 250ms && status = error}"
+                        "{resource.cluster=\"alpha-kr1\" && resource.namespace=\"app-team-a-web\" && resource.service.namespace=\"team-a\"" +
+                        " && duration >= 250ms && status = error}"
+                }
+            }
+        }
+
+        Given("다른 서비스에서 시작한 트레이스") {
+            val traces = mockk<TracesOutPort>()
+            every { traces.search(any(), any(), any()) } returns
+                listOf(
+                    TraceSummaryRecord("a".repeat(32), "other-api", "GET /secret-endpoint", 2, 5),
+                    TraceSummaryRecord("b".repeat(32), "web", "GET /api", 1, 3),
+                )
+            When("목록을 보면") {
+                val list = ObserveTracesUseCase(traces).list(TraceListQuery(scope, TimeRange.of(null, null, now), null, false, 20))
+                Then("루트 이름은 이 앱이 시작한 트레이스만 보인다") {
+                    list.map { it.rootName } shouldBe listOf(null, "GET /api")
+                }
+            }
+        }
+
+        Given("로그 커서가 요청 기간 끝보다 뒤다") {
+            val logs = mockk<LogsOutPort>()
+            val end = slot<Long>()
+            every { logs.query(any(), any(), capture(end), any()) } returns emptyList()
+            When("검색하면") {
+                val range = TimeRange.of(now.minus(Duration.ofDays(29)), now.minus(Duration.ofDays(28)), now)
+                ObserveLogsUseCase(logs).search(LogSearchQuery(scope, range, LogFilter.of(null, null, null, null), 10, Long.MAX_VALUE - 1))
+                Then("끝은 요청 기간 끝으로 자른다 (7일 상한을 커서로 늘리지 못한다)") {
+                    end.captured shouldBe range.requestedTo.epochSecond * 1_000_000_000L
                 }
             }
         }

@@ -20,8 +20,9 @@ class ObserveLogsUseCase(
     private val logs: LogsOutPort,
 ) : ObserveLogsInPort {
     override fun search(query: LogSearchQuery): LogPage {
-        val start = nanos(query.range.from)
-        val end = query.beforeNanos ?: nanos(query.range.to)
+        val start = nanos(query.range.requestedFrom)
+        // 커서는 요청 기간 끝을 넘지 못한다 (기간 상한 7일을 커서로 늘리지 못하게)
+        val end = minOf(query.beforeNanos ?: Long.MAX_VALUE, nanos(query.range.requestedTo))
         if (end <= start) return LogPage(emptyList(), null)
         val records =
             logs

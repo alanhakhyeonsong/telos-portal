@@ -29,8 +29,13 @@ class ObserveQueryModelTest {
         val r = TimeRange.of(null, null, now)
         r.stepSeconds shouldBe 15
         r.to shouldBe Instant.parse("2026-11-27T02:00:00Z")
-        r.from shouldBe now.minus(Duration.ofHours(1))
+        r.from shouldBe Instant.parse("2026-11-27T01:00:00Z")
         r.rateWindowSeconds shouldBe 60
+        // 로그·트레이스는 내리지 않은 기간이다 (최근 줄이 빠지지 않게)
+        r.requestedTo shouldBe now
+        r.requestedFrom shouldBe now.minus(Duration.ofHours(1))
+        // 같은 15초 안의 반복 조회는 같은 지표 질의 기간이다 (결과 캐시)
+        TimeRange.of(null, null, now.plusSeconds(5)).let { (it.from to it.to) shouldBe (r.from to r.to) }
     }
 
     @Test
@@ -54,6 +59,8 @@ class ObserveQueryModelTest {
             )
         }
         shouldThrow<InvalidTimeRangeException> { TimeRange.of(now, now.plus(Duration.ofMinutes(6)), now) }
+        // 시작이 미래면 끝을 지금으로 자른 뒤 역전이 되므로 거부한다
+        shouldThrow<InvalidTimeRangeException> { TimeRange.of(now.plusSeconds(60), now.plusSeconds(240), now) }
         // 시계가 조금 어긋난 미래 끝값은 지금으로 자른다
         TimeRange.of(now.minusSeconds(600), now.plusSeconds(120), now).to.isAfter(now) shouldBe false
     }

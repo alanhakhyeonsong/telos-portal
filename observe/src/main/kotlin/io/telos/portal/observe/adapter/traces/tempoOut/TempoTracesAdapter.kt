@@ -23,7 +23,7 @@ class TempoTracesAdapter(
         range: TimeRange,
         limit: Int,
     ): List<TraceSummaryRecord> =
-        calls.call { client.search(traceql, range.from, range.to, limit) }.map {
+        calls.call { client.search(traceql, range.requestedFrom, range.requestedTo, limit) }.map {
             TraceSummaryRecord(it.traceId, it.rootServiceName, it.rootTraceName, it.startNanos, it.durationMs)
         }
 

@@ -3,6 +3,7 @@ package io.telos.portal.observe.adapter.common.support
 import io.telos.portal.common.http.ToolApiException
 import io.telos.portal.observe.domain.exception.ToolApiFailedException
 import io.telos.portal.observe.domain.exception.ToolsBusyException
+import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
@@ -24,12 +25,19 @@ class BackendCalls(
             throw ToolApiFailedException(e.status)
         } catch (_: IOException) {
             throw ToolApiFailedException(null)
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: RuntimeException,
+        ) {
+            // 응답 해석 실패(200 인데 JSON 이 아님, 숫자·base64 형식 오류). 예외 메시지에 응답 조각이 들 수 있어 클래스 이름만 남긴다
+            log.warn("관측 백엔드 응답 해석 실패 error={}", e.javaClass.name)
+            throw ToolApiFailedException(null)
         } finally {
             semaphore.release()
         }
     }
 
     private companion object {
+        val log = LoggerFactory.getLogger(BackendCalls::class.java)
         const val DEFAULT_PERMITS = 8
         const val WAIT_MILLIS = 2000L
     }

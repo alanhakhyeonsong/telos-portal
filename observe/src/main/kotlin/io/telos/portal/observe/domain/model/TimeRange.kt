@@ -6,13 +6,18 @@ import java.time.Instant
 
 /**
  * 조회 기간 (계획 portal-observe-mgmt-delivery C-4). 기본 최근 1시간, 최대 7일, 보관(30일) 밖은 거부한다.
- * step 은 점 수 상한(300점)으로 서버가 정한다. 끝을 step 경계로 내려 같은 화면의 반복 조회가 같은 질의가 되게 한다(결과 캐시)
+ * step 은 점 수 상한(300점)으로 서버가 정한다. 지표 질의는 시작·끝을 step 경계로 내린 from·to 를 써서 같은 화면의 반복 조회가
+ * 같은 질의가 되게 한다(결과 캐시). 로그·트레이스는 최근 줄이 빠지지 않게 내리지 않은 requestedFrom·requestedTo 를 쓴다
  */
 @ConsistentCopyVisibility
 data class TimeRange private constructor(
+    /** 지표용 (step 경계) */
     val from: Instant,
     val to: Instant,
-    /** 그래프 한 칸 (초). 15초 이상, 점 수는 MAX_POINTS 이하. 끝을 내리기 전 기간으로 한 번 정한다 */
+    /** 로그·트레이스용 (요청 그대로, 끝은 지금으로 자른 값) */
+    val requestedFrom: Instant,
+    val requestedTo: Instant,
+    /** 그래프 한 칸 (초). 15초 이상, 점 수는 MAX_POINTS 이하 */
     val stepSeconds: Long,
 ) {
     val duration: Duration get() = Duration.between(from, to)
@@ -44,21 +49,17 @@ data class TimeRange private constructor(
             if (start.isBefore(now.minus(RETENTION))) throw InvalidTimeRangeException("30일 이전은 보관하지 않습니다")
             if (end.isAfter(now.plus(CLOCK_SKEW))) throw InvalidTimeRangeException("끝이 미래입니다")
             val clipped = if (end.isAfter(now)) now else end
-            val step = step(Duration.between(start, clipped))
-            val aligned = Instant.ofEpochSecond(clipped.epochSecond - clipped.epochSecond % step)
-            return TimeRange(start, if (aligned.isAfter(start)) aligned else clipped, step)
+            if (!start.isBefore(clipped)) throw InvalidTimeRangeException("시작이 미래입니다")
+            val step = maxOf(MIN_STEP_SECONDS, ceilDiv(Duration.between(start, clipped).seconds, MAX_POINTS))
+            val alignedTo = floor(clipped, step).takeIf { it.isAfter(start) } ?: clipped
+            val alignedFrom = floor(start, step).takeIf { it.isBefore(alignedTo) } ?: start
+            return TimeRange(alignedFrom, alignedTo, start, clipped, step)
         }
 
-        /** 이미 검증된 두 시각 (배포 전후 비교처럼 서버가 정한 구간) */
-        fun between(
-            from: Instant,
-            to: Instant,
-        ): TimeRange {
-            require(from.isBefore(to)) { "구간이 비었다" }
-            return TimeRange(from, to, step(Duration.between(from, to)))
-        }
-
-        private fun step(d: Duration): Long = maxOf(MIN_STEP_SECONDS, ceilDiv(d.seconds, MAX_POINTS))
+        private fun floor(
+            at: Instant,
+            step: Long,
+        ): Instant = Instant.ofEpochSecond(at.epochSecond - at.epochSecond % step)
 
         private fun ceilDiv(
             a: Long,

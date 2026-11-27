@@ -26,13 +26,24 @@ class ObserveTracesUseCase(
             buildList {
                 add("resource.cluster=\"${query.scope.environment}\"")
                 add("resource.namespace=\"${query.scope.namespace}\"")
+                add("resource.service.namespace=\"${query.scope.tenant}\"")
                 query.minDurationMs?.let { add("duration >= ${it}ms") }
                 if (query.errorsOnly) add("status = error")
             }
         return traces
             .search(conditions.joinToString(" && ", "{", "}"), query.range, query.limit)
             .sortedByDescending { it.startNanos }
-            .map { TraceSummary(it.traceId, it.rootName, it.startNanos, it.durationMs) }
+            // 루트 스팬이 다른 서비스(다른 팀일 수 있다)에서 시작했으면 이름을 보이지 않는다
+            .map {
+                TraceSummary(
+                    it.traceId,
+                    it.rootName.takeIf { _ ->
+                        it.rootService == query.scope.app.value
+                    },
+                    it.startNanos,
+                    it.durationMs,
+                )
+            }
     }
 
     override fun detail(
@@ -41,10 +52,7 @@ class ObserveTracesUseCase(
     ): TraceDetail {
         val spans = traces.trace(id) ?: throw TraceNotFoundException()
         val (inside, outside) =
-            spans.partition {
-                it.resource["cluster"] == scope.environment.value &&
-                    it.resource["namespace"] == scope.namespace
-            }
+            spans.partition { inScope(it.resource, scope) }
         if (inside.isEmpty()) throw TraceNotFoundException()
         val visible =
             inside.sortedBy { it.startNanos }.map { s ->
@@ -61,6 +69,15 @@ class ObserveTracesUseCase(
             }
         return TraceDetail(id.value, visible, outside.size)
     }
+
+    /** 범위: cluster·namespace(Alloy 가 붙인다)와 service.namespace(= 테넌트, 표준 앱 차트 OTEL_RESOURCE_ATTRIBUTES). ADR 0008 갱신 */
+    private fun inScope(
+        resource: Map<String, String>,
+        scope: ObserveScope,
+    ): Boolean =
+        resource["cluster"] == scope.environment.value &&
+            resource["namespace"] == scope.namespace &&
+            resource["service.namespace"] == scope.tenant.value
 
     private companion object {
         /** 보여도 되는 스팬 속성. URL 전체(http.url, url.full)는 질의 문자열에 비밀값이 들 수 있어 뺀다 */
