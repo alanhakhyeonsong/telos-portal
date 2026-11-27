@@ -4,14 +4,17 @@ export class ApiError extends Error {
   readonly code: string
   readonly detail: string
   readonly traceId: string | undefined
+  /** problem+json 확장 필드 (팀 등록의 errors, pullRequestUrl, conflictingTenant 등). 없으면 빈 객체다 */
+  readonly extensions: Readonly<Record<string, unknown>>
 
-  constructor(status: number, code: string, detail: string, traceId?: string) {
+  constructor(status: number, code: string, detail: string, traceId?: string, extensions: Record<string, unknown> = {}) {
     super(`${code}: ${detail}`)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.detail = detail
     this.traceId = traceId
+    this.extensions = extensions
   }
 
   /** 로그인이 없거나 끊겼다 (세션 만료 포함) */
@@ -29,9 +32,9 @@ interface Problem {
 
 /** 이미 읽은 본문(openapi-fetch 의 error)으로 만든다. 본문이 JSON 이 아니면(프록시 오류 화면 등) 상태만 쓴다 */
 export function problemToApiError(response: Response, parsed: unknown): ApiError {
-  const body: Problem = parsed && typeof parsed === 'object' ? (parsed as Problem) : {}
+  const body: Problem & Record<string, unknown> = parsed && typeof parsed === 'object' ? (parsed as Problem & Record<string, unknown>) : {}
   const traceId = body.traceId ?? response.headers.get('X-Trace-Id') ?? undefined
-  return new ApiError(response.status, body.code ?? `HTTP_${response.status}`, body.detail ?? body.title ?? response.statusText, traceId)
+  return new ApiError(response.status, body.code ?? `HTTP_${response.status}`, body.detail ?? body.title ?? response.statusText, traceId, body)
 }
 
 /** 본문을 아직 읽지 않은 응답 (fetch 를 직접 쓴 곳) */

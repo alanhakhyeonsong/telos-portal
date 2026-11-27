@@ -103,6 +103,16 @@ class TenantRegistrationTest {
     }
 
     @Test
+    fun `등록 사유는 필수이고 앞뒤 공백을 뺀 500자까지다`() {
+        register(reason = "  주문 서비스 이관\n담당 kim  ").reason shouldBe "주문 서비스 이관\n담당 kim"
+        register(reason = "a".repeat(500)).reason.length shouldBe 500
+        listOf(null, "", "   ", "\n\t").forEach { blank ->
+            violations { register(reason = blank) }.map { it.field } shouldBe listOf("reason")
+        }
+        violations { register(reason = "a".repeat(501)) }.single().field shouldBe "reason"
+    }
+
+    @Test
     fun `team-admin 은 1~5명이고 Keycloak 사용자 이름 형식이다`() {
         register(teamAdmins = listOf("a", "b.c", "d-e", "f_g", "h@example.com")).teamAdmins.size shouldBe 5
         violations { register(teamAdmins = emptyList()) }.single().field shouldBe "teamAdmins"

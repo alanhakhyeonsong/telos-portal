@@ -237,6 +237,50 @@
         }
       }
     },
+    "/api/platform/tenants" : {
+      "get" : {
+        "tags" : [ "platform-tenant-controller" ],
+        "operationId" : "tenants",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageTenantResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "platform-tenant-controller" ],
+        "operationId" : "register",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RegistrationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RegistrationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/platform/tenants/{tenant}/reconcile" : {
       "post" : {
         "tags" : [ "platform-reconcile-controller" ],
@@ -1206,17 +1250,43 @@
         }
       }
     },
-    "/api/platform/tenants" : {
+    "/api/platform/tenants/{tenant}/registration" : {
       "get" : {
         "tags" : [ "platform-tenant-controller" ],
-        "operationId" : "tenants",
+        "operationId" : "registration",
+        "parameters" : [ {
+          "name" : "tenant",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
         "responses" : {
           "200" : {
             "description" : "OK",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/CursorPageTenantResponse"
+                  "$ref" : "#/components/schemas/RegistrationStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/tenant-registration/options" : {
+      "get" : {
+        "tags" : [ "platform-tenant-controller" ],
+        "operationId" : "options",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RegistrationOptionsResponse"
                 }
               }
             }
@@ -1483,6 +1553,64 @@
           "queueId" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "RegistrationRequest" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : [ "string", "null" ]
+          },
+          "displayName" : {
+            "type" : [ "string", "null" ]
+          },
+          "quotaPreset" : {
+            "type" : [ "string", "null" ]
+          },
+          "targetClusters" : {
+            "type" : [ "array", "null" ],
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "gitopsRepository" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "teamAdmins" : {
+            "type" : [ "array", "null" ],
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "PullRequestResponse" : {
+        "type" : "object",
+        "properties" : {
+          "number" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "url" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RegistrationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "tenant" : {
+            "type" : "string"
+          },
+          "pullRequest" : {
+            "$ref" : "#/components/schemas/PullRequestResponse"
           }
         }
       },
@@ -2372,7 +2500,7 @@
             "type" : "string"
           },
           "gitopsRepository" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "environments" : {
             "type" : "array",
@@ -2383,6 +2511,114 @@
           "apps" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "pullRequestUrl" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "NextActionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "href" : {
+            "type" : [ "string", "null" ]
+          },
+          "command" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "RegistrationStatusResponse" : {
+        "type" : "object",
+        "properties" : {
+          "tenant" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "pullRequest" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PullRequestResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RegistrationStepResponse"
+            }
+          }
+        }
+      },
+      "RegistrationStepResponse" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "detail" : {
+            "type" : [ "string", "null" ]
+          },
+          "actions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NextActionResponse"
+            }
+          }
+        }
+      },
+      "QuotaPresetResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "pods" : {
+            "type" : "string"
+          },
+          "requestsCpu" : {
+            "type" : "string"
+          },
+          "requestsMemory" : {
+            "type" : "string"
+          },
+          "limitsMemory" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RegistrationOptionsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "idMaxLength" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "quotaPresets" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/QuotaPresetResponse"
+            }
+          },
+          "targetClusters" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
           }
         }
       },

@@ -70,6 +70,35 @@ const CONNECTION: Record<string, StatusView> = {
   READY: { label: '연결 완료', tone: 'positive' },
 }
 
+/** 팀 등록 상태 (목록 행과 등록 상태 화면). FAILED 는 등록 상태 화면에만 온다(PR 이 병합되지 않고 닫힘) */
+const TENANT: Record<string, StatusView> = {
+  REGISTERING: { label: '등록 중', tone: 'info', live: true },
+  PREPARING: { label: '준비 중', tone: 'warning', live: true },
+  READY: { label: '운영', tone: 'positive' },
+  FAILED: { label: '등록 실패', tone: 'danger' },
+}
+
+/** 등록 단계 상태 (API 계약 status) */
+const REGISTRATION_STEP: Record<string, StatusView> = {
+  DONE: { label: '완료', tone: 'positive' },
+  WAITING: { label: '자동 진행 중', tone: 'info', live: true },
+  ACTION_REQUIRED: { label: '할 일 있음', tone: 'warning' },
+  FAILED: { label: '실패', tone: 'danger' },
+  PENDING: { label: '대기', tone: 'neutral' },
+  NOT_APPLICABLE: { label: '해당 없음', tone: 'neutral' },
+  UNKNOWN: { label: '확인 불가', tone: 'neutral' },
+  MANUAL: { label: '직접 확인', tone: 'special' },
+}
+
+const PULL_REQUEST: Record<string, StatusView> = {
+  OPEN: { label: '열림', tone: 'info' },
+  MERGED: { label: '병합됨', tone: 'positive' },
+  CLOSED: { label: '닫힘', tone: 'neutral' },
+}
+
+export const tenantState = (s: string) => TENANT[s] ?? unknown(s)
+export const registrationStepStatus = (s: string) => REGISTRATION_STEP[s] ?? unknown(s)
+export const pullRequestState = (s: string) => PULL_REQUEST[s] ?? unknown(s)
 export const deliveryStatus = (s: string) => DELIVERY[s] ?? unknown(s)
 export const healthStatus = (s: string) => HEALTH[s] ?? unknown(s)
 export const syncStatus = (s: string) => SYNC[s] ?? unknown(s)

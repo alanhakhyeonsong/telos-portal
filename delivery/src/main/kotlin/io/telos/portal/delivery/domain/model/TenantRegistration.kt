@@ -91,7 +91,7 @@ data class TenantRegistration private constructor(
     val targetClusters: List<EnvironmentId>,
     val gitopsRepository: GitRepository?,
     val teamAdmins: List<String>,
-    /** 비어 있을 수 있다 */
+    /** 앞뒤 공백을 뺀 1~500자. PR 본문과 감사 기록에 남는다 */
     val reason: String,
 ) {
     companion object {
@@ -165,6 +165,7 @@ data class TenantRegistration private constructor(
 
             val why = reason.orEmpty().trim()
             when {
+                why.isEmpty() -> violations += FieldViolation("reason", "등록 사유는 필수입니다")
                 why.length > REASON_MAX -> violations += FieldViolation("reason", "사유는 ${REASON_MAX}자 이하여야 합니다")
                 REASON_CONTROL.containsMatchIn(why) -> violations += FieldViolation("reason", "사유에 제어 문자를 쓸 수 없습니다")
             }

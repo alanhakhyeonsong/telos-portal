@@ -31,6 +31,8 @@ export const routes = [
           { path: 'teams/:team/members', element: page(() => import('@/features/members/MembersPage'), 'MembersPage') },
           { path: 'connect', element: page(() => import('@/features/connect/ConnectPage'), 'ConnectPage') },
           { path: 'platform', element: page(() => import('@/features/platform/PlatformPage'), 'PlatformPage') },
+          { path: 'platform/tenants/new', element: page(() => import('@/features/platform/TenantRegistrationPage'), 'TenantRegistrationPage') },
+          { path: 'platform/tenants/:tenant/registration', element: page(() => import('@/features/platform/RegistrationStatusPage'), 'RegistrationStatusPage') },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

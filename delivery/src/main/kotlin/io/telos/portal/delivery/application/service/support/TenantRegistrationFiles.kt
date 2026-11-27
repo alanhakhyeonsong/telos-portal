@@ -81,7 +81,7 @@ object TenantRegistrationFiles {
             appendLine()
             appendLine("- 요청자: ${CommitText.safeName(requestedBy)}")
             appendLine("- 요청 ID: ${CommitText.safeName(requestId)}")
-            appendLine("- 사유: ${r.reason.ifBlank { "(없음)" }}")
+            appendLine("- 사유: ${r.reason}")
             appendLine()
             appendLine("## 입력")
             appendLine()
