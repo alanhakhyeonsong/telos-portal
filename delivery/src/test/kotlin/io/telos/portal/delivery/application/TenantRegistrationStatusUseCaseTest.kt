@@ -227,7 +227,7 @@ class TenantRegistrationStatusUseCaseTest :
                 val w = World().apply { merged() }.apply { preview = ReconcilePreview(true, null) }
                 val step = w.status().step(RegistrationStepKey.RECONCILE)
                 step.status shouldBe StepStatus.ACTION_REQUIRED
-                step.actions.last().command shouldBe "make provision TARGET=tenant:team-order DRY_RUN=false"
+                step.actions.last().command shouldBe "make provision TARGET=tenants/team-order DRY_RUN=false"
             }
             Then("단계 오류면 FAILED 와 오류 코드") {
                 val w =
@@ -252,7 +252,7 @@ class TenantRegistrationStatusUseCaseTest :
                 val step = s.step(RegistrationStepKey.RECONCILE)
                 step.status shouldBe StepStatus.UNKNOWN
                 step.actions.single().kind shouldBe NextActionKind.COMMAND
-                step.actions.single().command shouldBe "make provision TARGET=tenant:team-order DRY_RUN=false"
+                step.actions.single().command shouldBe "make provision TARGET=tenants/team-order DRY_RUN=false"
                 s.state shouldBe RegistrationState.PREPARING
                 w.calls shouldNotContain "preview"
             }

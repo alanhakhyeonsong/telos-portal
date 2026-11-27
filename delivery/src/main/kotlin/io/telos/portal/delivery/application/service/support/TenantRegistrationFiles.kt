@@ -105,7 +105,7 @@ object TenantRegistrationFiles {
             } else {
                 appendLine("2. GitOps 저장소를 쓰지 않는다 (배포 프로젝트와 저장소 단계는 해당 없음).")
             }
-            appendLine("3. 대조를 적용한다: 포털 운영 화면 또는 make provision TARGET=tenant:${r.tenant} DRY_RUN=false")
+            appendLine("3. 대조를 적용한다: 포털 운영 화면 또는 make provision TARGET=tenants/${r.tenant} DRY_RUN=false")
             appendLine("4. Keycloak 그룹 tenant-${r.tenant} 에 첫 team-admin(${r.teamAdmins.joinToString()})을 넣는다.")
             appendLine()
             append("진행 상태는 포털 운영 > 테넌트의 등록 상태 화면에서 본다.")

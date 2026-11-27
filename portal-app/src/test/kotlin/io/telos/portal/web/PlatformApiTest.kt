@@ -150,7 +150,7 @@ class PlatformApiTest {
                                 RegistrationStepKey.RECONCILE,
                                 StepStatus.UNKNOWN,
                                 null,
-                                listOf(NextAction.command("로컬 대조 적용", "make provision TARGET=tenant:$tenant DRY_RUN=false")),
+                                listOf(NextAction.command("로컬 대조 적용", "make provision TARGET=tenants/$tenant DRY_RUN=false")),
                             ),
                         ),
                     )
@@ -377,7 +377,7 @@ class PlatformApiTest {
             jsonPath("$.steps[1].detail") { value(null) }
             jsonPath("$.steps[1].actions[0].kind") { value("COMMAND") }
             jsonPath("$.steps[1].actions[0].href") { value(null) }
-            jsonPath("$.steps[1].actions[0].command") { value("make provision TARGET=tenant:team-order DRY_RUN=false") }
+            jsonPath("$.steps[1].actions[0].command") { value("make provision TARGET=tenants/team-order DRY_RUN=false") }
         }
         mvc.get("/api/platform/tenants/team-none/registration") { with(operator) }.andExpect {
             status { isNotFound() }

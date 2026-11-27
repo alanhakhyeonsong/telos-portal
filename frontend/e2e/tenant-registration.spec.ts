@@ -171,12 +171,12 @@ test('운영자: 등록 상태는 단계별 상태와 할 일(체크 항목, 링
 
   const reconcile = page.getByTestId('step-RECONCILE')
   await expect(reconcile).toContainText('확인 불가')
-  await expect(reconcile.locator('code')).toHaveText('make provision TARGET=tenant:team-new DRY_RUN=false')
+  await expect(reconcile.locator('code')).toHaveText('make provision TARGET=tenants/team-new DRY_RUN=false')
   // 이 단계에는 적용 버튼이 없다 (TR-b)
   await expect(reconcile.getByRole('button', { name: '적용', exact: true })).toHaveCount(0)
   await reconcile.getByRole('button', { name: '로컬 대조 적용 명령 복사' }).click()
   await expect(page.getByText('명령을 복사했어요')).toBeVisible()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('make provision TARGET=tenant:team-new DRY_RUN=false')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('make provision TARGET=tenants/team-new DRY_RUN=false')
 
   await expect(page.getByTestId('step-TEAM_ADMINS')).toContainText('직접 확인')
   await expect(page.getByTestId('step-TEAM_ADMINS')).toContainText('Keycloak 그룹 tenant-team-new 에 kim 추가')
