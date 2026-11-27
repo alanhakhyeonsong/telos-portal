@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.core.env.Environment
 import org.springframework.core.env.MutablePropertySources
 import org.springframework.core.env.StandardEnvironment
+import org.springframework.core.env.SystemEnvironmentPropertySource
 
 /**
  * 프로필별 설정 파일이 섞이지 않는지 (N6 계약). Spring 은 Map 속성(clusters)을 프로필 사이에서 합치므로
@@ -29,22 +30,30 @@ class ProfileSettingsTest {
         override fun customizePropertySources(propertySources: MutablePropertySources) = Unit
     }
 
-    private fun environment(vararg profiles: String): Environment {
+    private fun environment(vararg profiles: String): Environment =
+        environment(
+            profiles.toList(),
+            "TELOS_OPENBAO_URL=http://127.0.0.1:1",
+            "TELOS_HARBOR_URL=http://127.0.0.1:2",
+            "TELOS_KEYCLOAK_URL=http://127.0.0.1:3",
+            "TELOS_PROVISIONER_DIR=/state/provisioner",
+            "TELOS_STATE_DIR=/state",
+            "TELOS_PORTAL_SECRETS_DIR=/nonexistent",
+        )
+
+    private fun environment(
+        profiles: List<String>,
+        vararg properties: String,
+    ): Environment {
         val ctx =
             SpringApplicationBuilder(Empty::class.java)
                 .web(WebApplicationType.NONE)
                 // 운영자 셸의 TELOS_* 환경 변수가 값을 바꾸지 않게 시스템 환경 변수·속성을 뺀다(배포 Pod 에는 없다)
                 .environment(HermeticEnvironment())
-                .profiles(*profiles)
+                .profiles(*profiles.toTypedArray())
                 // 실행 스크립트가 주는 환경 변수 자리
-                .properties(
-                    "TELOS_OPENBAO_URL=http://127.0.0.1:1",
-                    "TELOS_HARBOR_URL=http://127.0.0.1:2",
-                    "TELOS_KEYCLOAK_URL=http://127.0.0.1:3",
-                    "TELOS_PROVISIONER_DIR=/state/provisioner",
-                    "TELOS_STATE_DIR=/state",
-                    "TELOS_PORTAL_SECRETS_DIR=/nonexistent",
-                ).run()
+                .properties(*properties)
+                .run()
         return ctx.use { it.environment }
     }
 
@@ -178,6 +187,86 @@ class ProfileSettingsTest {
                 listOf("2", "2", "3Gi", "5Gi")
             r.quotaPresets.last().let { listOf(it.pods, it.requestsCpu, it.requestsMemory, it.limitsMemory) } shouldBe
                 listOf("4", "4", "6Gi", "10Gi")
+        }
+    }
+
+    @Test
+    fun `클러스터 안 프로비저너 provisioner-deploy-mgmt-kr1 은 Pod 이름 말고 환경 변수 없이 풀리고 로컬 값이 섞이지 않는다`() {
+        // GitOps 워크로드는 SPRING_PROFILES_ACTIVE 만 준다. HOSTNAME 은 Pod 이름이다(kubelet)
+        val env = environment(listOf("provisioner-deploy-mgmt-kr1"), "HOSTNAME=portal-provisioner-6d9c7-x2k4p")
+        val p = provisioner(env)
+        p.mode shouldBe ProvisionerToolsProperties.Mode.IN_CLUSTER
+        p.identityProblems() shouldBe emptyList()
+        p.openbaoUrl shouldBe "http://openbao.telos-openbao.svc:8200"
+        p.openbaoJwt shouldBe
+            ProvisionerToolsProperties.OpenBaoJwt("jwt-telos-mgmt-kr1", "telos-provisioner", "/var/run/secrets/telos/openbao/token")
+        p.wrapFile shouldBe ""
+        p.kubeconfig shouldBe ""
+        p.harborUrl shouldBe "http://harbor-core.telos-harbor.svc"
+        p.keycloakUrl shouldBe "https://sso.telos-srep.cloud"
+        p.clusterKubeconfigKv shouldBe "platform/provisioner/clusters"
+        p.caBundleKv shouldBe "platform/provisioner/ca-bundle"
+        p.clusters shouldBe mapOf("mgmt-kr1" to "telos-nhncloud-mgmt-kr1", "alpha-kr1" to "telos-nhncloud-alpha-kr1")
+        p.lease shouldBe ProvisionerToolsProperties.Lease(enabled = true, holder = "pod:portal-provisioner-6d9c7-x2k4p")
+        p.callerAuth.allowedSubjects shouldBe listOf("system:serviceaccount:app-platform-portal-api:portal-api")
+        p.callerAuth.audience shouldBe "telos-provisioner"
+        val s = p.settings
+        s.profile shouldBe "nhncloud"
+        s.managementCluster shouldBe "mgmt-kr1"
+        s.targetClusters shouldBe listOf("alpha-kr1")
+        s.caCertFile shouldBe ""
+        s.tenantTlsSource shouldBe TenantTlsSource.EXTERNAL
+        env.getProperty("telos.provisioner.admin-api-enabled") shouldBe "true"
+        env.getProperty("server.address") shouldBe "0.0.0.0"
+        // BFF·DB 값이 없다 (portal-deploy 를 묶지 않는다)
+        env.getProperty("spring.datasource.url") shouldBe null
+        env.getProperty("spring.security.oauth2.client.registration.keycloak.client-id") shouldBe null
+        env.getProperty("telos.portal.delivery.enabled") shouldBe null
+    }
+
+    @Test
+    fun `로컬 실행 Lease 는 실행 스크립트 환경 변수로 켜고 보유자를 받는다 (기본 꺼짐)`() {
+        provisioner(environment("local", "provisioner-nhncloud")).lease.enabled shouldBe false
+        val on =
+            environment(
+                listOf("local", "provisioner-nhncloud"),
+                "TELOS_OPENBAO_URL=http://127.0.0.1:1",
+                "TELOS_HARBOR_URL=http://127.0.0.1:2",
+                "TELOS_KEYCLOAK_URL=http://127.0.0.1:3",
+                "TELOS_PROVISIONER_DIR=/state/provisioner",
+                "TELOS_STATE_DIR=/state",
+                "TELOS_PROVISIONER_LEASE=true",
+                "TELOS_PROVISIONER_LEASE_HOLDER=local:alice",
+            )
+        val p = provisioner(on)
+        p.mode shouldBe ProvisionerToolsProperties.Mode.LOCAL
+        p.lease shouldBe ProvisionerToolsProperties.Lease(enabled = true, holder = "local:alice")
+        p.identityProblems() shouldBe emptyList()
+    }
+
+    @Test
+    fun `BFF 원격 주소는 GitOps 의 환경 변수 TELOS_PORTAL_PROVISIONER_REMOTEURL 로도 붙는다`() {
+        val ctx =
+            SpringApplicationBuilder(Empty::class.java)
+                .web(WebApplicationType.NONE)
+                .environment(
+                    HermeticEnvironment().apply {
+                        propertySources.addFirst(
+                            SystemEnvironmentPropertySource(
+                                "systemEnvironment",
+                                mapOf<String, Any>(
+                                    "TELOS_PORTAL_PROVISIONER_REMOTEURL" to
+                                        "http://portal-provisioner.app-platform-portal-provisioner.svc.cluster.local:80",
+                                ),
+                            ),
+                        )
+                    },
+                ).run()
+        ctx.use {
+            val url = "http://portal-provisioner.app-platform-portal-provisioner.svc.cluster.local:80"
+            it.environment.getProperty("telos.portal.provisioner.remote-url") shouldBe url
+            // 원격 어댑터의 조건식(@ConditionalOnExpression)과 같은 자리표시 풀이
+            it.environment.resolvePlaceholders("\${telos.portal.provisioner.remote-url:}") shouldBe url
         }
     }
 }

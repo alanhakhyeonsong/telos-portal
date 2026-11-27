@@ -1,8 +1,11 @@
 package io.telos.portal.provisioner.adapter.common.web
 
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.telos.portal.provisioner.domain.exception.InvalidIdentifierException
 import io.telos.portal.provisioner.domain.exception.ProvisionerErrorCode
+import io.telos.portal.provisioner.domain.exception.ProvisionerUnavailableException
+import io.telos.portal.provisioner.domain.exception.ReconcileInProgressException
 import io.telos.portal.provisioner.domain.exception.ReconcileStepException
 import org.junit.jupiter.api.Test
 
@@ -24,6 +27,7 @@ class ProvisionerExceptionHandlerTest {
                 ProvisionerErrorCode.CI_ENGINE_NOT_READY to 409,
                 ProvisionerErrorCode.SOURCE_REPOSITORY_INVALID to 422,
                 ProvisionerErrorCode.PROVISIONER_DISABLED to 503,
+                ProvisionerErrorCode.PROVISIONER_UNAVAILABLE to 503,
                 ProvisionerErrorCode.RECONCILE_IN_PROGRESS to 409,
                 ProvisionerErrorCode.TOOL_API_FAILED to 502,
             )
@@ -55,5 +59,21 @@ class ProvisionerExceptionHandlerTest {
                 it.properties!!["code"] shouldBe "CATALOG_INVALID"
                 it.detail shouldBe "프로비저너가 요청을 처리하지 못했습니다"
             }
+    }
+
+    @Test
+    fun `적용 중 409 는 보유자를 detail 과 확장 필드 holder 로, 닿지 않음 503 은 안내 문장을 준다`() {
+        handler.domain(ReconcileInProgressException("local:alice")).let {
+            it.status shouldBe 409
+            it.properties!!["code"] shouldBe "RECONCILE_IN_PROGRESS"
+            it.properties!!["holder"] shouldBe "local:alice"
+            it.detail shouldContain "local:alice"
+        }
+        handler.domain(ReconcileInProgressException()).properties!!.containsKey("holder") shouldBe false
+        handler.domain(ProvisionerUnavailableException()).let {
+            it.status shouldBe 503
+            it.properties!!["code"] shouldBe "PROVISIONER_UNAVAILABLE"
+            it.detail shouldContain "로컬 실행"
+        }
     }
 }

@@ -3,6 +3,7 @@ package io.telos.portal.provisioner.adapter.common.web
 import io.telos.portal.common.web.ApiProblems
 import io.telos.portal.provisioner.domain.exception.DomainException
 import io.telos.portal.provisioner.domain.exception.ProvisionerErrorCode
+import io.telos.portal.provisioner.domain.exception.ReconcileInProgressException
 import org.slf4j.LoggerFactory
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpStatus
@@ -27,7 +28,10 @@ class ProvisionerExceptionHandler {
             val detail = if (status == HttpStatus.BAD_GATEWAY) TOOL_ERROR_DETAIL else SERVER_ERROR_DETAIL
             return ApiProblems.of(status, e.code.name, detail)
         }
-        return ApiProblems.of(status, e.code.name, e.message ?: e.code.name)
+        val problem = ApiProblems.of(status, e.code.name, e.message ?: e.code.name)
+        // 적용 잠금 보유자 (화면·provision.sh 가 보인다). 비밀값이 아니다
+        if (e is ReconcileInProgressException && e.holder != null) problem.setProperty(HOLDER, e.holder)
+        return problem
     }
 
     internal fun status(code: ProvisionerErrorCode): HttpStatus =
@@ -43,12 +47,15 @@ class ProvisionerExceptionHandler {
             ProvisionerErrorCode.RECONCILE_IN_PROGRESS,
             -> HttpStatus.CONFLICT
             ProvisionerErrorCode.SOURCE_REPOSITORY_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT
-            ProvisionerErrorCode.PROVISIONER_DISABLED -> HttpStatus.SERVICE_UNAVAILABLE
+            ProvisionerErrorCode.PROVISIONER_DISABLED,
+            ProvisionerErrorCode.PROVISIONER_UNAVAILABLE,
+            -> HttpStatus.SERVICE_UNAVAILABLE
             ProvisionerErrorCode.TOOL_API_FAILED -> HttpStatus.BAD_GATEWAY
         }
 
     private companion object {
         val log = LoggerFactory.getLogger(ProvisionerExceptionHandler::class.java)
+        const val HOLDER = "holder"
         const val TOOL_ERROR_DETAIL = "하위 도구 호출에 실패했습니다"
         const val SERVER_ERROR_DETAIL = "프로비저너가 요청을 처리하지 못했습니다"
     }

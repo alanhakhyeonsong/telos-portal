@@ -2,5 +2,7 @@
 // 시험·패키지는 저장소 루트(Gradle 여러 모듈), 이미지 컨텍스트는 portal-app/ (build/libs/app.jar).
 // 포털 통합 시험의 DB 는 빌드 Pod 의 postgres 사이드카다(Docker 가 없어 Testcontainers 대신, TestPostgres).
 // 여러 모듈 Gradle(-Xmx2g 데몬 + Kotlin 컴파일러 + 시험 JVM)은 기본 2560Mi 에서 OOMKilled 였다(2026-11-24) → buildMemory 6Gi (플랫폼 빌드 쿼터 10Gi 안)
+// 같은 이미지(같은 digest)를 클러스터 안 프로비저너 앱 portal-provisioner 에도 게시한다(계획 provisioner-in-cluster PI-D7, 빌드·서명은 한 번).
+// alsoPublish 는 telos-platform pipeline-library 가 받아야 동작한다. 받기 전 라이브러리는 모르는 인자를 무시하므로 portal-api 만 게시된다
 @Library('telos') _
-telosPipeline(type: 'gradle', app: 'portal-api', context: 'portal-app', services: ['postgres'], buildMemory: '6Gi')
+telosPipeline(type: 'gradle', app: 'portal-api', context: 'portal-app', services: ['postgres'], buildMemory: '6Gi', alsoPublish: ['portal-provisioner'])

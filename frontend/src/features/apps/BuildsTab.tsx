@@ -90,7 +90,7 @@ export function BuildsTab({ scope, permissions }: { scope: Scope; permissions: P
         {builds.isPending && <ListSkeleton rows={3} />}
         {builds.isError && <ErrorView error={builds.error} onRetry={() => builds.refetch()} compact />}
         {builds.isSuccess && builds.data.items.length === 0 && (
-          <StateView compact emoji="🛠️" title="아직 빌드가 없어요" description="빌드를 실행하거나 기본 브랜치에 커밋하면 여기에 보여요." />
+          <StateView compact emoji="🛠️" title="아직 빌드가 없어요" description="빌드 실행을 누르면 여기에 보여요. 커밋만으로는 빌드가 시작되지 않아요." />
         )}
         {builds.isSuccess && builds.data.items.length > 0 && (
           <List inset>

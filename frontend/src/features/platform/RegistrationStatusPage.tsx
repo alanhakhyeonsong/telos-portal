@@ -1,13 +1,14 @@
-import { Check, CircleHelp, ClipboardCheck, Copy, ExternalLink, Hand, Loader, Minus, RefreshCw, Square, X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Check, CircleHelp, ClipboardCheck, Copy, ExternalLink, Hand, Loader, Minus, Play, RefreshCw, Square, X } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import type { Schemas } from '@/api/client'
 import { ApiError } from '@/api/errors'
-import { REGISTRATION_REFRESH_MS, usePermissions, useRegistration } from '@/api/queries'
+import { REGISTRATION_REFRESH_MS, usePermissions, usePlatformReconcile, useRegistration, type ReconcileOutcome } from '@/api/queries'
 import { NotFoundPage } from '@/app/NotFoundPage'
-import { Badge, Button, Card, cx, ErrorView, ListSkeleton, PageHeader, StateView, useToast } from '@/design/components'
-import { any, check, trn } from '@/lib/authz'
+import { Badge, Button, Card, cx, ErrorView, GuardedButton, ListSkeleton, PageHeader, Sheet, StateView, useToast } from '@/design/components'
+import { any, check, trn, type Access } from '@/lib/authz'
 import { pullRequestState, registrationStepStatus, tenantState } from '@/lib/status'
+import { ReconcileError, reconcileResultTitle, ReportView } from './ReconcileViews'
 import styles from './RegistrationStatusPage.module.css'
 
 type Step = Schemas['RegistrationStepResponse']
@@ -44,7 +45,9 @@ const ICON_CLASS: Record<string, string | undefined> = {
 
 /**
  * 팀 등록 상태 (platform:Read). 서버가 원본(PR, Argo CD, GitHub, 프로비저너)에서 그때 판정한다(TR-D2).
- * 진행 중이면 30초마다 다시 읽는다(서버도 테넌트별 30초 캐시). 대조 적용 버튼은 TR-b 에서 붙는다(지금은 안내·명령만)
+ * 진행 중이면 30초마다 다시 읽는다(서버도 테넌트별 30초 캐시).
+ * 5단계(대조)가 RECONCILE 할 일을 주면 포털 적용 버튼이다(TR-b): 확인 창 뒤 테넌트 대조 dryRun=false(platform:Reconcile).
+ * 권한이 없으면 버튼은 보이되 꺼지고 사유를 보인다. 프로비저너가 없으면 서버가 버튼 대신 로컬 명령만 준다
  */
 export function RegistrationStatusPage() {
   const { tenant = '' } = useParams()
@@ -53,6 +56,9 @@ export function RegistrationStatusPage() {
   const permissions = usePermissions([resource])
   const readable = any(permissions.data, ['platform:Read'], resource)
   const registration = useRegistration(tenant)
+  const reconcile = usePlatformReconcile()
+  const [confirm, setConfirm] = useState(false)
+  const [result, setResult] = useState<ReconcileOutcome | null>(null)
 
   if (permissions.isPending) return <ListSkeleton rows={3} />
   if (!readable) return <NotFoundPage />
@@ -72,6 +78,19 @@ export function RegistrationStatusPage() {
   const state = tenantState(r.state)
   const live = r.state === 'REGISTERING' || r.state === 'PREPARING'
   const registrable = check(permissions.data, 'platform:RegisterTenant', resource).allowed
+  const reconcileAccess = check(permissions.data, 'platform:Reconcile', resource)
+  const apply = () =>
+    reconcile.mutate(
+      { target: { kind: 'tenant', tenant: r.tenant }, dryRun: false },
+      {
+        onSuccess: (outcome) => {
+          setResult(outcome)
+          // 서버 등록 상태는 테넌트별 30초 캐시라 바로 바뀌지 않을 수 있다. 결과 창이 적용 결과를 먼저 보인다
+          void registration.refetch()
+        },
+        onSettled: () => setConfirm(false),
+      },
+    )
   const checkedAt = new Date(registration.dataUpdatedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
   return (
@@ -112,13 +131,36 @@ export function RegistrationStatusPage() {
         </Card>
       )}
 
+      {reconcile.isError && <ReconcileError error={reconcile.error} tenant={r.tenant} />}
+
       <Card className={styles.card}>
         <ol className={styles.steps} aria-label="등록 단계">
           {r.steps.map((s, i) => (
-            <StepItem key={s.key} step={s} index={i} />
+            <StepItem key={s.key} step={s} index={i} reconcile={{ access: reconcileAccess, busy: reconcile.isPending, open: () => setConfirm(true) }} />
           ))}
         </ol>
       </Card>
+
+      <Sheet
+        open={confirm}
+        onOpenChange={(open) => !open && setConfirm(false)}
+        title="대조를 적용할까요?"
+        description={`${r.tenant} 의 팀 그룹, 레지스트리, 비밀 저장소, 클러스터 오브젝트를 원하는 상태로 맞춰요. 점검(드라이런)에서 바뀔 것이 있다고 나온 단계예요.`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirm(false)}>
+              취소
+            </Button>
+            <Button loading={reconcile.isPending} onClick={apply}>
+              적용
+            </Button>
+          </>
+        }
+      />
+
+      <Sheet open={result !== null} onOpenChange={(open) => !open && setResult(null)} wide title={result ? reconcileResultTitle(result) : ''} description="적용 결과예요. 등록 상태는 30초 안에 다시 확인해요.">
+        {result?.kind === 'single' && <ReportView report={result.report} />}
+      </Sheet>
 
       {r.state === 'FAILED' && registrable && (
         <div className={styles.retry}>
@@ -131,7 +173,14 @@ export function RegistrationStatusPage() {
   )
 }
 
-function StepItem({ step, index }: { step: Step; index: number }) {
+/** 대조 적용 버튼 상태 (RECONCILE 할 일) */
+interface ReconcileControl {
+  access: Access
+  busy: boolean
+  open: () => void
+}
+
+function StepItem({ step, index, reconcile }: { step: Step; index: number; reconcile: ReconcileControl }) {
   const view = registrationStepStatus(step.status)
   const info = STEP[step.key] ?? { title: step.key, text: '' }
   const manual = step.actions.filter((a) => a.kind === 'MANUAL')
@@ -160,16 +209,25 @@ function StepItem({ step, index }: { step: Step; index: number }) {
           </ul>
         )}
         {others.map((a) => (
-          <ActionView key={`${a.kind}-${a.label}`} action={a} />
+          <ActionView key={`${a.kind}-${a.label}`} action={a} reconcile={reconcile} />
         ))}
       </div>
     </li>
   )
 }
 
-function ActionView({ action }: { action: Action }) {
+function ActionView({ action, reconcile }: { action: Action; reconcile: ReconcileControl }) {
   const toast = useToast()
   if (action.kind === 'LINK' && action.href) return <ExternalAnchor href={action.href}>{action.label}</ExternalAnchor>
+  if (action.kind === 'RECONCILE')
+    return (
+      <div className={styles.reconcileAction}>
+        {/* 권한이 없으면 보이되 꺼지고 사유를 보인다 (§3.13.5). 인가는 BE 가 다시 한다 */}
+        <GuardedButton size="sm" access={reconcile.access} loading={reconcile.busy} icon={<Play size={12} aria-hidden="true" />} onClick={reconcile.open}>
+          {action.label}
+        </GuardedButton>
+      </div>
+    )
   if (action.kind === 'COMMAND' && action.command) {
     const command = action.command
     const copy = () =>

@@ -132,6 +132,24 @@ function registration(tenant: string): unknown {
   const link = (label: string, href: string) => ({ kind: 'LINK', label, href, command: null })
   const command = (label: string, cmd: string) => ({ kind: 'COMMAND', label, href: null, command: cmd })
   const admins = step('TEAM_ADMINS', 'MANUAL', null, [manual(`Keycloak 그룹 tenant-${tenant} 에 kim 추가`)])
+  // 원격 프로비저너가 연결된 포털 (TR-b): 점검에서 바뀔 것이 있으면 포털 적용 버튼과 로컬 명령. team-busy 는 적용이 409, team-down 은 503 이다
+  if (['team-apply', 'team-busy', 'team-down'].includes(tenant))
+    return {
+      tenant,
+      state: 'PREPARING',
+      pullRequest: { number: 14, url: `${CATALOG_PR}/14`, state: 'MERGED' },
+      steps: [
+        step('CATALOG_PR', 'DONE', null),
+        step('BUILD_AREA', 'DONE', null),
+        step('DEPLOY_PROJECT', 'DONE', null),
+        step('GITOPS_REPOSITORY', 'DONE', null),
+        step('RECONCILE', 'ACTION_REQUIRED', '대조를 적용하면 바뀌는 것이 있습니다', [
+          { kind: 'RECONCILE', label: '포털에서 대조 적용', href: null, command: null },
+          command('로컬 대조 적용', `make provision TARGET=tenants/${tenant} DRY_RUN=false`),
+        ]),
+        admins,
+      ],
+    }
   if (tenant === 'team-order')
     return {
       tenant,
@@ -281,6 +299,13 @@ export async function mockApi(page: Page, role: Role | null, options: MockOption
       const body = registration(status[1] ?? '')
       return body ? json(body) : problem(404, 'TENANT_NOT_FOUND', '등록되지 않은 팀입니다')
     }
+    if (path === '/api/platform/tenants/team-busy/reconcile')
+      return route.fulfill({
+        status: 409,
+        contentType: 'application/problem+json',
+        body: JSON.stringify({ status: 409, code: 'RECONCILE_IN_PROGRESS', detail: '다른 대조 적용이 진행 중입니다 (보유자 local:alice). 끝난 뒤 다시 요청하세요', holder: 'local:alice', traceId: 'trace-e2e' }),
+      })
+    if (path === '/api/platform/tenants/team-down/reconcile') return problem(503, 'PROVISIONER_UNAVAILABLE', '프로비저너에 닿지 않아 대조를 실행할 수 없습니다')
     if (path.startsWith('/api/platform/') && path.endsWith('/reconcile'))
       return json({
         target: 'team-a',

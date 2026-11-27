@@ -54,7 +54,7 @@ data class RegistrationResponse(
     }
 }
 
-/** kind: MANUAL, LINK(href), COMMAND(command) */
+/** kind: MANUAL, LINK(href), COMMAND(command), RECONCILE(포털 테넌트 대조 적용 버튼, href·command 없음) */
 data class NextActionResponse(
     val kind: String,
     val label: String,

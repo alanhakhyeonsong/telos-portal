@@ -1,0 +1,50 @@
+# 클러스터 안 프로비저너 공통 (계획 provisioner-in-cluster PI-D1, 워크로드 portal-provisioner, 네임스페이스 app-platform-portal-provisioner).
+# 직접 켜지 않는다. 클러스터 프로필 provisioner-deploy-<Management CLUSTER_ID> 가 프로필 그룹으로 provisioner, provisioner-<프로필> 과 함께 묶고
+# 이 파일이 마지막에 덮는다(application.yml). 로컬 전용 값(래핑 파일, 로컬 kubeconfig, ${TELOS_STATE_DIR} 아래 CA 파일, port-forward 주소)은 여기서 비운다.
+# 신원: Pod projected SA 토큰(audience openbao)으로 OpenBao JWT 로그인, Management 는 Pod SA, 대상 클러스터 kubeconfig·빌드 CA 번들은 KV.
+# 사용자 인입은 없다. 내부 API(/internal/provisioner)는 portal-api SA 토큰(audience telos-provisioner)만 받는다(TokenReview, PI-D4).
+# 클러스터마다 다른 값(JWT 마운트)은 클러스터 파일에 둔다. 이 파일과 같은 키를 두지 않는다(그룹 안에서 이 파일이 뒤라 이긴다)
+telos:
+  provisioner:
+    mode: in-cluster
+    admin-api-enabled: true
+    openbao-url: http://openbao.telos-openbao.svc:8200
+    harbor-url: http://harbor-core.telos-harbor.svc
+    keycloak-url: https://sso.${TELOS_DOMAIN:telos.internal}
+    wrap-file: ""
+    kubeconfig: ""
+    openbao-jwt:
+      role: telos-provisioner
+      token-file: /var/run/secrets/telos/openbao/token
+    cluster-kubeconfig-kv: platform/provisioner/clusters
+    ca-bundle-kv: platform/provisioner/ca-bundle
+    settings:
+      ca-cert-file: ""
+    lease:
+      enabled: true
+      holder: pod:${HOSTNAME}
+    caller-auth:
+      enabled: true
+      audience: telos-provisioner
+      allowed-subjects:
+        - system:serviceaccount:app-platform-portal-api:portal-api
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+      - org.springframework.boot.session.jdbc.autoconfigure.JdbcSessionAutoConfiguration
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+server:
+  # 컨테이너는 모든 주소에서 받는다 (Service 뒤, NetworkPolicy 는 portal-api 네임스페이스만). 내부 API 는 호출자 확인을 거친다
+  address: 0.0.0.0
+  port: 8080
+  shutdown: graceful
+# readiness 는 기본 그룹(readinessState)이다. DB 가 없다. 프로브는 /healthz·/readyz (보안 체인이 이 둘만 연다)
+logging:
+  structured:
+    format:
+      console: logstash
+spring.lifecycle.timeout-per-shutdown-phase: 20s

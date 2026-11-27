@@ -90,7 +90,7 @@ class LiveReadSmokeTest {
 
     @Test
     fun `클러스터 - 빌드 ConfigMap 과 앱 네임스페이스`() {
-        val cluster = KubernetesClusterAdapter(config.clusterClients(props))
+        val cluster = KubernetesClusterAdapter(config.clusterClients(props, openBao))
         cluster.namespaceExists("alpha", "app-team-sample-sample-app") shouldBe true
         cluster.get("mgmt", ResourceRef("v1", "ConfigMap", "telos-build-sources", "telos-build-team-sample")) shouldNotBe null
     }

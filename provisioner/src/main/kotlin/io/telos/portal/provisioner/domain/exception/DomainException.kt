@@ -30,5 +30,24 @@ class ReconcileStepException(
 class ProvisionerDisabledException :
     DomainException(ProvisionerErrorCode.PROVISIONER_DISABLED, "프로비저너가 켜져 있지 않아 대조를 실행할 수 없습니다. 플랫폼 운영자에게 요청하세요")
 
-/** 다른 대조 적용이 끝나지 않았다 (API 는 409). 드라이런은 막지 않는다 */
-class ReconcileInProgressException : DomainException(ProvisionerErrorCode.RECONCILE_IN_PROGRESS, "다른 대조 적용이 진행 중입니다. 끝난 뒤 다시 요청하세요")
+/**
+ * 다른 대조 적용이 끝나지 않았다 (API 는 409). 드라이런은 막지 않는다.
+ * holder 는 적용 잠금(Lease) 보유자 pod:<이름> 또는 local:<사용자>다. 같은 실행 안 겹침이면 null 이다
+ */
+class ReconcileInProgressException(
+    val holder: String? = null,
+) : DomainException(
+        ProvisionerErrorCode.RECONCILE_IN_PROGRESS,
+        if (holder == null) {
+            "다른 대조 적용이 진행 중입니다. 끝난 뒤 다시 요청하세요"
+        } else {
+            "다른 대조 적용이 진행 중입니다 (보유자 $holder). 끝난 뒤 다시 요청하세요"
+        },
+    )
+
+/** 프로비저너가 있어야 하는데 지금 닿지 않는다: 원격 프로비저너 호출 실패, OpenBao 신원·적용 잠금 확인 실패 (API 는 503) */
+class ProvisionerUnavailableException :
+    DomainException(
+        ProvisionerErrorCode.PROVISIONER_UNAVAILABLE,
+        "프로비저너에 닿지 않아 대조를 실행할 수 없습니다. 잠시 뒤 다시 시도하고, 계속되면 운영자가 로컬 실행으로 전환하세요",
+    )

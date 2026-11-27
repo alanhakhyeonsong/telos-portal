@@ -9,6 +9,9 @@ dependencies {
     implementation(project(":runtime"))
     implementation(project(":observe"))
     implementation(project(":common-web"))
+    // 클러스터 안 프로비저너의 내부 API 호출자 확인(TokenReview)과 BFF 원격 어댑터(계획 provisioner-in-cluster)
+    implementation(project(":common-kubernetes"))
+    implementation(project(":common-http"))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     // 프로브 /healthz·/readyz (표준 앱 차트 기본 경로, 5-5 P7). 액추에이터 웹 엔드포인트는 health 만 연다
     implementation("org.springframework.boot:spring-boot-starter-actuator")
@@ -32,4 +35,6 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    // BFF 원격 어댑터가 부르는 클러스터 안 프로비저너 흉내 (계획 provisioner-in-cluster)
+    testImplementation(libs.wiremock)
 }

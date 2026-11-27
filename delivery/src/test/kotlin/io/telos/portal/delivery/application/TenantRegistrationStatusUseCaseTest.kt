@@ -223,10 +223,13 @@ class TenantRegistrationStatusUseCaseTest :
                     .label shouldContain "kim"
                 w.calls shouldBe listOf("buildArea", "project", "installed", "preview")
             }
-            Then("드라이런 변경 있음이면 ACTION_REQUIRED(적용 안내와 로컬 명령)") {
+            Then("드라이런 변경 있음이면 ACTION_REQUIRED(포털 적용 버튼과 로컬 명령)") {
                 val w = World().apply { merged() }.apply { preview = ReconcilePreview(true, null) }
                 val step = w.status().step(RegistrationStepKey.RECONCILE)
                 step.status shouldBe StepStatus.ACTION_REQUIRED
+                step.actions.map { it.kind } shouldBe listOf(NextActionKind.RECONCILE, NextActionKind.COMMAND)
+                step.actions.first().href shouldBe null
+                step.actions.first().command shouldBe null
                 step.actions.last().command shouldBe "make provision TARGET=tenants/team-order DRY_RUN=false"
             }
             Then("단계 오류면 FAILED 와 오류 코드") {

@@ -71,6 +71,10 @@ class AdapterMappingTest {
 
     @Test
     fun `설정에 없는 클러스터 ID 는 거부한다`() {
-        shouldThrow<IllegalArgumentException> { KubernetesClusterAdapter(ClusterClients(emptyMap())).namespaceExists("nks-prod", "x") }
+        shouldThrow<IllegalArgumentException> {
+            KubernetesClusterAdapter(
+                ClusterClients.fixed(emptyMap()),
+            ).namespaceExists("nks-prod", "x")
+        }
     }
 }
