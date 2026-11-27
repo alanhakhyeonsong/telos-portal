@@ -216,7 +216,7 @@ class ObserveQueryUseCaseTest :
                     result.afterComplete shouldBe false
                     queries.first { it.second == deployedAt }.first shouldContain "[1800s]"
                     queries.first { it.second == now }.first shouldContain "[600s]"
-                    result.signals.map { it.id } shouldBe listOf("requests", "error-rate", "latency-p95", "restarts", "cpu", "memory")
+                    result.signals.map { it.id } shouldBe listOf("requests", "error-rate", "latency", "restarts", "cpu", "memory")
                 }
             }
             When("배포 직후(1분 미만)면") {

@@ -55,7 +55,7 @@ export function regressed(id: string, before: number | null | undefined, after: 
   switch (id) {
     case 'error-rate':
       return after - b > 0.01 || (b > 0 && after > b * 2 && after > 0.001)
-    case 'latency-p95':
+    case 'latency':
       return b > 0 && after > b * 1.5
     case 'restarts':
       return after > b

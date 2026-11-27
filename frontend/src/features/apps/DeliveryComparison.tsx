@@ -9,7 +9,7 @@ type Comparison = Schemas['ComparisonResponse']
 const LABELS: Record<string, string> = {
   requests: '요청 수',
   'error-rate': '5xx 비율',
-  'latency-p95': '지연 p95',
+  latency: '지연 (p95, 없으면 평균)',
   restarts: '재시작',
   cpu: 'CPU',
   memory: '메모리',

@@ -74,7 +74,7 @@ class ObserveQueryModelTest {
                 .promql
         q shouldContain "cluster=\"alpha-kr1\",namespace=\"app-team-a-web\""
         q shouldContain "uri!~\"/healthz|/readyz\""
-        Panel.LATENCY.queries(scope, 60).map { it.name } shouldBe listOf("p50", "p95")
+        Panel.LATENCY.queries(scope, 60).map { it.name } shouldBe listOf("p95", "avg")
         Panel.byId("nope") shouldBe null
     }
 

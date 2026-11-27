@@ -23,8 +23,10 @@ object ComparisonSignals {
             ComparisonSignal("error-rate", "ratio") { w ->
                 "sum(rate(${HTTP}_count{$s,$NO_PROBE,status=~\"5..\"}[${w.seconds}s])) / sum(rate(${HTTP}_count{$s,$NO_PROBE}[${w.seconds}s]))"
             },
-            ComparisonSignal("latency-p95", "s") { w ->
-                "histogram_quantile(0.95, sum by (le) (rate(${HTTP}_bucket{$s,$NO_PROBE}[${w.seconds}s])))"
+            // p95 가 없으면(히스토그램 버킷 없음, NaN 은 > 0 에서 빠진다) 평균으로 대신한다
+            ComparisonSignal("latency", "s") { w ->
+                "(histogram_quantile(0.95, sum by (le) (rate(${HTTP}_bucket{$s,$NO_PROBE}[${w.seconds}s]))) > 0)" +
+                    " or (sum(rate(${HTTP}_sum{$s,$NO_PROBE}[${w.seconds}s])) / sum(rate(${HTTP}_count{$s,$NO_PROBE}[${w.seconds}s])))"
             },
             ComparisonSignal("restarts", "count") { w -> "sum(increase(kube_pod_container_status_restarts_total{$s}[${w.seconds}s]))" },
             ComparisonSignal("cpu", "cores") { w -> "sum(rate(container_cpu_usage_seconds_total{$s,container!=\"\"}[${w.seconds}s]))" },

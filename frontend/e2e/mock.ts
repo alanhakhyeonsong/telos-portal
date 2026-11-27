@@ -111,7 +111,7 @@ function observe(rest: string): unknown {
       signals: [
         { id: 'requests', unit: 'req/s', before: 2, after: 2.1 },
         { id: 'error-rate', unit: 'ratio', before: 0.001, after: 0.08 },
-        { id: 'latency-p95', unit: 's', before: 0.1, after: 0.11 },
+        { id: 'latency', unit: 's', before: 0.1, after: 0.11 },
         { id: 'restarts', unit: 'count', before: 0, after: 0 },
       ],
       alerts: [],

@@ -19,8 +19,8 @@ describe('regressed', () => {
   it('오류율 1%p 상승, 지연 1.5배, 재시작 증가를 나빠짐으로 본다', () => {
     expect(regressed('error-rate', 0.001, 0.02)).toBe(true)
     expect(regressed('error-rate', 0.01, 0.012)).toBe(false)
-    expect(regressed('latency-p95', 0.1, 0.16)).toBe(true)
-    expect(regressed('latency-p95', 0.1, 0.12)).toBe(false)
+    expect(regressed('latency', 0.1, 0.16)).toBe(true)
+    expect(regressed('latency', 0.1, 0.12)).toBe(false)
     expect(regressed('restarts', 0, 1)).toBe(true)
     expect(regressed('requests', 1, 100)).toBe(false)
     expect(regressed('error-rate', 0.01, null)).toBe(false)

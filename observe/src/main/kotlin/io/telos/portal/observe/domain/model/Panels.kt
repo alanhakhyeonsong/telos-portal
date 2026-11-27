@@ -45,10 +45,12 @@ enum class Panel(
                         null,
                     ),
                 )
+            // p95 는 앱이 히스토그램 버킷을 낼 때만 값이 있다(Micrometer 기본은 +Inf 버킷 하나라 NaN, 2026-11-27 실측). 평균은 늘 있다
             LATENCY ->
-                listOf(0.5 to "p50", 0.95 to "p95").map { (q, name) ->
-                    PanelQuery(name, "histogram_quantile($q, sum by (le) (rate(${http}_bucket{$s,$NO_PROBE}[${r}s])))", null)
-                }
+                listOf(
+                    PanelQuery("p95", "histogram_quantile(0.95, sum by (le) (rate(${http}_bucket{$s,$NO_PROBE}[${r}s])))", null),
+                    PanelQuery("avg", "sum(rate(${http}_sum{$s,$NO_PROBE}[${r}s])) / sum(rate(${http}_count{$s,$NO_PROBE}[${r}s]))", null),
+                )
             CPU ->
                 listOf(
                     PanelQuery("pod", "sum by (pod) (rate(container_cpu_usage_seconds_total{$s,container!=\"\"}[${r}s]))", "pod"),

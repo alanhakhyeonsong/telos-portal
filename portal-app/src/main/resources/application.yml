@@ -80,6 +80,11 @@ management:
     export:
       otlp:
         enabled: false
+  # 지연 p95 를 계산할 히스토그램 버킷 (Micrometer 기본은 +Inf 버킷 하나뿐이라 관측 화면 p95 가 비었다, 2026-11-27 실측)
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 # 로그 줄마다 요청 추적 ID (web/TraceIdFilter, 응답 헤더 X-Trace-Id 와 오류 본문 traceId 와 같은 값).
 # 로컬 실행의 텍스트 로그 형식이다. 배포 프로필은 JSON(logstash) 이고 traceId 가 JSON 키로 들어간다
 logging:
