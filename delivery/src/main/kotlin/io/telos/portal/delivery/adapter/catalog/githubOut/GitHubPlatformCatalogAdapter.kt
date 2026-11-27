@@ -23,7 +23,8 @@ import tools.jackson.dataformat.yaml.YAMLMapper
  * - 만들고 지우는 브랜치는 portal/register-tenant-<id> 뿐이다. 기본 브랜치(main)에 직접 커밋하는 경로가 없다(브랜치 → PR 만).
  * - PR 에 담는 파일은 tenants/<id>.yaml 과 iam/bindings/<id>.yaml 뿐이고 <id> 는 브랜치의 팀 ID 와 같아야 한다.
  * - PR 은 main 으로만 열고 병합 API 는 부르지 않는다.
- * main 보호(리뷰 필수, CODEOWNERS)가 두 번째 방어선이다. GitHub 쓰기 API 모양은 문서 기준이다(라이브 미검증, 2026-11-28)
+ * main 보호(리뷰 필수, CODEOWNERS)가 두 번째 방어선이다. 등록 PR 을 여는 쓰기 경로(커밋 → 브랜치 → PR)는 2026-11-28 실측이다.
+ * 브랜치 지우기(PR 생성 실패 정리, 닫힌 PR 정리)는 문서 기준이다(라이브 미검증)
  */
 @Component
 @DeliveryPollEnabled
