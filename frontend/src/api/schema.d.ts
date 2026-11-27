@@ -509,7 +509,11 @@ export interface components {
             /** Format: int64 */
             timeout: number;
         };
-        BuildResponse: {
+        CursorPageDeliveryResponse: {
+            items: components["schemas"]["DeliveryResponse"][];
+            nextCursor: string | null;
+        };
+        DeliveryBuildResponse: {
             /** Format: int64 */
             number: number;
             result: string | null;
@@ -518,9 +522,9 @@ export interface components {
             /** Format: date-time */
             finishedAt: string | null;
         };
-        CursorPageDeliveryResponse: {
-            items: components["schemas"]["DeliveryResponse"][];
-            nextCursor: string | null;
+        DeliveryImageResponse: {
+            digest: string;
+            signed: boolean | null;
         };
         DeliveryResponse: {
             tenant: string;
@@ -528,8 +532,8 @@ export interface components {
             environment: string;
             commitSha: string;
             status: string;
-            build: components["schemas"]["BuildResponse"] | null;
-            image: components["schemas"]["ImageResponse"] | null;
+            build: components["schemas"]["DeliveryBuildResponse"] | null;
+            image: components["schemas"]["DeliveryImageResponse"] | null;
             gitops: components["schemas"]["GitOpsResponse"] | null;
             sync: components["schemas"]["SyncResponse"] | null;
             /** Format: date-time */
@@ -555,6 +559,16 @@ export interface components {
             pullRequestUrl: string | null;
             environments: string[];
             ciJob: boolean;
+        };
+        BuildResponse: {
+            /** Format: int64 */
+            number: number;
+            sourceSha: string;
+            result: string | null;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt: string | null;
         };
         CursorPageBuildResponse: {
             items: components["schemas"]["BuildResponse"][];

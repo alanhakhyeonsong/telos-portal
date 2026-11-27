@@ -11,8 +11,8 @@ data class DeliveryResponse(
     val commitSha: String,
     /** BUILDING, CI_SUCCEEDED, GITOPS_APPLIED, DEPLOYED, CI_FAILED, SYNC_FAILED, DEGRADED, SUPERSEDED */
     val status: String,
-    val build: BuildResponse?,
-    val image: ImageResponse?,
+    val build: DeliveryBuildResponse?,
+    val image: DeliveryImageResponse?,
     val gitops: GitOpsResponse?,
     val sync: SyncResponse?,
     val firstSeenAt: Instant,
@@ -26,8 +26,8 @@ data class DeliveryResponse(
                 environment = r.key.scope.environment.value,
                 commitSha = r.key.commitSha.value,
                 status = r.status.name,
-                build = r.build?.let { BuildResponse(it.number, it.result?.name, it.startedAt, it.finishedAt) },
-                image = r.image?.let { ImageResponse(it.digest.value, it.signed) },
+                build = r.build?.let { DeliveryBuildResponse(it.number, it.result?.name, it.startedAt, it.finishedAt) },
+                image = r.image?.let { DeliveryImageResponse(it.digest.value, it.signed) },
                 gitops = r.gitops?.let { GitOpsResponse(it.revision.value, it.appliedAt) },
                 sync = r.sync?.let { SyncResponse(it.revision.value, it.sync.name, it.health.name, it.observedAt) },
                 firstSeenAt = r.firstSeenAt,
@@ -36,7 +36,7 @@ data class DeliveryResponse(
     }
 }
 
-data class BuildResponse(
+data class DeliveryBuildResponse(
     val number: Long,
     /** SUCCESS, FAILURE, ABORTED. 진행 중이면 null */
     val result: String?,
@@ -44,7 +44,7 @@ data class BuildResponse(
     val finishedAt: Instant?,
 )
 
-data class ImageResponse(
+data class DeliveryImageResponse(
     val digest: String,
     /** 서명을 확인하지 못했으면 null */
     val signed: Boolean?,

@@ -21,6 +21,8 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
 
 /**
  * 앱 상세 > 런타임 API (5-5 P5d). 포트는 가짜, 인가는 실제 정책(시험용 iam/):
@@ -52,6 +54,17 @@ class RuntimeApiTest {
         fun fakeLogs(): PodLogInPort =
             object : PodLogInPort {
                 override fun open(query: PodLogQuery): LogStream {
+                    if (query.pod.value == "web-quiet") {
+                        // follow 중인데 tail 을 보낸 뒤 조용해진 Pod: 스트림은 열린 채다
+                        val input = PipedInputStream()
+                        val output = PipedOutputStream(input)
+                        output.write("quiet1\nquiet2\n".toByteArray())
+                        output.flush()
+                        return LogStream(input) {
+                            output.close()
+                            input.close()
+                        }
+                    }
                     if (query.pod.value != "web-1") throw PodNotFoundException()
                     val input = "line1\nline2\n".byteInputStream()
                     return LogStream(input) { input.close() }
@@ -95,5 +108,19 @@ class RuntimeApiTest {
                 with(dev)
                 param("tail", "5000")
             }.andExpect { jsonPath("$.code") { value("INVALID_IDENTIFIER") } }
+    }
+
+    @Test
+    fun `follow 중 조용해진 Pod 도 받은 줄을 바로 보낸다 (묶음 크기에 못 미쳐도)`() {
+        val dev = user("dev", "tenant-team-a")
+        val result = mvc.get("$base/pods/web-quiet/log") { with(dev) }.andReturn()
+        val deadline = System.currentTimeMillis() + QUIET_WAIT_MILLIS
+        while (!result.response.contentAsString.contains("quiet2") && System.currentTimeMillis() < deadline) Thread.sleep(POLL_MILLIS)
+        result.response.contentAsString shouldContain "\"lines\":[\"quiet1\",\"quiet2\"]"
+    }
+
+    private companion object {
+        const val QUIET_WAIT_MILLIS = 3_000L
+        const val POLL_MILLIS = 50L
     }
 }

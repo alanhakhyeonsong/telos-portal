@@ -52,6 +52,14 @@ test('조회자: 버튼은 보이되 꺼지고, 툴팁에 필요한 권한이 �
   await expect(page.getByTestId('pod-web-7d9c-abcde').getByRole('button', { name: '로그' })).toBeDisabled()
 })
 
+test('개발자: 배포 기록 상세는 이미지 단계(digest, 서명)를 보인다', async ({ page }) => {
+  await mockApi(page, 'developer')
+  await page.goto('/apps/team-a/web')
+  await page.getByRole('button', { name: '자세히' }).click()
+  await expect(page.getByRole('dialog')).toContainText('서명됨')
+  await expect(page.getByText('Unexpected Application Error')).toHaveCount(0)
+})
+
 test('개발자: 롤백은 확인 창을 거쳐 이전 DEPLOYED 커밋을 보낸다', async ({ page }) => {
   const recorded = await mockApi(page, 'developer')
   await page.goto('/apps/team-a/web')

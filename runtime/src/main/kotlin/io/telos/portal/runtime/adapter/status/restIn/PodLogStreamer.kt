@@ -17,6 +17,7 @@ import java.util.concurrent.Semaphore
 
 /**
  * Pod 로그 SSE (design.md §3.13.5: 줄 수·바이트 상한, 저장하지 않음). 가상 스레드 하나가 로그를 줄 단위로 읽어 묶어 보낸다.
+ * 묶음은 BATCH_LINES 줄이 되거나, 더 읽을 것이 없거나, FLUSH_INTERVAL 이 지나면 보낸다.
  * - 동시 스트림 MAX_STREAMS(D6: 20). 넘으면 503 TOOLS_BUSY
  * - 스트림 하나는 MAX_LINES 줄, MAX_BYTES, MAX_DURATION 까지. 닿으면 end 이벤트로 끝낸다
  * - 이벤트: log(data = {lines}), end(data = {reason})
@@ -72,7 +73,9 @@ class PodLogStreamer(
                     lines++
                     bytes += line.length + 1
                     val now = clock.instant()
-                    if (batch.size >= BATCH_LINES || Duration.between(lastFlush, now) >= FLUSH_INTERVAL) {
+                    // 지금 더 읽을 것이 없으면(follow 중 조용한 Pod, tail 을 다 받은 때) 모은 줄을 바로 보낸다.
+                    // 이 조건이 없으면 묶음 크기에 못 미친 줄이 다음 줄이 올 때까지 화면에 나가지 않는다 (2026-11-27 mgmt-kr1 실측)
+                    if (batch.size >= BATCH_LINES || !reader.ready() || Duration.between(lastFlush, now) >= FLUSH_INTERVAL) {
                         send(emitter, batch)
                         lastFlush = now
                     }

@@ -238,7 +238,6 @@ function TimelineDetail({ delivery, index }: { delivery: Delivery; index: number
       <DescriptionList
         items={[
           { label: 'digest', value: <span className="mono">{shortDigest(delivery.image.digest)}</span> },
-          { label: '태그', value: delivery.image.tags.join(', ') || '-' },
           { label: '서명', value: delivery.image.signed ? '서명됨' : '서명 없음' },
         ]}
       />

@@ -1345,7 +1345,21 @@
           }
         }
       },
-      "BuildResponse" : {
+      "CursorPageDeliveryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeliveryResponse"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "DeliveryBuildResponse" : {
         "type" : "object",
         "properties" : {
           "number" : {
@@ -1365,17 +1379,14 @@
           }
         }
       },
-      "CursorPageDeliveryResponse" : {
+      "DeliveryImageResponse" : {
         "type" : "object",
         "properties" : {
-          "items" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/DeliveryResponse"
-            }
+          "digest" : {
+            "type" : "string"
           },
-          "nextCursor" : {
-            "type" : [ "string", "null" ]
+          "signed" : {
+            "type" : [ "boolean", "null" ]
           }
         }
       },
@@ -1399,14 +1410,14 @@
           },
           "build" : {
             "oneOf" : [ {
-              "$ref" : "#/components/schemas/BuildResponse"
+              "$ref" : "#/components/schemas/DeliveryBuildResponse"
             }, {
               "type" : "null"
             } ]
           },
           "image" : {
             "oneOf" : [ {
-              "$ref" : "#/components/schemas/ImageResponse"
+              "$ref" : "#/components/schemas/DeliveryImageResponse"
             }, {
               "type" : "null"
             } ]
@@ -1485,6 +1496,29 @@
           },
           "ciJob" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "BuildResponse" : {
+        "type" : "object",
+        "properties" : {
+          "number" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "sourceSha" : {
+            "type" : "string"
+          },
+          "result" : {
+            "type" : [ "string", "null" ]
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "finishedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
           }
         }
       },

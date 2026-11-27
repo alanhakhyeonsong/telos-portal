@@ -50,7 +50,8 @@ function delivery(commit: string, status: string, minutes: number, build: number
     commitSha: sha(commit),
     status,
     build: { number: build, result: status === 'BUILDING' ? null : status === 'CI_FAILED' ? 'FAILURE' : 'SUCCESS', startedAt: ago(minutes + 6), finishedAt: status === 'BUILDING' ? null : ago(minutes + 2) },
-    image: status === 'BUILDING' || status === 'CI_FAILED' ? null : { digest: `sha256:${sha(commit)}${sha(commit)}`.slice(0, 71), tags: [`main-${commit.repeat(7)}`], pushedAt: ago(minutes + 2), size: 48_000_000, signed: true, sbom: true, vulnerabilities: null },
+    // 배포 기록 이미지는 digest·signed 만 있다(DeliveryImageResponse). 이미지 탭 응답(tags 등)과 다르다
+    image: status === 'BUILDING' || status === 'CI_FAILED' ? null : { digest: `sha256:${sha(commit)}${sha(commit)}`.slice(0, 71), signed: true },
     gitops: deployed || status === 'GITOPS_APPLIED' ? { revision: sha(commit === 'a' ? 'f' : 'e'), appliedAt: ago(minutes + 1) } : null,
     sync: deployed ? { revision: sha('e'), syncStatus: 'SYNCED', healthStatus: status === 'DEGRADED' ? 'DEGRADED' : 'HEALTHY', observedAt: ago(status === 'DEPLOYED' ? minutes : minutes + 30) } : null,
     firstSeenAt: ago(minutes + 6),
