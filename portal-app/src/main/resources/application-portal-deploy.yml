@@ -37,6 +37,20 @@ management:
       group:
         readiness:
           include: readinessState,db
+  # 트레이스·지표를 OTLP 로 Alloy 에 보낸다 (주소는 표준 앱 차트의 OTEL_EXPORTER_OTLP_ENDPOINT, Boot 가 매핑한다).
+  # 지표 job 은 <service.namespace>/<service.name> = platform/portal-api 다
+  tracing:
+    export:
+      enabled: true
+  otlp:
+    metrics:
+      export:
+        enabled: true
+# 로그는 stdout JSON(logstash) 한 줄이다. 수집기(Alloy)가 traceId 키를 Loki structured metadata trace_id 로 올린다
+logging:
+  structured:
+    format:
+      console: logstash
 telos:
   portal:
     authz:

@@ -61,7 +61,27 @@ management:
           additional-path: "server:/healthz"
         readiness:
           additional-path: "server:/readyz"
-# 로그 줄마다 요청 추적 ID (web/TraceIdFilter, 응답 헤더 X-Trace-Id 와 오류 본문 traceId 와 같은 값)
+  # 추적 (계획 portal-observe-mgmt-delivery B1, ADR 0023 갱신). 요청 추적 ID 는 서버 스팬의 트레이스 ID 다(web/TraceIdFilter).
+  # 포털은 요청이 적어 전부 추적한다. 내보내기(트레이스·지표 OTLP)는 기본으로 끄고 배포 프로필(portal-deploy)만 켠다.
+  # 로그는 stdout 한 경로다(OTLP 로그 내보내기 없음, 샘플 앱과 같다)
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
+        step: 30s
+        # Prometheus 관례(초). Micrometer OTLP 기본은 밀리초라 http_server_requests_milliseconds_* 가 된다
+        base-time-unit: seconds
+  logging:
+    export:
+      otlp:
+        enabled: false
+# 로그 줄마다 요청 추적 ID (web/TraceIdFilter, 응답 헤더 X-Trace-Id 와 오류 본문 traceId 와 같은 값).
+# 로컬 실행의 텍스트 로그 형식이다. 배포 프로필은 JSON(logstash) 이고 traceId 가 JSON 키로 들어간다
 logging:
   pattern:
     correlation: "[%X{traceId:-}] "

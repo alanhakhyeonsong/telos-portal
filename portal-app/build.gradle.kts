@@ -11,6 +11,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     // 프로브 /healthz·/readyz (표준 앱 차트 기본 경로, 5-5 P7). 액추에이터 웹 엔드포인트는 health 만 연다
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    // 포털 계측 (계획 portal-observe-mgmt-delivery B1, 샘플 앱과 같은 방식): Micrometer OTLP 지표, Micrometer Tracing OTel 브리지.
+    // 주소·서비스 이름·리소스 속성은 표준 앱 차트가 넣는 OTEL_* 환경 변수를 Boot 가 매핑한다. 내보내기는 배포 프로필(portal-deploy)만 켠다
+    implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
     implementation("tools.jackson.module:jackson-module-kotlin")
     // API 문서 /v3/api-docs 와 Swagger UI (5-5, FE 타입 생성 원본 ADR 0018). 기본은 꺼짐, 로컬 개발 프로필만 켠다
     implementation(libs.springdoc.webmvc.ui)
@@ -23,6 +26,8 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
     testImplementation("org.springframework.boot:spring-boot-starter-security-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    // @AutoConfigureTracing: 시험 컨텍스트는 기본으로 추적을 끈다. 추적을 켠 요청 추적 ID 시험에서만 켠다
+    testImplementation("org.springframework.boot:spring-boot-micrometer-tracing-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
