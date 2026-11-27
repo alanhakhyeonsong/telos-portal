@@ -136,8 +136,13 @@ class TraceIdTracingTest {
                 .response
                 .getHeader(TraceIds.HEADER)!!
         tracerProvider.forceFlush().join(5, TimeUnit.SECONDS)
-        val traceIds = exported.items.map { it.traceId }.toSet()
-        traceIds shouldBe setOf(traced)
+        // 요청 처리 스팬(http·보안 필터)만 본다. 스케줄 작업(배포 기록 주기 조회 등) 트레이스가 같은 시간에 섞일 수 있다(CI 에서 실패)
+        val requestTraces =
+            exported.items
+                .filter { it.name.startsWith("http") || it.name.startsWith("security") || it.name.startsWith("authorize") }
+                .map { it.traceId }
+                .toSet()
+        requestTraces shouldBe setOf(traced)
     }
 
     private companion object {
