@@ -27,17 +27,24 @@ function rollbackCandidates(items: Delivery[], current: Delivery | undefined): D
     .sort((a, b) => b.firstSeenAt.localeCompare(a.firstSeenAt))
 }
 
-/** deployEnv: 테넌트의 CI 배포 환경(DEPLOY_ENV)이면 롤백이 즉시 커밋이고, 아니면 PR 이다. 앱 목록 응답 값이고 버튼 문구에만 쓴다(실제 방식은 BE 가 정한다) */
+/**
+ * deployEnv: 테넌트의 CI 배포 환경(DEPLOY_ENV)이면 롤백이 즉시 커밋이고, 아니면 PR 이다. 앱 목록 응답 값이고 버튼 문구에만 쓴다(실제 방식은 BE 가 정한다).
+ * awaitingFirstDeploy: GitOps 도구가 아직 한 번도 동기화하지 못했다(첫 빌드 전). 첫 빌드는 빌드 탭(onOpenBuilds)에서 건다
+ */
 export function DeliveriesTab({
   scope,
   environment,
   deployEnv,
+  awaitingFirstDeploy,
   permissions,
+  onOpenBuilds,
 }: {
   scope: Scope
   environment: string
   deployEnv: boolean
+  awaitingFirstDeploy: boolean
   permissions: Permissions | undefined
+  onOpenBuilds?: () => void
 }) {
   const deliveries = useDeliveries(scope, environment)
   const items = useMemo(() => deliveries.data?.pages.flatMap((p) => p.items) ?? [], [deliveries.data])
@@ -55,6 +62,23 @@ export function DeliveriesTab({
 
   if (deliveries.isPending) return <ListSkeleton rows={4} />
   if (deliveries.isError) return <ErrorView error={deliveries.error} onRetry={() => deliveries.refetch()} compact />
+  if (items.length === 0 && awaitingFirstDeploy)
+    return (
+      <StateView
+        compact
+        emoji="🚀"
+        title={`${environment} 에 아직 배포 전이에요`}
+        description="첫 빌드가 이미지를 만들고 GitOps 저장소에 올리면 배포가 시작돼요. 빌드 탭에서 첫 빌드를 실행하세요."
+        action={
+          <>
+            {onOpenBuilds && <Button onClick={onOpenBuilds}>빌드 탭에서 첫 빌드</Button>}
+            <GuardedButton variant="weak" icon={<RotateCcw size={15} aria-hidden="true" />} access={rollbackAccess} blockedReason="아직 배포된 버전이 없어요">
+              {rollbackLabel}
+            </GuardedButton>
+          </>
+        }
+      />
+    )
   if (items.length === 0)
     return <StateView compact emoji="📦" title={`${environment} 에 배포 기록이 없어요`} description="기본 브랜치에 커밋하면 빌드부터 배포까지 여기서 따라갈 수 있어요." />
 
@@ -96,6 +120,11 @@ export function DeliveriesTab({
         <Card className={styles.hero}>
           <p className={styles.eyebrow}>지금 {environment} 에 배포된 버전</p>
           <p className={styles.heroMeta}>아직 배포가 끝난 버전이 없어요. 아래에서 진행 상황을 볼 수 있어요.</p>
+          <div className={styles.heroActions}>
+            <GuardedButton variant="weak" size="sm" icon={<RotateCcw size={15} aria-hidden="true" />} access={rollbackAccess} blockedReason="아직 배포된 버전이 없어요">
+              {rollbackLabel}
+            </GuardedButton>
+          </div>
         </Card>
       )}
 

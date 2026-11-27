@@ -86,7 +86,13 @@ export function AppListPage() {
                   to={`/apps/${a.tenant}/${a.app}`}
                   leading={<Avatar name={a.app} />}
                   title={a.app}
-                  description={a.environments.length ? `${a.environments.length}개 환경` : '배포된 환경이 아직 없어요'}
+                  description={
+                    a.environments.length === 0
+                      ? '배포된 환경이 아직 없어요'
+                      : a.environments.every((e) => e.awaitingFirstDeploy)
+                        ? '아직 배포 전이에요. 빌드 탭에서 첫 빌드를 실행하세요'
+                        : `${a.environments.length}개 환경`
+                  }
                   trailing={<EnvironmentSummary app={a} />}
                   chevron
                 />
@@ -111,7 +117,7 @@ function EnvironmentSummary({ app }: { app: App }) {
   return (
     <span className={styles.envs}>
       {app.environments.map((e) => {
-        const view = environmentView(e.syncStatus, e.healthStatus)
+        const view = environmentView(e.syncStatus, e.healthStatus, e.awaitingFirstDeploy)
         return (
           <Badge key={e.environment} tone={view.tone} size="sm">
             <StatusDot tone={view.tone} pulse={view.live} label={view.label} />

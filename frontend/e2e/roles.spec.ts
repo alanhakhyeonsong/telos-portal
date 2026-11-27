@@ -78,6 +78,21 @@ test('개발자: 빌드 실행은 큐를 기다린 뒤 로그를 연다', async 
   await expect(page.getByTestId('log-output')).toContainText('Started')
 })
 
+test('개발자: 첫 빌드 전 앱도 목록에 보이고, 배포 탭은 배포 전 안내와 꺼진 롤백, 빌드 탭에서 첫 빌드를 건다', async ({ page }) => {
+  await mockApi(page, 'developer')
+  await page.goto('/apps')
+  const row = page.getByTestId('app-row-team-a-gopher-api')
+  await expect(row).toContainText('아직 배포 전이에요')
+  await expect(row).toContainText('alpha')
+  await row.click()
+  await expect(page.getByRole('heading', { name: 'gopher-api' })).toBeVisible()
+  await expect(page.getByText('alpha 에 아직 배포 전이에요')).toBeVisible()
+  await expect(page.locator('[data-blocked-reason="아직 배포된 버전이 없어요"]')).toHaveCount(1)
+  await page.getByRole('button', { name: '빌드 탭에서 첫 빌드' }).click()
+  await page.getByRole('button', { name: '빌드 실행' }).click()
+  await expect(page.getByRole('dialog', { name: '빌드 #43 로그' })).toBeVisible()
+})
+
 test('팀 관리자: 저장소 연결을 단계별로 마치고 PR 을 연다', async ({ page }) => {
   const recorded = await mockApi(page, 'team-admin')
   await page.goto('/apps')

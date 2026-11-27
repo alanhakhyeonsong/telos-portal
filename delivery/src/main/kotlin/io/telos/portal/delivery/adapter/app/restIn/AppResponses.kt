@@ -20,6 +20,7 @@ data class AppResponse(
                             it.sync.name,
                             it.health.name,
                             it.deployEnv,
+                            it.awaitingFirstDeploy,
                         )
                     },
             )
@@ -34,4 +35,6 @@ data class AppEnvironmentResponse(
     val healthStatus: String,
     /** 테넌트의 CI 배포 환경(DEPLOY_ENV)이면 true. 롤백이 즉시 커밋이고, 아니면 PR 이다 (화면 버튼 문구). app.yaml autoDeploy 와는 다른 값이다 */
     val deployEnv: Boolean,
+    /** 배포 전이면 true: GitOps 도구가 아직 한 번도 동기화하지 못했다(첫 빌드 전 이미지 값 없음). 이때 배포 기록과 되돌리기 대상이 없고, 첫 빌드는 빌드 탭에서 건다 */
+    val awaitingFirstDeploy: Boolean,
 )

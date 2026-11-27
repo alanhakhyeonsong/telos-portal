@@ -36,11 +36,13 @@ const apps = [
     tenant: TEAM,
     app: 'web',
     environments: [
-      { environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'HEALTHY', deployEnv: true },
-      { environment: 'prod', syncStatus: 'OUT_OF_SYNC', healthStatus: 'PROGRESSING', deployEnv: false },
+      { environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'HEALTHY', deployEnv: true, awaitingFirstDeploy: false },
+      { environment: 'prod', syncStatus: 'OUT_OF_SYNC', healthStatus: 'PROGRESSING', deployEnv: false, awaitingFirstDeploy: false },
     ],
   },
-  { tenant: TEAM, app: 'worker', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'DEGRADED', deployEnv: true }] },
+  { tenant: TEAM, app: 'worker', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'DEGRADED', deployEnv: true, awaitingFirstDeploy: false }] },
+  // 연결은 끝났지만 첫 빌드 전이라 GitOps 도구가 한 번도 동기화하지 못한 앱 (2026-11-28 실측 결함)
+  { tenant: TEAM, app: 'gopher-api', environments: [{ environment: 'alpha', syncStatus: 'UNKNOWN', healthStatus: 'HEALTHY', deployEnv: true, awaitingFirstDeploy: true }] },
 ]
 
 function delivery(commit: string, status: string, minutes: number, build: number) {
@@ -328,7 +330,7 @@ export async function mockApi(page: Page, role: Role | null, options: MockOption
       const body = observe(rest)
       return body ? json(body) : problem(404, 'NOT_FOUND', '없음')
     }
-    if (rest.startsWith('/environments/alpha/deliveries')) return json({ items: deliveries, nextCursor: null })
+    if (rest.startsWith('/environments/alpha/deliveries')) return json({ items: app === 'gopher-api' ? [] : deliveries, nextCursor: null })
     if (rest.startsWith('/environments/prod/deliveries')) return json({ items: [], nextCursor: null })
     if (rest.endsWith('/rollback')) return json({ targetCommitSha: sha('a'), mode: 'COMMIT', gitopsCommit: sha('9'), pullRequestUrl: null }, 202)
     if (rest === '/builds' && req.method() === 'GET')

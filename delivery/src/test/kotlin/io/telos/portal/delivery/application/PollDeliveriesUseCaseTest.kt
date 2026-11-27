@@ -53,7 +53,8 @@ class PollDeliveriesUseCaseTest :
             scope: DeliveryScope = SCOPE,
             sync: SyncStatus = SyncStatus.SYNCED,
             health: HealthStatus = HealthStatus.HEALTHY,
-        ) = AppSyncState(scope, repo, gitopsRevision, sync, health, false, DeliveryFixtures.at(30))
+            revision: CommitSha? = gitopsRevision,
+        ) = AppSyncState(scope, repo, revision, sync, health, false, DeliveryFixtures.at(30))
 
         fun build(
             n: Long,
@@ -147,6 +148,20 @@ class PollDeliveriesUseCaseTest :
                 Then("진행 중은 BUILDING, 실패는 CI_FAILED 이고 동기화 관찰은 없다") {
                     records.status(newer) shouldBe DeliveryStatus.BUILDING
                     records.status(older) shouldBe DeliveryStatus.CI_FAILED
+                }
+            }
+        }
+
+        Given("첫 빌드 전이라 GitOps 도구가 아직 한 번도 동기화하지 못했다(리비전 없음)") {
+            val records = MemoryRecords()
+            val builds = FakeBuilds { listOf(build(1, newer, deployed = false, result = null)) }
+            val images = FakeImages { error("리비전이 없으면 이미지 값 파일을 읽지 않는다") }
+            val poll = useCase(listOf(state(sync = SyncStatus.UNKNOWN, revision = null)), builds, images, records)
+            When("조회하면") {
+                val report = poll.poll()
+                Then("첫 빌드 진행은 기록하고 동기화 관찰은 하지 않는다") {
+                    records.status(newer) shouldBe DeliveryStatus.BUILDING
+                    report.failures.shouldBeEmpty()
                 }
             }
         }

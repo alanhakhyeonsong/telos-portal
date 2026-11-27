@@ -53,7 +53,12 @@ class AppListApiTest {
             ListAppsUseCase(
                 object : SyncStateOutPort {
                     override fun applications() =
-                        listOf(state("team-a", "web", "alpha"), state("team-a", "web", "prod"), state("team-b", "api", "alpha"))
+                        listOf(
+                            state("team-a", "web", "alpha"),
+                            state("team-a", "web", "prod"),
+                            state("team-a", "gopher-api", "alpha", revision = null),
+                            state("team-b", "api", "alpha"),
+                        )
 
                     override fun application(name: String): AppSyncState? = null
 
@@ -66,10 +71,11 @@ class AppListApiTest {
             tenant: String,
             app: String,
             env: String,
+            revision: CommitSha? = CommitSha("9".repeat(40)),
         ) = AppSyncState(
             DeliveryScope(TenantId(tenant), AppName(app), EnvironmentId(env)),
             GitRepository("o", "telos-gitops-$tenant"),
-            CommitSha("9".repeat(40)),
+            revision,
             SyncStatus.SYNCED,
             HealthStatus.HEALTHY,
             false,
@@ -100,8 +106,8 @@ class AppListApiTest {
     @Test
     fun `팀 사용자는 자기 팀 앱만 환경별 상태와 함께 본다`() {
         val body = apps(user("viewer-a", "tenant-team-a"))
-        body.get("items").size() shouldBe 1
-        val web = body.get("items").get(0)
+        body.get("items").size() shouldBe 2
+        val web = body.get("items").get(1)
         web.get("tenant").asString() shouldBe "team-a"
         web.get("app").asString() shouldBe "web"
         (0 until web.get("environments").size()).map {
@@ -126,6 +132,23 @@ class AppListApiTest {
                 .asBoolean()
         } shouldBe listOf(true, false)
         body.get("nextCursor").isNull shouldBe true
+    }
+
+    @Test
+    fun `첫 빌드 전(동기화 리비전 없음) 앱도 목록에 있고 배포 전으로 표시한다`() {
+        val items = apps(user("viewer-a", "tenant-team-a")).get("items")
+        val gopher = items.get(0)
+        gopher.get("app").asString() shouldBe "gopher-api"
+        val env = gopher.get("environments").get(0)
+        env.get("environment").asString() shouldBe "alpha"
+        env.get("awaitingFirstDeploy").asBoolean() shouldBe true
+        // 대조군: 리비전이 있는 앱은 배포 전이 아니다
+        items
+            .get(1)
+            .get("environments")
+            .get(0)
+            .get("awaitingFirstDeploy")
+            .asBoolean() shouldBe false
     }
 
     @Test

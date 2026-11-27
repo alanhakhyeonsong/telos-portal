@@ -2718,6 +2718,9 @@
           },
           "deployEnv" : {
             "type" : "boolean"
+          },
+          "awaitingFirstDeploy" : {
+            "type" : "boolean"
           }
         }
       },

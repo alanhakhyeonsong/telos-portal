@@ -35,8 +35,15 @@ class ListAppsUseCase(
                     states
                         .filter { query.visible(it.scope) }
                         .sortedBy { it.scope.environment.value }
-                        .map { EnvironmentStateResult(it.scope.environment, it.sync, it.health, deployEnvPolicy.deployEnv(it)) }
-                        .takeIf { it.isNotEmpty() }
+                        .map {
+                            EnvironmentStateResult(
+                                it.scope.environment,
+                                it.sync,
+                                it.health,
+                                deployEnvPolicy.deployEnv(it),
+                                awaitingFirstDeploy = it.revision == null,
+                            )
+                        }.takeIf { it.isNotEmpty() }
                         ?.let { AppSummaryResult(key, it) }
                 }.take(query.limit + 1)
                 .toList()

@@ -105,8 +105,12 @@ export const syncStatus = (s: string) => SYNC[s] ?? unknown(s)
 export const connectionState = (s: string) => CONNECTION[s] ?? unknown(s)
 export const buildResult = (result: string | null): StatusView => (result === null ? { label: '실행 중', tone: 'info', live: true } : (BUILD[result] ?? unknown(result)))
 
-/** 앱 행의 환경 요약: 건강 상태를 우선, 동기화가 밀려 있으면 경고 */
-export function environmentView(sync: string, health: string): StatusView {
+/** 배포 전: GitOps 도구가 아직 한 번도 동기화하지 못한 환경(첫 빌드 전) */
+export const AWAITING_FIRST_DEPLOY: StatusView = { label: '배포 전', tone: 'neutral' }
+
+/** 앱 행의 환경 요약: 배포 전이면 그것을, 아니면 건강 상태를 우선하고 동기화가 밀려 있으면 경고 */
+export function environmentView(sync: string, health: string, awaitingFirstDeploy = false): StatusView {
+  if (awaitingFirstDeploy) return AWAITING_FIRST_DEPLOY
   const h = healthStatus(health)
   if (h.tone === 'danger' || h.live) return h
   if (sync === 'OUT_OF_SYNC') return syncStatus(sync)

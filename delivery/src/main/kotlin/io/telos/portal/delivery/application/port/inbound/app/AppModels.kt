@@ -45,6 +45,8 @@ data class EnvironmentStateResult(
     val health: HealthStatus,
     /** 테넌트의 CI 배포 환경(DEPLOY_ENV)이면 true (롤백은 즉시 커밋, 아니면 PR) */
     val deployEnv: Boolean,
+    /** GitOps 도구가 아직 한 번도 동기화하지 못했다(첫 빌드 전). 배포 기록·되돌리기 대상이 없다 */
+    val awaitingFirstDeploy: Boolean,
 )
 
 data class AppPageResult(
