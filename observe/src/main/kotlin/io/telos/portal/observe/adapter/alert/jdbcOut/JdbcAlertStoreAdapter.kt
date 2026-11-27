@@ -1,10 +1,13 @@
 package io.telos.portal.observe.adapter.alert.jdbcOut
 
 import io.telos.portal.observe.ObserveEnabled
+import io.telos.portal.observe.application.port.outbound.alert.AlertListQuery
 import io.telos.portal.observe.application.port.outbound.alert.AlertStoreOutPort
 import io.telos.portal.observe.domain.model.Alert
+import io.telos.portal.observe.domain.model.AlertKey
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
+import java.sql.ResultSet
 import java.sql.Types
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -47,6 +50,60 @@ class JdbcAlertStoreAdapter(
             .sql("delete from observe_alert where received_at < :cutoff")
             .param("cutoff", ts(cutoff), Types.TIMESTAMP_WITH_TIMEZONE)
             .update()
+
+    // 조건 칼럼은 정해진 이름만 이어 붙이고 값은 모두 바인딩한다. 색인 (cluster, namespace, starts_at desc)
+    override fun list(query: AlertListQuery): List<Alert> {
+        val where = mutableListOf<String>()
+        val params = mutableMapOf<String, Any?>()
+        query.cluster?.let {
+            where += "cluster = :cluster"
+            params["cluster"] = it
+        }
+        query.namespace?.let {
+            where += "namespace = :namespace"
+            params["namespace"] = it
+        }
+        if (query.platformOnly) where += "(namespace is null or namespace not like 'app-%')"
+        query.status?.let {
+            where += "status = :status"
+            params["status"] = it.name
+        }
+        query.to?.let {
+            where += "starts_at < :to"
+            params["to"] = ts(it)
+        }
+        query.from?.let {
+            where += "(ends_at is null or ends_at > :from)"
+            params["from"] = ts(it)
+        }
+        query.after?.let {
+            where += "(starts_at, fingerprint) < (:afterAt, :afterFp)"
+            params["afterAt"] = ts(it.startsAt)
+            params["afterFp"] = it.fingerprint
+        }
+        val sql =
+            "select * from observe_alert" + (if (where.isEmpty()) "" else " where " + where.joinToString(" and ")) +
+                " order by starts_at desc, fingerprint desc limit :limit"
+        var spec = jdbc.sql(sql).param("limit", query.limit)
+        params.forEach { (k, v) -> spec = spec.param(k, v) }
+        return spec.query { rs, _ -> map(rs) }.list()
+    }
+
+    private fun map(rs: ResultSet): Alert {
+        val labels =
+            listOf("alertname", "severity", "cluster", "namespace", "job", "pod")
+                .mapNotNull { k -> rs.getString(k)?.let { k to it } }
+                .toMap()
+        return Alert.of(
+            AlertKey.of(rs.getString("fingerprint"), rs.instant("starts_at")),
+            rs.getString("status"),
+            rs.instant("ends_at"),
+            labels,
+            rs.getString("summary"),
+        ) ?: error("저장된 알림 형식 오류 fingerprint=${rs.getString("fingerprint")}")
+    }
+
+    private fun ResultSet.instant(column: String): Instant? = getObject(column, OffsetDateTime::class.java)?.toInstant()
 
     private fun ts(at: Instant): OffsetDateTime = OffsetDateTime.ofInstant(at, ZoneOffset.UTC)
 

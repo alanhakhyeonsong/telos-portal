@@ -55,9 +55,13 @@ telos:
   portal:
     authz:
       policy-dir: /policy
-    # 관측 연계: 알림 수신(/hooks/observe/alertmanager, 토큰 telos.portal.hooks.alerting-token)
+    # 관측 연계: 알림 수신(/hooks/observe/alertmanager, 토큰 telos.portal.hooks.alerting-token)과 지표·로그·트레이스 조회.
+    # 백엔드는 Management 클러스터 안 Service 다(인증 없음, 범위 라벨은 포털이 붙인다). 관측 네임스페이스 NetworkPolicy 가 포털을 허용한다
     observe:
       enabled: true
+      prometheus-url: http://prometheus-kube-prometheus-prometheus.telos-observability.svc:9090
+      loki-url: http://loki.telos-observability.svc:3100
+      tempo-url: http://tempo.telos-observability.svc:3200
     delivery:
       enabled: true
       # 도구는 클러스터 안 Service 로 부른다 (ops Gateway 앞단 SSO 를 거치지 않는다, 맥락노트 P4)

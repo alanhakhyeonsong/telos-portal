@@ -24,6 +24,16 @@ class ObserveExceptionHandler {
         when (code) {
             ObserveErrorCode.INVALID_ALERT_PAYLOAD -> HttpStatus.BAD_REQUEST
             ObserveErrorCode.PAYLOAD_TOO_LARGE -> HttpStatus.CONTENT_TOO_LARGE
+            ObserveErrorCode.INVALID_IDENTIFIER -> HttpStatus.BAD_REQUEST
+            ObserveErrorCode.INVALID_TIME_RANGE -> HttpStatus.BAD_REQUEST
+            ObserveErrorCode.INVALID_FILTER -> HttpStatus.BAD_REQUEST
+            ObserveErrorCode.PANEL_NOT_FOUND -> HttpStatus.NOT_FOUND
+            ObserveErrorCode.TRACE_NOT_FOUND -> HttpStatus.NOT_FOUND
+            ObserveErrorCode.DELIVERY_NOT_FOUND -> HttpStatus.NOT_FOUND
+            ObserveErrorCode.NOT_DEPLOYED -> HttpStatus.CONFLICT
+            ObserveErrorCode.TOOL_API_FAILED -> HttpStatus.BAD_GATEWAY
+            ObserveErrorCode.OBSERVE_DISABLED -> HttpStatus.SERVICE_UNAVAILABLE
+            ObserveErrorCode.TOOLS_BUSY -> HttpStatus.SERVICE_UNAVAILABLE
         }
 
     private companion object {
