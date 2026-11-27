@@ -55,6 +55,9 @@ telos:
   portal:
     authz:
       policy-dir: /policy
+    # 관측 연계: 알림 수신(/hooks/observe/alertmanager, 토큰 telos.portal.hooks.alerting-token)
+    observe:
+      enabled: true
     delivery:
       enabled: true
       # 도구는 클러스터 안 Service 로 부른다 (ops Gateway 앞단 SSO 를 거치지 않는다, 맥락노트 P4)

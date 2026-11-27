@@ -35,10 +35,13 @@ telos:
       reload-interval: 1h
     delivery:
       enabled: true
+    observe:
+      enabled: true
     # 도구 이벤트 수신 토큰 (시험 전용 값)
     hooks:
       ci-engine-token: test-ci-engine-token
       gitops-cd-token: test-gitops-cd-token
+      alerting-token: test-alerting-token
 # readiness 에 포털 DB 를 넣는다 (DB 가 없으면 트래픽을 받지 않는다)
 management:
   endpoint:

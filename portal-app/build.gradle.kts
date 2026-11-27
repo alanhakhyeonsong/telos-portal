@@ -7,6 +7,7 @@ dependencies {
     implementation(project(":authz"))
     implementation(project(":delivery"))
     implementation(project(":runtime"))
+    implementation(project(":observe"))
     implementation(project(":common-web"))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     // 프로브 /healthz·/readyz (표준 앱 차트 기본 경로, 5-5 P7). 액추에이터 웹 엔드포인트는 health 만 연다

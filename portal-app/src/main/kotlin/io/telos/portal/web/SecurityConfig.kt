@@ -39,20 +39,29 @@ class SecurityConfig {
 
     @Bean
     @Order(0)
-    @ConditionalOnProperty(prefix = "telos.portal.delivery", name = ["enabled"], havingValue = "true")
+    @ConditionalOnExpression("\${telos.portal.delivery.enabled:false} or \${telos.portal.observe.enabled:false}")
     fun hooksChain(
         http: HttpSecurity,
         problems: ApiSecurityProblems,
         @Value("\${telos.portal.hooks.ci-engine-token:}") ciEngineToken: String,
         @Value("\${telos.portal.hooks.gitops-cd-token:}") gitopsCdToken: String,
+        @Value("\${telos.portal.hooks.alerting-token:}") alertingToken: String,
     ): SecurityFilterChain {
-        val tokens = HookTokenFilter(mapOf(HookTokenFilter.CI_ENGINE to ciEngineToken, HookTokenFilter.GITOPS_CD to gitopsCdToken))
+        val tokens =
+            HookTokenFilter(
+                mapOf(
+                    HookTokenFilter.CI_ENGINE to ciEngineToken,
+                    HookTokenFilter.GITOPS_CD to gitopsCdToken,
+                    HookTokenFilter.ALERTING to alertingToken,
+                ),
+            )
         return http
             .securityMatcher("/hooks/**")
             .addFilterBefore(tokens, AnonymousAuthenticationFilter::class.java)
             .authorizeHttpRequests {
                 it.requestMatchers("/hooks/delivery/ci-engine").hasAuthority(HookTokenFilter.authority(HookTokenFilter.CI_ENGINE))
                 it.requestMatchers("/hooks/delivery/gitops-cd").hasAuthority(HookTokenFilter.authority(HookTokenFilter.GITOPS_CD))
+                it.requestMatchers("/hooks/observe/alertmanager").hasAuthority(HookTokenFilter.authority(HookTokenFilter.ALERTING))
                 it.anyRequest().denyAll()
             }.sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .csrf { it.disable() }
