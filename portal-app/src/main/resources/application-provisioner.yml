@@ -11,3 +11,7 @@ telos:
     wrap-file: ${TELOS_PROVISIONER_DIR}/openbao-secret-id.wrap
     kubeconfig: ${TELOS_PROVISIONER_DIR}/kubeconfig
     platform-repo: git@github.com:alanhakhyeonsong/telos-gitops.git
+    # 적용 잠금 Lease (계획 provisioner-in-cluster). 실행 스크립트(provision.sh)가 켜고 보유자 이름을 준다. A1 전 기본은 꺼짐
+    lease:
+      enabled: ${TELOS_PROVISIONER_LEASE:false}
+      holder: ${TELOS_PROVISIONER_LEASE_HOLDER:local:${USER:unknown}}

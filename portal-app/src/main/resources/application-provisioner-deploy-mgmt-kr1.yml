@@ -1,0 +1,9 @@
+# 클러스터 안 프로비저너: nhncloud 프로필 Management(mgmt-kr1). 배포 값 SPRING_PROFILES_ACTIVE=provisioner-deploy-mgmt-kr1
+# (telos-gitops-platform apps/portal-provisioner/envs/mgmt-kr1). 프로필 그룹이 provisioner, provisioner-nhncloud, provisioner-deploy 를 묶는다.
+# 대상 클러스터 컨텍스트 이름(telos-nhncloud-alpha-kr1)은 provisioner-nhncloud 의 clusters 이고 KV kubeconfig 의 컨텍스트와 같다
+# 공통 파일의 sso.${TELOS_DOMAIN} 에 쓰는 기본 도메인. 환경 변수 TELOS_DOMAIN 이 있으면 그것이 먼저다
+TELOS_DOMAIN: telos-srep.cloud
+telos:
+  provisioner:
+    openbao-jwt:
+      mount: jwt-telos-mgmt-kr1

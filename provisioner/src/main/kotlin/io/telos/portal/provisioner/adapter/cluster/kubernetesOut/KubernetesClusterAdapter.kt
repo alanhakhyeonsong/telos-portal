@@ -12,10 +12,8 @@ import org.springframework.stereotype.Component
 @Component
 @ProvisionerEnabled
 class KubernetesClusterAdapter(
-    clusterClients: ClusterClients,
+    private val clients: ClusterClients,
 ) : ClusterOutPort {
-    private val clients: Map<String, ClusterClient> = clusterClients.byCluster
-
     override fun namespaceExists(
         cluster: String,
         name: String,
@@ -39,5 +37,5 @@ class KubernetesClusterAdapter(
         }
 
     private fun client(cluster: String): ClusterClient =
-        clients[cluster] ?: throw IllegalArgumentException("설정에 없는 클러스터다: $cluster (인벤토리 CLUSTER_ID 만 쓴다)")
+        clients.client(cluster) ?: throw IllegalArgumentException("설정에 없는 클러스터다: $cluster (인벤토리 CLUSTER_ID 만 쓴다)")
 }
