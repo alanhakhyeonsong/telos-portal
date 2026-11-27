@@ -3,6 +3,7 @@ package io.telos.portal
 import io.kotest.matchers.shouldBe
 import io.telos.portal.authz.adapter.common.config.EnvironmentStagesProperties
 import io.telos.portal.authz.domain.model.EnvironmentStages
+import io.telos.portal.delivery.adapter.common.config.TenantRegistrationProperties
 import io.telos.portal.provisioner.adapter.common.config.ProvisionerToolsProperties
 import io.telos.portal.provisioner.application.service.support.ProvisionerSettings.TenantTlsSource
 import io.telos.portal.runtime.adapter.common.config.RuntimeProperties
@@ -61,6 +62,9 @@ class ProfileSettingsTest {
                     .get()
                     .environments,
             ).entries
+
+    private fun registration(env: Environment) =
+        Binder.get(env).bind("telos.portal.tenant-registration", TenantRegistrationProperties::class.java).get()
 
     private fun delivery(
         env: Environment,
@@ -155,5 +159,25 @@ class ProfileSettingsTest {
         // Management 자신은 Pod 서비스 계정으로 읽는다 (백로그 4.3)
         runtime(kr1).clusters shouldBe mapOf("alpha-kr1" to "telos-nhncloud-alpha-kr1", "mgmt-kr1" to "in-cluster")
         stages(kr1) shouldBe mapOf("alpha-kr1" to "alpha", "mgmt-kr1" to "mgmt")
+    }
+
+    @Test
+    fun `팀 등록 설정은 공통 카탈로그·프리셋에 프로필별 App slug 이고 섞이지 않는다`() {
+        mapOf(
+            "portal-mgmt" to "local",
+            "portal-dev-local" to "local",
+            "portal-mgmt-kr1" to "nhncloud",
+            "portal-dev-nhncloud" to "nhncloud",
+        ).forEach { (profile, slugProfile) ->
+            val r = registration(environment(profile))
+            r.catalogRepository shouldBe "alanhakhyeonsong/telos-gitops"
+            r.portalAppSlug shouldBe "telos-portal-$slugProfile"
+            r.provisionerAppSlug shouldBe "telos-provisioner-$slugProfile"
+            r.quotaPresets.map { it.name } shouldBe listOf("small", "medium")
+            r.quotaPresets.first().let { listOf(it.pods, it.requestsCpu, it.requestsMemory, it.limitsMemory) } shouldBe
+                listOf("2", "2", "3Gi", "5Gi")
+            r.quotaPresets.last().let { listOf(it.pods, it.requestsCpu, it.requestsMemory, it.limitsMemory) } shouldBe
+                listOf("4", "4", "6Gi", "10Gi")
+        }
     }
 }

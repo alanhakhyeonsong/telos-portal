@@ -1,9 +1,19 @@
 package io.telos.portal.delivery.adapter.common.web
 
 import io.kotest.matchers.shouldBe
+import io.telos.portal.common.web.FieldProblem
+import io.telos.portal.delivery.domain.exception.CatalogWriteUnavailableException
 import io.telos.portal.delivery.domain.exception.ConcurrentUpdateException
 import io.telos.portal.delivery.domain.exception.DeliveryNotFoundException
 import io.telos.portal.delivery.domain.exception.InvalidIdentifierException
+import io.telos.portal.delivery.domain.exception.RegistrationInProgressException
+import io.telos.portal.delivery.domain.exception.ScmApiFailedException
+import io.telos.portal.delivery.domain.exception.TenantExistsException
+import io.telos.portal.delivery.domain.exception.TenantIdConflictException
+import io.telos.portal.delivery.domain.exception.TenantIdReservedException
+import io.telos.portal.delivery.domain.exception.TenantNotFoundException
+import io.telos.portal.delivery.domain.exception.TenantRegistrationInvalidException
+import io.telos.portal.delivery.domain.model.FieldViolation
 import org.junit.jupiter.api.Test
 
 /** 오류 코드 → HTTP 상태 표 (CLAUDE.md §5-1) */
@@ -24,6 +34,35 @@ class DeliveryExceptionHandlerTest {
         handler.domain(ConcurrentUpdateException()).let {
             it.status shouldBe 409
             it.properties!!["code"] shouldBe "CONCURRENT_UPDATE"
+        }
+    }
+
+    @Test
+    fun `팀 등록 오류는 계약의 상태와 code 이고, 필드 오류·PR 주소·충돌 ID 를 확장 필드로 싣는다`() {
+        handler.domain(TenantRegistrationInvalidException(listOf(FieldViolation("id", "42자 이하여야 합니다")))).let {
+            it.status shouldBe 400
+            it.properties!!["code"] shouldBe "VALIDATION_FAILED"
+            it.properties!!["errors"] shouldBe listOf(FieldProblem("id", "42자 이하여야 합니다"))
+        }
+        handler.domain(RegistrationInProgressException("https://github.com/o/telos-gitops/pull/12")).let {
+            it.status shouldBe 409
+            it.properties!!["code"] shouldBe "REGISTRATION_IN_PROGRESS"
+            it.properties!!["pullRequestUrl"] shouldBe "https://github.com/o/telos-gitops/pull/12"
+        }
+        handler.domain(TenantIdConflictException("team")).let {
+            it.status shouldBe 409
+            it.properties!!["code"] shouldBe "TENANT_ID_CONFLICT"
+            it.properties!!["conflictingTenant"] shouldBe "team"
+        }
+        mapOf(
+            TenantExistsException() to (409 to "TENANT_EXISTS"),
+            TenantIdReservedException() to (409 to "TENANT_ID_RESERVED"),
+            CatalogWriteUnavailableException() to (503 to "CATALOG_WRITE_UNAVAILABLE"),
+            ScmApiFailedException(500) to (502 to "SCM_API_FAILED"),
+            TenantNotFoundException() to (404 to "TENANT_NOT_FOUND"),
+        ).forEach { (e, expected) ->
+            val p = handler.domain(e)
+            (p.status to p.properties!!["code"]) shouldBe expected
         }
     }
 }

@@ -46,4 +46,28 @@ enum class DeliveryErrorCode {
 
     /** 도구 연결이 꺼져 있다 (주기 조회 설정이 없다). 도구 이벤트 수신, 앱 목록처럼 도구를 읽는 기능을 쓸 수 없다 */
     TOOLS_DISABLED,
+
+    /** 팀 등록 입력이 테넌트 파일 스키마 규칙에 맞지 않는다(필드별 오류를 함께 준다) */
+    VALIDATION_FAILED,
+
+    /** 플랫폼 카탈로그 main 에 그 팀의 테넌트 파일(또는 바인딩 파일)이 이미 있다 */
+    TENANT_EXISTS,
+
+    /** 같은 팀 ID 의 등록 PR 이 열려 있다 */
+    REGISTRATION_IN_PROGRESS,
+
+    /** 다른 팀 ID 와 접두가 겹친다(한쪽이 다른 쪽 + '-' 로 시작한다, ADR 0008) */
+    TENANT_ID_CONFLICT,
+
+    /** 예약된 팀 ID 다(platform, telos- 접두사) */
+    TENANT_ID_RESERVED,
+
+    /** 포털 GitHub App 이 플랫폼 카탈로그 저장소에 설치되어 있지 않아 PR 을 열 수 없다 */
+    CATALOG_WRITE_UNAVAILABLE,
+
+    /** 소스 관리(GitHub) 호출이 실패했다. 부분 생성된 브랜치는 지웠다 */
+    SCM_API_FAILED,
+
+    /** 카탈로그에도 없고 등록 PR 도 없는 팀이다 */
+    TENANT_NOT_FOUND,
 }

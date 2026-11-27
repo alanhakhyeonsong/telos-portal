@@ -86,6 +86,7 @@ class PermissionsApiTest {
         body.get("products").get("platform").asBoolean() shouldBe true
         body.get("products").get("deploy").asBoolean() shouldBe false
         body.res(0).strings("allowed") shouldContain "platform:Reconcile"
+        body.res(0).strings("allowed") shouldContain "platform:RegisterTenant"
     }
 
     @Test

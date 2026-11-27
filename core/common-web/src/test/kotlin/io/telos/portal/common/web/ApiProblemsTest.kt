@@ -31,4 +31,15 @@ class ApiProblemsTest {
     fun `추적 ID 는 소문자 16진수 32자`() {
         TraceIds.newId() shouldMatch Regex("^[0-9a-f]{32}$")
     }
+
+    @Test
+    fun `필드별 입력 오류는 errors 확장 필드로 싣는다`() {
+        val p =
+            ApiProblems.withFieldErrors(
+                ApiProblems.of(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "입력 값이 규칙에 맞지 않습니다"),
+                listOf(FieldProblem("id", "42자 이하여야 합니다")),
+            )
+        p.properties!![ApiProblems.ERRORS] shouldBe listOf(FieldProblem("id", "42자 이하여야 합니다"))
+        p.properties!![ApiProblems.CODE] shouldBe "VALIDATION_FAILED"
+    }
 }

@@ -7,6 +7,7 @@ import io.telos.portal.delivery.application.port.outbound.scm.AppDefinitionOutPo
 import io.telos.portal.delivery.application.port.outbound.scm.DeployedImage
 import io.telos.portal.delivery.application.port.outbound.scm.GitOpsRepositoryOutPort
 import io.telos.portal.delivery.application.port.outbound.scm.Proposal
+import io.telos.portal.delivery.application.port.outbound.scm.RepositoryAccessOutPort
 import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.DeliveryScope
@@ -25,7 +26,8 @@ import java.util.concurrent.ConcurrentHashMap
 class GitHubGitOpsRepositoryAdapter(
     private val tools: DeliveryToolClients,
 ) : GitOpsRepositoryOutPort,
-    AppDefinitionOutPort {
+    AppDefinitionOutPort,
+    RepositoryAccessOutPort {
     private val yaml = YAMLMapper()
     private val installations = ConcurrentHashMap<GitRepository, Long>()
     private val cache = ConcurrentHashMap<String, Cached>()
@@ -142,6 +144,9 @@ class GitHubGitOpsRepositoryAdapter(
         gh.createBranch(installation, repository.owner, repository.name, branch, commit)
         return gh.createPullRequest(installation, repository.owner, repository.name, branch, BASE, title, body)
     }
+
+    /** 팀 등록 상태의 GitOps 저장소 단계. 저장소가 없어도 미설치와 같은 404 라 둘을 나누지 않는다 (2026-11-23 실측) */
+    override fun portalAppInstalled(repository: GitRepository): Boolean = installation(repository) != null
 
     private fun requireInstallation(repository: GitRepository): Long =
         installation(repository) ?: throw ToolApiException("GET", "/repos/$repository/installation", NOT_FOUND)

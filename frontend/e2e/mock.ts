@@ -24,7 +24,7 @@ function allowed(role: Role, resource: string): string[] {
   const m = /^trn:telos:([^:]+):([^:]+):([a-z]+)\/(.+)$/.exec(resource)
   if (!m) return []
   const [, cluster, team, type] = m
-  if (type === 'platform') return role === 'operator' ? ['platform:Read', 'platform:Reconcile'] : []
+  if (type === 'platform') return role === 'operator' ? ['platform:Read', 'platform:Reconcile', 'platform:RegisterTenant'] : []
   if (role === 'operator' || team !== TEAM) return []
   const actions = ROLE_ACTIONS[role]
   // developer 는 prod 롤백이 없다 (§3.13.5)
@@ -121,6 +121,92 @@ function observe(rest: string): unknown {
 
 const deliveries = [delivery('d', 'BUILDING', 1, 42), delivery('c', 'DEPLOYED', 20, 41), delivery('b', 'CI_FAILED', 90, 40), delivery('a', 'DEPLOYED', 300, 39)]
 
+const CATALOG_PR = 'https://github.com/o/telos-gitops/pull'
+
+/** 팀 등록 상태 흉내 (API 계약 GET /api/platform/tenants/{id}/registration). 없는 팀은 null (404 TENANT_NOT_FOUND) */
+function registration(tenant: string): unknown {
+  const step = (key: string, status: string, detail: string | null, actions: unknown[] = []) => ({ key, status, detail, actions })
+  const manual = (label: string) => ({ kind: 'MANUAL', label, href: null, command: null })
+  const link = (label: string, href: string) => ({ kind: 'LINK', label, href, command: null })
+  const command = (label: string, cmd: string) => ({ kind: 'COMMAND', label, href: null, command: cmd })
+  const admins = step('TEAM_ADMINS', 'MANUAL', null, [manual(`Keycloak 그룹 tenant-${tenant} 에 kim 추가`)])
+  if (tenant === 'team-order')
+    return {
+      tenant,
+      state: 'REGISTERING',
+      pullRequest: { number: 12, url: `${CATALOG_PR}/12`, state: 'OPEN' },
+      steps: [
+        step('CATALOG_PR', 'ACTION_REQUIRED', 'PR 리뷰·병합이 필요해요', [link('PR 리뷰·병합', `${CATALOG_PR}/12`)]),
+        step('BUILD_AREA', 'PENDING', null),
+        step('DEPLOY_PROJECT', 'PENDING', null),
+        step('GITOPS_REPOSITORY', 'PENDING', null),
+        step('RECONCILE', 'PENDING', null),
+        admins,
+      ],
+    }
+  if (tenant === 'team-new')
+    return {
+      tenant,
+      state: 'PREPARING',
+      pullRequest: { number: 11, url: `${CATALOG_PR}/11`, state: 'MERGED' },
+      steps: [
+        step('CATALOG_PR', 'DONE', null),
+        step('BUILD_AREA', 'WAITING', 'Argo CD 동기화 대기'),
+        step('DEPLOY_PROJECT', 'DONE', null),
+        step('GITOPS_REPOSITORY', 'ACTION_REQUIRED', '저장소가 아직 없거나 포털 App 이 설치되지 않았어요', [
+          manual('저장소 telos-gitops-team-new 생성 (private, README 로 main 생성)'),
+          link('포털 App 설치', 'https://github.com/apps/telos-portal/installations/new'),
+        ]),
+        step('RECONCILE', 'UNKNOWN', '이 포털 실행에는 프로비저너가 없어요', [command('로컬 대조 적용', 'make provision TARGET=tenant:team-new DRY_RUN=false')]),
+        admins,
+      ],
+    }
+  if (tenant === 'team-closed')
+    return {
+      tenant,
+      state: 'FAILED',
+      pullRequest: { number: 9, url: `${CATALOG_PR}/9`, state: 'CLOSED' },
+      steps: [
+        step('CATALOG_PR', 'FAILED', 'PR 이 병합되지 않고 닫혔어요. 다시 등록하세요'),
+        step('BUILD_AREA', 'PENDING', null),
+        step('DEPLOY_PROJECT', 'NOT_APPLICABLE', null),
+        step('GITOPS_REPOSITORY', 'NOT_APPLICABLE', null),
+        step('RECONCILE', 'PENDING', null),
+        admins,
+      ],
+    }
+  return null
+}
+
+/** 팀 등록 요청 흉내. 거절 시나리오는 팀 ID 로 고른다 */
+function register(body: { id?: string }): { status: number; body: Record<string, unknown> } {
+  const problem = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}) => ({ status, body: { status, code, detail, traceId: 'trace-e2e', ...extra } })
+  switch (body.id) {
+    case 'team-order':
+      return problem(409, 'REGISTRATION_IN_PROGRESS', '이 팀의 등록 PR 이 이미 열려 있습니다. 병합하거나 닫은 뒤 다시 요청하세요', { pullRequestUrl: `${CATALOG_PR}/12` })
+    case 'team-a-api':
+      return problem(409, 'TENANT_ID_CONFLICT', '팀 ID 가 다른 팀 team-a 와 접두로 겹칩니다', { conflictingTenant: 'team-a' })
+    case 'team-nogit':
+      return problem(503, 'CATALOG_WRITE_UNAVAILABLE', '포털 GitHub App 이 플랫폼 카탈로그 저장소에 설치되어 있지 않아 등록 PR 을 열 수 없습니다')
+    case 'team-bad':
+      return problem(400, 'VALIDATION_FAILED', '입력 값이 규칙에 맞지 않습니다', {
+        errors: [
+          { field: 'displayName', message: '표시 이름은 64자 이하여야 합니다' },
+          { field: 'teamAdmins[0]', message: 'Keycloak 사용자 이름 형식이 아닙니다' },
+        ],
+      })
+    default:
+      return { status: 201, body: { tenant: body.id, pullRequest: { number: 13, url: `${CATALOG_PR}/13`, state: 'OPEN' } } }
+  }
+}
+
+export interface MockOptions {
+  /** 운영자의 platform 액션을 바꾼다 (기본 Read, Reconcile, RegisterTenant) */
+  platformActions?: string[]
+  /** 테넌트 목록에 X-Telos-Catalog: UNAVAILABLE 을 붙이고 카탈로그 행을 뺀다 */
+  catalogUnavailable?: boolean
+}
+
 export interface Recorded {
   method: string
   path: string
@@ -128,7 +214,7 @@ export interface Recorded {
 }
 
 /** 역할로 API 를 흉내 내고 상태를 바꾸는 요청을 기록한다. role 이 null 이면 로그인 전(401) */
-export async function mockApi(page: Page, role: Role | null): Promise<Recorded[]> {
+export async function mockApi(page: Page, role: Role | null, options: MockOptions = {}): Promise<Recorded[]> {
   const recorded: Recorded[] = []
   await page.context().addCookies([{ name: 'XSRF-TOKEN', value: 'csrf-test', url: 'http://127.0.0.1:5179' }])
   // 경로가 /api/ 로 시작하는 요청만 (개발 서버의 /src/api/*.ts 모듈은 건드리지 않는다)
@@ -157,14 +243,42 @@ export async function mockApi(page: Page, role: Role | null): Promise<Recorded[]
         policyRevision: 'abc',
         ttlSeconds: 60,
         products: {},
-        resources: resources.map((r) => ({ resource: r, allowed: allowed(role, r), denied: [] })),
+        resources: resources.map((r) => ({ resource: r, allowed: r.includes(':platform/') && options.platformActions ? options.platformActions : allowed(role, r), denied: [] })),
       })
     }
     if (path === '/api/apps') return json({ items: role === 'operator' ? [] : apps, nextCursor: null })
-    if (path === '/api/platform/tenants')
-      return role === 'operator'
-        ? json({ items: [{ tenant: 'team-a', gitopsRepository: 'o/telos-gitops-team-a', environments: ['alpha'], apps: 2 }], nextCursor: null })
-        : problem(403, 'ACCESS_DENIED', '권한 없음')
+    if (path.startsWith('/api/platform/') && role !== 'operator') return problem(403, 'ACCESS_DENIED', '권한 없음')
+    if (path === '/api/platform/tenants' && req.method() === 'POST') {
+      const result = register(req.postDataJSON() as { id?: string })
+      return route.fulfill({ status: result.status, contentType: result.status >= 400 ? 'application/problem+json' : 'application/json', body: JSON.stringify(result.body) })
+    }
+    if (path === '/api/platform/tenants') {
+      const ready = { tenant: 'team-a', gitopsRepository: 'o/telos-gitops-team-a', environments: ['alpha'], apps: 2, state: 'READY', pullRequestUrl: null }
+      const catalog = [
+        { tenant: 'team-new', gitopsRepository: null, environments: [], apps: 0, state: 'PREPARING', pullRequestUrl: null },
+        { tenant: 'team-order', gitopsRepository: null, environments: [], apps: 0, state: 'REGISTERING', pullRequestUrl: `${CATALOG_PR}/12` },
+      ]
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: options.catalogUnavailable ? { 'X-Telos-Catalog': 'UNAVAILABLE' } : {},
+        body: JSON.stringify({ items: options.catalogUnavailable ? [ready] : [ready, ...catalog], nextCursor: null }),
+      })
+    }
+    if (path === '/api/platform/tenant-registration/options')
+      return json({
+        idMaxLength: 42,
+        quotaPresets: [
+          { name: 'small', pods: '2', requestsCpu: '2', requestsMemory: '3Gi', limitsMemory: '5Gi' },
+          { name: 'medium', pods: '4', requestsCpu: '4', requestsMemory: '6Gi', limitsMemory: '10Gi' },
+        ],
+        targetClusters: ['alpha-kr1', 'beta-kr1'],
+      })
+    const status = /^\/api\/platform\/tenants\/([^/]+)\/registration$/.exec(path)
+    if (status) {
+      const body = registration(status[1] ?? '')
+      return body ? json(body) : problem(404, 'TENANT_NOT_FOUND', '등록되지 않은 팀입니다')
+    }
     if (path.startsWith('/api/platform/') && path.endsWith('/reconcile'))
       return json({
         target: 'team-a',

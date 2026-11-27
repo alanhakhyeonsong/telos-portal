@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/alanhakhyeonsong/telos-gitops/schemas/tenant.schema.json",
+  "title": "Telos 테넌트 (tenants/<id>.yaml)",
+  "description": "테넌트 원본 형식 (design.md §3.15.2, ADR 0008, ADR 0032). 파일 이름과 id 일치, gitopsRepo 이름, ID 접두 규칙은 스키마로 표현할 수 없어 schemas/check-tenants.py 가 함께 검사한다. 포털 팀 등록도 같은 규칙을 쓴다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "displayName", "build"],
+  "properties": {
+    "id": {
+      "description": "RFC 1123 라벨, 소문자로 시작, 42자 이하(빌드 네임스페이스 telos-build-<id> 차트 제한). telos- 접두사는 플랫폼 네임스페이스와 섞여 쓰지 않는다. 바꾸지 않는다",
+      "type": "string",
+      "pattern": "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$",
+      "not": { "pattern": "^telos-" }
+    },
+    "displayName": {
+      "description": "화면 표시 이름",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quota"],
+      "properties": {
+        "quota": {
+          "description": "telos-build-<id> ResourceQuota. ApplicationSet build-namespaces 가 missingkey=error 로 읽어 네 값 모두 필요하다",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pods", "requestsCpu", "requestsMemory", "limitsMemory"],
+          "properties": {
+            "pods": { "type": "string", "pattern": "^[1-9][0-9]*$" },
+            "requestsCpu": { "type": "string", "pattern": "^([1-9][0-9]*|[1-9][0-9]*m)$" },
+            "requestsMemory": { "type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi)$" },
+            "limitsMemory": { "type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi)$" }
+          }
+        }
+      }
+    },
+    "gitopsRepo": {
+      "description": "테넌트 GitOps 저장소 SSH 주소 (ADR 0012). 저장소 이름은 telos-gitops-<id> 여야 한다(check-tenants.py)",
+      "type": "string",
+      "pattern": "^git@github\\.com:[A-Za-z0-9][A-Za-z0-9-]*/telos-gitops-[a-z0-9-]+\\.git$"
+    },
+    "deploy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "targetClusters": {
+          "description": "배포 대상 CLUSTER_ID 목록. 여러 프로필 id 를 함께 적고 소비자는 자기 프로필이 아는 것만 쓴다. mgmt 계열은 platform 테넌트만(프로비저너 검사)",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" }
+        }
+      }
+    },
+    "scm": {
+      "description": "여러 조직 전환 여지 (design.md §3.15.2, ADR 0019). 지금 읽는 곳 없음",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "org": { "type": "string", "minLength": 1 } }
+    },
+    "ci": {
+      "description": "여러 조직 전환 여지 (design.md §3.15.2, ADR 0019). 지금 읽는 곳 없음",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "controller": { "type": "string", "enum": ["shared"] } }
+    }
+  }
+}

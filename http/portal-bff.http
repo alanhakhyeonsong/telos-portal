@@ -86,8 +86,27 @@ X-XSRF-TOKEN: {{xsrf}}
 GET {{baseUrl}}/api/teams/team-sample/members
 Cookie: TELOS_SESSION={{session}}
 
-### 운영 > 테넌트 목록 (platform:Read, 운영자). 원본은 Argo CD 테넌트 프로젝트 tenant-<id>
+### 운영 > 테넌트 목록 (platform:Read, 운영자). 원본은 카탈로그 main 테넌트 파일 + 열린 등록 PR + Argo CD 테넌트 프로젝트 tenant-<id>.
+### 행마다 state(REGISTERING, PREPARING, READY)와 등록 중이면 pullRequestUrl. 카탈로그를 못 읽으면 응답 헤더 X-Telos-Catalog: UNAVAILABLE
 GET {{baseUrl}}/api/platform/tenants
+Cookie: TELOS_SESSION={{session}}
+
+### 운영 > 팀 등록 폼 선택지 (platform:Read): ID 상한, 빌드 쿼터 프리셋, 배포 대상 클러스터
+GET {{baseUrl}}/api/platform/tenant-registration/options
+Cookie: TELOS_SESSION={{session}}
+
+### 운영 > 팀 등록 (platform:RegisterTenant, ADR 0032). telos-gitops 에 실제 PR 이 생긴다(병합은 사람). 201 + Location 등록 상태.
+### 400 VALIDATION_FAILED(errors), 409 TENANT_EXISTS·REGISTRATION_IN_PROGRESS(pullRequestUrl)·TENANT_ID_CONFLICT(conflictingTenant)·TENANT_ID_RESERVED,
+### 503 CATALOG_WRITE_UNAVAILABLE(포털 App 이 telos-gitops 에 없음), 502 SCM_API_FAILED
+POST {{baseUrl}}/api/platform/tenants
+Cookie: TELOS_SESSION={{session}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+Content-Type: application/json
+
+{"id": "team-reg", "displayName": "등록 시험 팀", "quotaPreset": "small", "targetClusters": ["alpha-kr1"], "gitopsRepository": true, "teamAdmins": ["<사용자>"], "reason": "팀 등록 실측"}
+
+### 운영 > 팀 등록 상태 (platform:Read). 단계 CATALOG_PR → BUILD_AREA → DEPLOY_PROJECT → GITOPS_REPOSITORY → RECONCILE → TEAM_ADMINS, 30초 캐시. 없으면 404 TENANT_NOT_FOUND
+GET {{baseUrl}}/api/platform/tenants/team-reg/registration
 Cookie: TELOS_SESSION={{session}}
 
 ### 운영 > 테넌트 대조 (platform:Reconcile). 기본은 드라이런이고 dryRun=false 일 때만 적용한다. 실패가 있으면 422 와 대조 보고서

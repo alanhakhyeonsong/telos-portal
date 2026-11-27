@@ -25,7 +25,7 @@ telos-portal/
 ├── core/test-architecture/ # 업무 모듈 공통 ArchUnit 규칙 (시험 전용)
 ├── provisioner/            # 업무 모듈: 팀·앱 단위 도구 설정 대조 (5-4)
 ├── authz/                  # 업무 모듈: 로그인 신원 해석(/api/me)과 인가, 정책 집행 지점 AccessGuard (5-5)
-├── delivery/               # 업무 모듈: 배포 기록·도구 주기 조회(P4), 앱 목록·빌드·이미지·롤백·저장소 연결·테넌트 목록(P5). 도구 클라이언트 설정을 공유해 한 모듈에 둔다
+├── delivery/               # 업무 모듈: 배포 기록·도구 주기 조회(P4), 앱 목록·빌드·이미지·롤백·저장소 연결·테넌트 목록(P5), 팀 등록(카탈로그 PR·등록 상태, ADR 0032). 도구 클라이언트 설정을 공유해 한 모듈에 둔다
 ├── runtime/               # 업무 모듈: 런타임 조회 (5-5 P5d, 대상 클러스터 조회 SA)
 ├── observe/               # 업무 모듈: 관측 연계. 알림 수신·저장(Alertmanager 웹훅), 지표·로그·트레이스 조회 (계획 portal-observe-mgmt-delivery)
 ├── portal-app/             # 실행 jar. 업무 모듈을 조립한다. Dockerfile(portal-api 이미지)·Jenkinsfile
@@ -55,6 +55,7 @@ io.telos.portal.<모듈>/
 - `<기능>` 이름은 나가는 어댑터와 포트가 같게 둔다 (`adapter/registry/harborOut` ↔ `port/outbound/registry`). 기능은 역할(capability) 이름이고 도구 이름이 아니다(ADR 0009).
 - 포트 패키지 바로 아래(`port.inbound`, `port.outbound`)에 클래스를 두지 않는다. 다른 기능의 모델이 필요하면 그 기능 패키지에서 import 한다.
 - 새 기능을 더할 때는 포트, 모델, 어댑터를 같은 기능 이름으로 함께 만든다.
+- 업무 모듈끼리 직접 의존하지 않고 조립 모듈이 잇는다(공유 모듈 authz 는 예외). 한 모듈 OutPort 를 다른 모듈 InPort 로 잇는 어댑터는 `portal-app` 의 `io.telos.portal.bridge` 에 둔다(예: 팀 등록 대조 드라이런 `ProvisionerReconcilePreviewAdapter`).
 - `core/common-<도구>` 는 `io.telos.portal.common.<도구>` 다. 업무 모듈의 포트·도메인을 참조하지 않는다. 업무 모듈 어댑터가 이 클라이언트를 감싼다.
 - 아래는 공통 규칙 `core/test-architecture` 의 `HexagonalArchitectureRules` 가 빌드에서 강제한다. 업무 모듈은 시험 하나(`architecture/ArchitectureTest`)에서 이 클래스를 상속하고 기본 패키지만 넘긴다. 빈 업무 모듈은 만들지 않는다(클래스가 없으면 규칙이 아무것도 검사하지 못한다).
   - 레이어 방향은 adapter → application → domain 이다.
@@ -157,17 +158,17 @@ io.telos.portal.<모듈>/
 
 | 상태 | 언제 | code |
 |---|---|---|
-| 400 | 입력 형식·범위가 틀렸다 | `INVALID_ALERT_PAYLOAD`(알림 웹훅 본문), `INVALID_RESOURCE`, `INVALID_IDENTIFIER`, `INVALID_PAGE_REQUEST`(목록 limit·cursor), `CONNECT_REQUEST_INVALID`(저장소 연결 값), `BAD_REQUEST`(MVC 파라미터 형식) |
+| 400 | 입력 형식·범위가 틀렸다 | `INVALID_ALERT_PAYLOAD`(알림 웹훅 본문), `INVALID_RESOURCE`, `INVALID_IDENTIFIER`, `INVALID_PAGE_REQUEST`(목록 limit·cursor), `CONNECT_REQUEST_INVALID`(저장소 연결 값), `VALIDATION_FAILED`(팀 등록 입력, 확장 필드 `errors: [{field, message}]`, `ApiProblems.withFieldErrors`), `BAD_REQUEST`(MVC 파라미터 형식) |
 | 401 | 로그인이 없거나 신원이 불완전하다 | `UNAUTHENTICATED`, `INVALID_IDENTITY` |
 | 403 | 자기 팀 리소스인데 권한이 없다, CSRF 가 틀렸다, 포털 API 밖 경로(로그인한 경우) | `ACCESS_DENIED`, `CSRF_INVALID` |
-| 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5). 다른 팀은 없는 경로와 같은 `NOT_FOUND` 다 | `NOT_FOUND`, `DELIVERY_NOT_FOUND`, `BUILD_NOT_FOUND`, `APP_NOT_FOUND`, `POD_NOT_FOUND`, `ENVIRONMENT_NOT_FOUND`, `CONNECTION_NOT_FOUND`, `TENANT_NOT_FOUND`* |
+| 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5). 다른 팀은 없는 경로와 같은 `NOT_FOUND` 다 | `NOT_FOUND`, `DELIVERY_NOT_FOUND`, `BUILD_NOT_FOUND`, `APP_NOT_FOUND`, `POD_NOT_FOUND`, `ENVIRONMENT_NOT_FOUND`, `CONNECTION_NOT_FOUND`, `TENANT_NOT_FOUND`(팀 등록 상태, 프로비저너는 *) |
 | 405·406·415 | 메서드·응답 형식·본문 형식 | HTTP 상태 이름 |
 | 413 | 기계 API 본문이 상한을 넘는다 | `PAYLOAD_TOO_LARGE`(알림 웹훅 256 KiB) |
-| 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `CONCURRENT_UPDATE`, `NO_ROLLBACK_TARGET`, `ROLLBACK_CONFLICT`, `APP_ALREADY_CONNECTED`, `CONNECT_IN_PROGRESS`, `GITOPS_REPOSITORY_MISSING`, `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`*, `RECONCILE_IN_PROGRESS`(다른 대조 적용이 진행 중) |
+| 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `CONCURRENT_UPDATE`, `NO_ROLLBACK_TARGET`, `ROLLBACK_CONFLICT`, `APP_ALREADY_CONNECTED`, `CONNECT_IN_PROGRESS`, `GITOPS_REPOSITORY_MISSING`, `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`*, `RECONCILE_IN_PROGRESS`(다른 대조 적용이 진행 중), `TENANT_EXISTS`, `REGISTRATION_IN_PROGRESS`(확장 필드 `pullRequestUrl`), `TENANT_ID_CONFLICT`(확장 필드 `conflictingTenant`), `TENANT_ID_RESERVED` |
 | 422 | 형식은 맞지만 원하는 상태 값이 규칙에 어긋난다 | `SOURCE_REPOSITORY_INVALID`* |
 | 500 | 우리 쪽 오류 | `INTERNAL_ERROR`, `INVALID_POLICY`, `CATALOG_INVALID` |
-| 503 | 기능이 꺼져 있거나 동시 처리 상한이다 | `TOOLS_DISABLED`(도구 연결이 꺼짐), `PROVISIONER_DISABLED`(이 실행에 프로비저너가 없음), `TOOLS_BUSY`(로그 스트림 상한) |
-| 502 | 하위 도구 호출 실패. detail 은 역할 이름과 HTTP 상태뿐이다(`ci-engine 호출에 실패했습니다 (HTTP 503)`) | `TOOL_API_FAILED` |
+| 503 | 기능이 꺼져 있거나 동시 처리 상한이다 | `TOOLS_DISABLED`(도구 연결이 꺼짐), `PROVISIONER_DISABLED`(이 실행에 프로비저너가 없음), `TOOLS_BUSY`(로그 스트림 상한), `CATALOG_WRITE_UNAVAILABLE`(포털 App 이 플랫폼 카탈로그 저장소에 없음) |
+| 502 | 하위 도구 호출 실패. detail 은 역할 이름과 HTTP 상태뿐이다(`ci-engine 호출에 실패했습니다 (HTTP 503)`) | `TOOL_API_FAILED`, `SCM_API_FAILED`(팀 등록의 GitHub 호출, 만든 브랜치는 지운다) |
 
 \* 프로비저너 대조 단계 코드는 지금 관리 API 에서 problem+json 이 아니라 대조 보고서(422)의 `failure.code` 로 나간다. 표의 상태는 같은 코드를 요청 처리 중 바로 던질 때의 매핑이다. 팀 관리자 앱 대조 `POST /api/teams/{team}/apps/{app}/reconcile`(5-5 P5f)은 실패 단계 코드를 이 표대로 problem+json 으로 준다. 운영 대조 `POST /api/platform/.../reconcile`(5-5 P5g)은 관리 API 와 같이 대조 보고서(실패 있으면 422)를 준다.
 

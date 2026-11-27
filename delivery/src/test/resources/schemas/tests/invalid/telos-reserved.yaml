@@ -1,0 +1,5 @@
+# telos- 접두사
+id: telos-reserved
+displayName: 예약 접두사
+build:
+  quota: { pods: "2", requestsCpu: "2", requestsMemory: 3Gi, limitsMemory: 5Gi }

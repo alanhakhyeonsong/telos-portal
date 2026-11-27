@@ -1,0 +1,6 @@
+# 모르는 필드 (additionalProperties false)
+id: unknown-field
+displayName: 모르는 필드
+build:
+  quota: { pods: "2", requestsCpu: "2", requestsMemory: 3Gi, limitsMemory: 5Gi }
+admins: [someone]

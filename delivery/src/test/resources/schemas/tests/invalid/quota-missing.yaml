@@ -1,0 +1,5 @@
+# 쿼터 값 누락 (빌드 ApplicationSet missingkey=error)
+id: quota-missing
+displayName: 쿼터 누락
+build:
+  quota: { pods: "2", requestsCpu: "2", requestsMemory: 3Gi }

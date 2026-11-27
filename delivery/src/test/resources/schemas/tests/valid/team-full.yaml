@@ -1,0 +1,10 @@
+# 선택 필드까지 (scm.org, ci.controller 는 아직 읽는 곳 없음)
+id: team-full
+displayName: 전체 필드 테넌트
+build:
+  quota: { pods: "4", requestsCpu: 500m, requestsMemory: 512Mi, limitsMemory: 10Gi }
+gitopsRepo: git@github.com:example-org/telos-gitops-team-full.git
+deploy:
+  targetClusters: [alpha, alpha-kr1]
+scm: { org: example-org }
+ci: { controller: shared }

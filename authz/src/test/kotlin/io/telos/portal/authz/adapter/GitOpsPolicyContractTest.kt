@@ -61,4 +61,10 @@ class GitOpsPolicyContractTest {
         reason(developer, "deploy:Rollback", "trn:telos:alpha:team-sample:app/sample-app") shouldBe DecisionReason.ALLOW
         reason(developer, "deploy:Rollback", "trn:telos:mgmt:team-sample:app/sample-app") shouldBe DecisionReason.NO_MATCHING_POLICY
     }
+
+    @Test
+    fun `운영자는 팀 등록(platform RegisterTenant)을 할 수 있고 팀 개발자는 아니다 (ADR 0032, iam 변경 없이 platform 와일드카드)`() {
+        reason(operator, "platform:RegisterTenant", "trn:telos:mgmt:*:platform/tenants") shouldBe DecisionReason.ALLOW
+        reason(developer, "platform:RegisterTenant", "trn:telos:mgmt:*:platform/tenants") shouldBe DecisionReason.NO_MATCHING_POLICY
+    }
 }

@@ -1,0 +1,6 @@
+# gitopsRepo 이름이 telos-gitops-<id> 아님
+id: repo-mismatch
+displayName: 저장소 이름 불일치
+build:
+  quota: { pods: "2", requestsCpu: "2", requestsMemory: 3Gi, limitsMemory: 5Gi }
+gitopsRepo: git@github.com:example-org/telos-gitops-someone-else.git

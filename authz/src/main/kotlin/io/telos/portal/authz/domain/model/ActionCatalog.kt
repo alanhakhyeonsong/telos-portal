@@ -25,7 +25,7 @@ object ActionCatalog {
                 ),
             "iam" to listOf("iam:Read", "iam:ManageBinding"),
             "console" to listOf("console:Read"),
-            "platform" to listOf("platform:Read", "platform:Reconcile"),
+            "platform" to listOf("platform:Read", "platform:Reconcile", "platform:RegisterTenant"),
         ).mapValues { (_, v) -> v.map(Action::parse) }
 
     fun forType(type: String): List<Action> = BY_TYPE[type].orEmpty()

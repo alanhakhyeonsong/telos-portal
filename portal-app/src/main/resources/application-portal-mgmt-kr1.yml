@@ -9,6 +9,10 @@ telos:
     environments:
       mgmt-kr1: mgmt
       alpha-kr1: alpha
+    # 팀 등록 설치 링크 (GitHub App slug, telos-platform docs/guides/github-app.md)
+    tenant-registration:
+      portal-app-slug: telos-portal-nhncloud
+      provisioner-app-slug: telos-provisioner-nhncloud
     delivery:
       ci-environment: alpha-kr1
     runtime:

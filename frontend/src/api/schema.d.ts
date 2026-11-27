@@ -80,6 +80,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/tenants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tenants"];
+        put?: never;
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/tenants/{tenant}/reconcile": {
         parameters: {
             query?: never;
@@ -384,14 +400,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/platform/tenants": {
+    "/api/platform/tenants/{tenant}/registration": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["tenants"];
+        get: operations["registration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/tenant-registration/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["options"];
         put?: never;
         post?: never;
         delete?: never;
@@ -511,6 +543,25 @@ export interface components {
         BuildQueuedResponse: {
             /** Format: int64 */
             queueId: number;
+        };
+        RegistrationRequest: {
+            id: string | null;
+            displayName: string | null;
+            quotaPreset: string | null;
+            targetClusters: string[] | null;
+            gitopsRepository: boolean | null;
+            teamAdmins: string[] | null;
+            reason: string | null;
+        };
+        PullRequestResponse: {
+            /** Format: int64 */
+            number: number;
+            url: string;
+            state: string;
+        };
+        RegistrationResponse: {
+            tenant: string;
+            pullRequest: components["schemas"]["PullRequestResponse"];
         };
         ReconcileAllResponse: {
             dryRun: boolean;
@@ -816,10 +867,43 @@ export interface components {
         };
         TenantResponse: {
             tenant: string;
-            gitopsRepository: string;
+            gitopsRepository: string | null;
             environments: string[];
             /** Format: int32 */
             apps: number;
+            state: string;
+            pullRequestUrl: string | null;
+        };
+        NextActionResponse: {
+            kind: string;
+            label: string;
+            href: string | null;
+            command: string | null;
+        };
+        RegistrationStatusResponse: {
+            tenant: string;
+            state: string;
+            pullRequest: components["schemas"]["PullRequestResponse"] | null;
+            steps: components["schemas"]["RegistrationStepResponse"][];
+        };
+        RegistrationStepResponse: {
+            key: string;
+            status: string;
+            detail: string | null;
+            actions: components["schemas"]["NextActionResponse"][];
+        };
+        QuotaPresetResponse: {
+            name: string;
+            pods: string;
+            requestsCpu: string;
+            requestsMemory: string;
+            limitsMemory: string;
+        };
+        RegistrationOptionsResponse: {
+            /** Format: int32 */
+            idMaxLength: number;
+            quotaPresets: components["schemas"]["QuotaPresetResponse"][];
+            targetClusters: string[];
         };
         MeResponse: {
             subject: string;
@@ -1014,6 +1098,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    tenants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageTenantResponse"];
+                };
+            };
+        };
+    };
+    register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationResponse"];
+                };
             };
         };
     };
@@ -1511,7 +1639,29 @@ export interface operations {
             };
         };
     };
-    tenants: {
+    registration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationStatusResponse"];
+                };
+            };
+        };
+    };
+    options: {
         parameters: {
             query?: never;
             header?: never;
@@ -1526,7 +1676,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CursorPageTenantResponse"];
+                    "application/json": components["schemas"]["RegistrationOptionsResponse"];
                 };
             };
         };

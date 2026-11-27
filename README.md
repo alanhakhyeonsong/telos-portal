@@ -27,7 +27,7 @@ flowchart LR
 | `gradle/libs.versions.toml` | 버전 카탈로그. 버전은 여기서만 정한다 |
 | `provisioner/` | 업무 모듈. 헥사고날 레이어·이름 규칙을 공통 ArchUnit 규칙(`core/test-architecture`)이 빌드에서 강제한다 |
 | `authz/` | 업무 모듈. 로그인 신원 해석(`/api/me`), 인가 판정과 감사 기록, 다른 모듈 API 가 쓰는 정책 집행 지점(`AccessGuard`) |
-| `delivery/` | 업무 모듈. 배포 기록(커밋 하나가 환경에 닿기까지)과 도구 주기 조회·이벤트 수신, 앱 목록·빌드·이미지·롤백·저장소 연결·테넌트 목록 API |
+| `delivery/` | 업무 모듈. 배포 기록(커밋 하나가 환경에 닿기까지)과 도구 주기 조회·이벤트 수신, 앱 목록·빌드·이미지·롤백·저장소 연결·테넌트 목록·팀 등록(플랫폼 카탈로그 PR, ADR 0032) API |
 | `runtime/` | 업무 모듈. 앱 네임스페이스의 Deployment·ReplicaSet·Pod·이벤트와 Pod 로그(SSE). 대상 클러스터 조회 전용 SA 로 읽는다 |
 | `core/test-architecture` | 업무 모듈 공통 ArchUnit 규칙 `HexagonalArchitectureRules` (시험 전용) |
 | `portal-app/` | 실행 jar(`app.jar`). 업무 모듈을 조립하고 보안 체인(BFF), 프로브(`/healthz`·`/readyz`), 사설 CA 신뢰(`ExtraTrust`)를 둔다 |

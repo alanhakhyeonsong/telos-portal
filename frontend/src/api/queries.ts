@@ -12,6 +12,8 @@ export const keys = {
   runtime: (team: string, app: string, env: string) => ['runtime', team, app, env] as const,
   connection: (team: string, app: string) => ['connection', team, app] as const,
   tenants: ['tenants'] as const,
+  registrationOptions: ['registration-options'] as const,
+  registration: (tenant: string) => ['registration', tenant] as const,
   members: (team: string) => ['members', team] as const,
   observe: (team: string, app: string, env: string) => ['observe', team, app, env] as const,
 }
@@ -120,11 +122,57 @@ export function useConnection({ team, app }: AppPath) {
   })
 }
 
+/** 카탈로그를 읽지 못하면 BE 가 X-Telos-Catalog: UNAVAILABLE 을 준다. 목록은 실패시키지 않고 AppProject 행만 온다 */
+const CATALOG_HEADER = 'X-Telos-Catalog'
+const CATALOG_UNAVAILABLE = 'UNAVAILABLE'
+
 export function useTenants(enabled: boolean) {
   return useQuery({
     queryKey: keys.tenants,
     enabled,
-    queryFn: () => call(() => api.GET('/api/platform/tenants')),
+    queryFn: async () => {
+      let catalogAvailable = true
+      const page = await call(async () => {
+        const result = await api.GET('/api/platform/tenants')
+        catalogAvailable = result.response.headers.get(CATALOG_HEADER) !== CATALOG_UNAVAILABLE
+        return result
+      })
+      return { ...page, catalogAvailable }
+    },
+  })
+}
+
+/** 팀 등록 폼 선택지 (platform:Read). 프리셋·대상 클러스터는 포털 설정이라 자주 바뀌지 않는다 */
+export function useRegistrationOptions(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.registrationOptions,
+    enabled,
+    queryFn: () => call(() => api.GET('/api/platform/tenant-registration/options')),
+    staleTime: 5 * 60_000,
+  })
+}
+
+/** 팀 등록 (platform:RegisterTenant). 201 이면 카탈로그 PR 이 열린 것이다 */
+export function useRegisterTenant() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Schemas['RegistrationRequest']) => mutate(() => api.POST('/api/platform/tenants', { body })),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.tenants }),
+  })
+}
+
+/** 진행 중인 등록 상태. 서버가 테넌트별로 30초 캐시하므로 같은 간격으로만 다시 읽는다 */
+export const REGISTRATION_REFRESH_MS = 30_000
+const REGISTRATION_IN_PROGRESS = new Set(['REGISTERING', 'PREPARING'])
+
+/** 등록 상태 (platform:Read). 상태는 저장하지 않고 서버가 원본에서 그때 판정한다(TR-D2) */
+export function useRegistration(tenant: string) {
+  return useQuery({
+    queryKey: keys.registration(tenant),
+    queryFn: () => call(() => api.GET('/api/platform/tenants/{tenant}/registration', { params: { path: { tenant } } })),
+    refetchInterval: (q) => (q.state.data && REGISTRATION_IN_PROGRESS.has(q.state.data.state) ? REGISTRATION_REFRESH_MS : false),
+    staleTime: REGISTRATION_REFRESH_MS,
+    retry: false,
   })
 }
 
