@@ -17,4 +17,6 @@ dependencies {
     implementation(project(":common-keycloak"))
     implementation(project(":common-kubernetes"))
     implementation(project(":common-git"))
+    // 적용 잠금 Lease 어댑터 시험 (CRUD 목 서버)
+    testImplementation(libs.fabric8.server.mock)
 }
