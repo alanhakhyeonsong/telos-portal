@@ -21,7 +21,7 @@ import java.time.Clock
 /**
  * Argo CD Application → 앱 동기화 상태 (2026-11-24 실측). 대상은 프로비저너가 만든 테넌트 앱(라벨 telos.io/tenant, app, cluster-id)이다.
  * 값 파일 저장소는 ref=values 소스이고, 그 리비전은 같은 자리의 status.sync.revisions 다.
- * 동기화 작업이 Failed·Error 로 끝났으면 실패로 본다
+ * 동기화 작업이 Failed·Error 로 끝났으면 실패로 본다. 라벨 telos.io/deploy-env("true"·"false")는 자동 배포 환경 표시다(없거나 다른 값이면 null)
  */
 @Component
 @DeliveryPollEnabled
@@ -37,6 +37,11 @@ class ArgoCdSyncStateAdapter(
         val selector = "$TENANT_LABEL=${scope.tenant},$APP_LABEL=${scope.app},$CLUSTER_LABEL=${scope.environment}"
         return tools.argoCd.applications(selector).firstNotNullOfOrNull(::safeState)
     }
+
+    override fun applications(
+        tenant: TenantId,
+        app: AppName,
+    ): List<AppSyncState> = tools.argoCd.applications("$TENANT_LABEL=$tenant,$APP_LABEL=$app").mapNotNull(::safeState)
 
     private fun safeState(a: ArgoApplication): AppSyncState? =
         try {
@@ -66,6 +71,7 @@ class ArgoCdSyncStateAdapter(
             health = HEALTH[a.healthStatus] ?: HealthStatus.UNKNOWN,
             operationFailed = a.operationPhase in FAILED_PHASES,
             observedAt = a.reconciledAt ?: clock.instant(),
+            deployEnv = a.labels[DEPLOY_ENV_LABEL]?.toBooleanStrictOrNull(),
         )
     }
 
@@ -79,6 +85,7 @@ class ArgoCdSyncStateAdapter(
         const val TENANT_LABEL = "telos.io/tenant"
         const val APP_LABEL = "telos.io/app"
         const val CLUSTER_LABEL = "telos.io/cluster-id"
+        const val DEPLOY_ENV_LABEL = "telos.io/deploy-env"
         const val VALUES_REF = "values"
         val FAILED_PHASES = setOf("Failed", "Error")
         val HEALTH =

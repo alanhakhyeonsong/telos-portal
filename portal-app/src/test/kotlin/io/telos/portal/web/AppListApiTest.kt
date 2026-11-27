@@ -6,6 +6,8 @@ import io.telos.portal.delivery.application.port.inbound.app.ListAppsInPort
 import io.telos.portal.delivery.application.port.outbound.cd.AppSyncState
 import io.telos.portal.delivery.application.port.outbound.cd.SyncStateOutPort
 import io.telos.portal.delivery.application.service.ListAppsUseCase
+import io.telos.portal.delivery.application.service.support.DeployEnvPolicy
+import io.telos.portal.delivery.application.service.support.PollSettings
 import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.DeliveryScope
@@ -57,6 +59,7 @@ class AppListApiTest {
 
                     override fun application(scope: DeliveryScope): AppSyncState? = null
                 },
+                DeployEnvPolicy(PollSettings(EnvironmentId("alpha"))),
             )
 
         private fun state(
@@ -114,6 +117,14 @@ class AppListApiTest {
             .get(0)
             .get("syncStatus")
             .asString() shouldBe "SYNCED"
+        // 라벨이 없는 Application 은 설정 기본값(alpha)만 자동 배포 환경이다
+        (0 until 2).map {
+            web
+                .get("environments")
+                .get(it)
+                .get("deployEnv")
+                .asBoolean()
+        } shouldBe listOf(true, false)
         body.get("nextCursor").isNull shouldBe true
     }
 

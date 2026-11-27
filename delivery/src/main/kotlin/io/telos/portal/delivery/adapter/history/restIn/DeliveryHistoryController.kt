@@ -1,6 +1,7 @@
 package io.telos.portal.delivery.adapter.history.restIn
 
 import io.telos.portal.authz.adapter.common.web.AccessGuard
+import io.telos.portal.authz.adapter.common.web.ResourceNames
 import io.telos.portal.common.web.CursorPage
 import io.telos.portal.common.web.PageRequests
 import io.telos.portal.delivery.DeliveryEnabled
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController
 @DeliveryEnabled
 class DeliveryHistoryController(
     private val guard: AccessGuard,
+    private val names: ResourceNames,
     private val history: DeliveryHistoryInPort,
 ) {
     /** 최근 것부터(처음 본 시각 내림차순, 같으면 내부 id 내림차순). limit 기본 20·최대 100, cursor 는 앞 쪽의 nextCursor */
@@ -63,7 +65,7 @@ class DeliveryHistoryController(
     }
 
     /** 앱 상세 > 배포 추적의 리소스. 환경마다 판정한다 (design.md §3.13.5) */
-    private fun trn(scope: DeliveryScope): String = "trn:telos:${scope.environment}:${scope.tenant}:app/${scope.app}"
+    private fun trn(scope: DeliveryScope): String = names.app(scope.environment.toString(), scope.tenant.toString(), scope.app.toString())
 
     private companion object {
         const val DEPLOY_READ = "deploy:Read"

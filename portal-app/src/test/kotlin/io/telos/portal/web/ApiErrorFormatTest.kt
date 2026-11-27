@@ -89,6 +89,12 @@ class ApiErrorFormatTest {
     }
 
     @Test
+    fun `논리 환경 대응표에 없는 환경은 404 ENVIRONMENT_NOT_FOUND (ADR 0031)`() {
+        val path = "/api/teams/team-a/apps/web/environments/alpha-kr1/deliveries"
+        mvc.get(path) { with(dev) }.problem(404, "ENVIRONMENT_NOT_FOUND", path)
+    }
+
+    @Test
     fun `목록 limit 범위 밖과 깨진 cursor 는 400 INVALID_PAGE_REQUEST`() {
         mvc
             .get(DELIVERIES_A) {

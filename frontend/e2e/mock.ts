@@ -34,11 +34,11 @@ const apps = [
     tenant: TEAM,
     app: 'web',
     environments: [
-      { environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'HEALTHY' },
-      { environment: 'prod', syncStatus: 'OUT_OF_SYNC', healthStatus: 'PROGRESSING' },
+      { environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'HEALTHY', deployEnv: true },
+      { environment: 'prod', syncStatus: 'OUT_OF_SYNC', healthStatus: 'PROGRESSING', deployEnv: false },
     ],
   },
-  { tenant: TEAM, app: 'worker', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'DEGRADED' }] },
+  { tenant: TEAM, app: 'worker', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'DEGRADED', deployEnv: true }] },
 ]
 
 function delivery(commit: string, status: string, minutes: number, build: number) {
@@ -87,7 +87,7 @@ export async function mockApi(page: Page, role: Role | null): Promise<Recorded[]
 
     const teams = role === 'operator' ? [] : [TEAM]
     if (path === '/api/me')
-      return json({ subject: `sub-${role}`, username: role === 'team-admin' ? 'admin' : role, teams, platformRoles: role === 'operator' ? ['OPERATOR'] : [] })
+      return json({ subject: `sub-${role}`, username: role === 'team-admin' ? 'admin' : role, teams, platformRoles: role === 'operator' ? ['OPERATOR'] : [], environments: { mgmt: 'mgmt', alpha: 'alpha', beta: 'beta', prod: 'prod' } })
     if (path === '/api/me/permissions') {
       const resources = url.searchParams.getAll('resource')
       return json({

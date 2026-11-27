@@ -1,6 +1,7 @@
 package io.telos.portal.authz.adapter.common.web
 
 import io.kotest.matchers.shouldBe
+import io.telos.portal.authz.domain.exception.EnvironmentNotFoundException
 import io.telos.portal.authz.domain.exception.ForbiddenResourceException
 import io.telos.portal.authz.domain.exception.InvalidIdentityException
 import io.telos.portal.authz.domain.exception.InvalidPolicyException
@@ -30,6 +31,10 @@ class AuthzExceptionHandlerTest {
             it.status shouldBe 404
             it.properties!!["code"] shouldBe "NOT_FOUND"
             it.detail shouldBe "리소스를 찾을 수 없습니다"
+        }
+        handler.domain(EnvironmentNotFoundException()).let {
+            it.status shouldBe 404
+            it.properties!!["code"] shouldBe "ENVIRONMENT_NOT_FOUND"
         }
     }
 

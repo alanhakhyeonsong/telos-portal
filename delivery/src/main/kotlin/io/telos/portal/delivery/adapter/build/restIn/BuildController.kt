@@ -1,6 +1,7 @@
 package io.telos.portal.delivery.adapter.build.restIn
 
 import io.telos.portal.authz.adapter.common.web.AccessGuard
+import io.telos.portal.authz.adapter.common.web.ResourceNames
 import io.telos.portal.common.web.CursorPage
 import io.telos.portal.common.web.PageRequests
 import io.telos.portal.delivery.DeliveryEnabled
@@ -11,7 +12,6 @@ import io.telos.portal.delivery.domain.exception.ToolsDisabledException
 import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.TenantId
 import org.springframework.beans.factory.ObjectProvider
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -27,7 +27,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder
 
 /**
- * 앱 상세 > 빌드 (design.md §3.13.5). 리소스는 trn:telos:<Management CLUSTER_ID>:<team>:app/<app> 이다(빌드는 Management 에서 돈다).
+ * 앱 상세 > 빌드 (design.md §3.13.5). 리소스는 trn:telos:mgmt:<team>:app/<app> 이다(빌드는 Management 에서 돈다).
  * 조회 build:Read, 실행 build:Run, 중단 build:Cancel. 실행은 비동기 접수라 202 + 큐 상태 주소다(ADR 0023).
  * 도구 연결(주기 조회 설정)이 꺼져 있으면 503 TOOLS_DISABLED
  */
@@ -36,9 +36,9 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder
 @DeliveryEnabled
 class BuildController(
     private val guard: AccessGuard,
+    private val names: ResourceNames,
     private val builds: ObjectProvider<BuildInPort>,
     private val streamer: BuildLogStreamer,
-    @param:Value("\${telos.portal.delivery.management-cluster:mgmt}") private val managementCluster: String,
 ) {
     /** 배포 브랜치의 최근 빌드, 최신 것부터. Jenkins 가 남긴 범위(최근 30개)뿐이라 다음 쪽이 없다(nextCursor 는 늘 null) */
     @GetMapping
@@ -114,7 +114,7 @@ class BuildController(
         action: String,
     ): AppKey {
         val key = AppKey(TenantId(team), AppName(app))
-        guard.require(user, action, "trn:telos:$managementCluster:${key.tenant}:app/${key.app}")
+        guard.require(user, action, names.managementApp(key.tenant.toString(), key.app.toString()))
         return key
     }
 

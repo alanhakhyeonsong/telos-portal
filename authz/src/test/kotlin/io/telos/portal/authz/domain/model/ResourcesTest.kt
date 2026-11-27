@@ -56,4 +56,15 @@ class ResourcesTest {
             TenantId.parseOrNull(it) shouldBe null
         }
     }
+
+    @Test
+    fun `환경 대응표는 클러스터 ID 형식과 논리 환경 어휘만 받는다 (ADR 0031)`() {
+        val stages = EnvironmentStages.of(mapOf("alpha-kr1" to "alpha", "mgmt-kr1" to "mgmt"))
+        stages.stageOf("alpha-kr1") shouldBe "alpha"
+        stages.stageOf("beta-kr1") shouldBe null
+        EnvironmentStages.of(emptyMap()).entries shouldBe emptyMap()
+        shouldThrow<IllegalArgumentException> { EnvironmentStages.of(mapOf("alpha-kr1" to "development")) }
+        shouldThrow<IllegalArgumentException> { EnvironmentStages.of(mapOf("Alpha_KR1" to "alpha")) }
+        shouldThrow<IllegalArgumentException> { EnvironmentStages.of(mapOf("" to "alpha")) }
+    }
 }

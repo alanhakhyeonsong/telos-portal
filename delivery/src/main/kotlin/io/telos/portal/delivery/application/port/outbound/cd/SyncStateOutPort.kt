@@ -1,6 +1,8 @@
 package io.telos.portal.delivery.application.port.outbound.cd
 
+import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.DeliveryScope
+import io.telos.portal.delivery.domain.model.TenantId
 
 /** GitOps 도구(gitops-cd 역할)의 앱 동기화 상태 조회. 포털 조회 계정으로 읽는다 (design.md §3.11.4) */
 interface SyncStateOutPort {
@@ -12,4 +14,10 @@ interface SyncStateOutPort {
 
     /** 범위(팀·앱·환경)의 앱. 없으면 null. 도구 호출이 실패하면 ToolApiException */
     fun application(scope: DeliveryScope): AppSyncState?
+
+    /** 팀·앱의 모든 환경. 없으면 빈 목록. 도구 호출이 실패하면 ToolApiException. 기본은 전체 목록을 거른다(어댑터는 라벨로 좁혀 묻는다) */
+    fun applications(
+        tenant: TenantId,
+        app: AppName,
+    ): List<AppSyncState> = applications().filter { it.scope.tenant == tenant && it.scope.app == app }
 }

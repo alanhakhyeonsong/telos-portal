@@ -24,6 +24,12 @@ spring:
             user-name-attribute: preferred_username
 telos:
   portal:
+    # 시험은 CLUSTER_ID 와 논리 환경이 같은 이름 (ADR 0031)
+    environments:
+      mgmt: mgmt
+      alpha: alpha
+      beta: beta
+      prod: prod
     authz:
       policy-dir: ${TELOS_TEST_POLICY_DIR:src/test/resources/iam}
       reload-interval: 1h

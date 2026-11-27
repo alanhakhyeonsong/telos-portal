@@ -13,7 +13,15 @@ data class AppResponse(
             AppResponse(
                 tenant = r.key.tenant.value,
                 app = r.key.app.value,
-                environments = r.environments.map { AppEnvironmentResponse(it.environment.value, it.sync.name, it.health.name) },
+                environments =
+                    r.environments.map {
+                        AppEnvironmentResponse(
+                            it.environment.value,
+                            it.sync.name,
+                            it.health.name,
+                            it.deployEnv,
+                        )
+                    },
             )
     }
 }
@@ -24,4 +32,6 @@ data class AppEnvironmentResponse(
     val syncStatus: String,
     /** HEALTHY, PROGRESSING, DEGRADED, SUSPENDED, MISSING, UNKNOWN */
     val healthStatus: String,
+    /** 테넌트의 CI 배포 환경(DEPLOY_ENV)이면 true. 롤백이 즉시 커밋이고, 아니면 PR 이다 (화면 버튼 문구). app.yaml autoDeploy 와는 다른 값이다 */
+    val deployEnv: Boolean,
 )

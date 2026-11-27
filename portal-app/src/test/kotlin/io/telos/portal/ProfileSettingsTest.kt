@@ -1,6 +1,8 @@
 package io.telos.portal
 
 import io.kotest.matchers.shouldBe
+import io.telos.portal.authz.adapter.common.config.EnvironmentStagesProperties
+import io.telos.portal.authz.domain.model.EnvironmentStages
 import io.telos.portal.provisioner.adapter.common.config.ProvisionerToolsProperties
 import io.telos.portal.provisioner.application.service.support.ProvisionerSettings.TenantTlsSource
 import io.telos.portal.runtime.adapter.common.config.RuntimeProperties
@@ -49,6 +51,17 @@ class ProfileSettingsTest {
 
     private fun runtime(env: Environment) = Binder.get(env).bind("telos.portal.runtime", RuntimeProperties::class.java).get()
 
+    /** CLUSTER_ID → 논리 환경 대응표 (ADR 0031). 기동 때와 같은 검증을 거친다 */
+    private fun stages(env: Environment) =
+        EnvironmentStages
+            .of(
+                Binder
+                    .get(env)
+                    .bind("telos.portal", EnvironmentStagesProperties::class.java)
+                    .get()
+                    .environments,
+            ).entries
+
     private fun delivery(
         env: Environment,
         key: String,
@@ -80,16 +93,17 @@ class ProfileSettingsTest {
     fun `로컬 개발 portal-dev-local 은 로컬 값, portal-dev-nhncloud 는 nhncloud 값이고 서로 섞이지 않는다`() {
         val local = environment("portal-dev-local")
         delivery(local, "ci-environment") shouldBe "alpha"
-        delivery(local, "management-cluster") shouldBe "mgmt"
+        delivery(local, "management-cluster") shouldBe null // TRN 은 논리 환경 mgmt 로 고정 (ADR 0031), 설정 키를 쓰지 않는다
         delivery(local, "keycloak-url") shouldBe "https://sso.telos.internal"
         local.getProperty("spring.security.oauth2.client.provider.keycloak.issuer-uri") shouldBe "https://sso.telos.internal/realms/telos"
         runtime(local).clusters shouldBe mapOf("alpha" to "telos-local-alpha")
+        stages(local) shouldBe mapOf("alpha" to "alpha", "mgmt" to "mgmt")
         provisioner(environment("portal-dev-local", "provisioner")).clusters shouldBe
             mapOf("mgmt" to "telos-local-mgmt", "alpha" to "telos-local-alpha")
 
         val kr1 = environment("portal-dev-nhncloud", "provisioner")
         delivery(kr1, "ci-environment") shouldBe "alpha-kr1"
-        delivery(kr1, "management-cluster") shouldBe "mgmt-kr1"
+        delivery(kr1, "management-cluster") shouldBe null // TRN 은 논리 환경 mgmt 로 고정 (ADR 0031), 설정 키를 쓰지 않는다
         delivery(kr1, "keycloak-url") shouldBe "https://sso.telos-srep.cloud"
         kr1.getProperty("spring.security.oauth2.client.provider.keycloak.issuer-uri") shouldBe
             "https://sso.telos-srep.cloud/realms/telos"
@@ -97,6 +111,7 @@ class ProfileSettingsTest {
         runtime(kr1).clusters shouldBe mapOf("alpha-kr1" to "telos-nhncloud-alpha-kr1")
         provisioner(kr1).clusters shouldBe mapOf("mgmt-kr1" to "telos-nhncloud-mgmt-kr1", "alpha-kr1" to "telos-nhncloud-alpha-kr1")
         provisioner(kr1).settings.profile shouldBe "nhncloud"
+        stages(kr1) shouldBe mapOf("alpha-kr1" to "alpha", "mgmt-kr1" to "mgmt")
     }
 
     @Test
@@ -119,23 +134,26 @@ class ProfileSettingsTest {
     fun `Management 배포 portal-mgmt 는 로컬 값 그대로, portal-mgmt-kr1 은 mgmt-kr1 값이다`() {
         val local = environment("portal-mgmt")
         delivery(local, "ci-environment") shouldBe "alpha"
-        delivery(local, "management-cluster") shouldBe "mgmt"
+        delivery(local, "management-cluster") shouldBe null // TRN 은 논리 환경 mgmt 로 고정 (ADR 0031), 설정 키를 쓰지 않는다
         delivery(local, "keycloak-url") shouldBe "https://sso.telos.internal"
         delivery(local, "jenkins-url") shouldBe "http://jenkins.telos-jenkins.svc:8080"
         local.getProperty("spring.security.oauth2.client.provider.keycloak.issuer-uri") shouldBe "https://sso.telos.internal/realms/telos"
         local.getProperty("server.address") shouldBe "0.0.0.0"
         runtime(local).kubeconfig shouldBe "/secrets/runtime-kubeconfig-alpha"
         runtime(local).clusters shouldBe mapOf("alpha" to "telos-local-alpha")
+        stages(local) shouldBe mapOf("alpha" to "alpha", "mgmt" to "mgmt")
 
         val kr1 = environment("portal-mgmt-kr1")
         delivery(kr1, "ci-environment") shouldBe "alpha-kr1"
-        delivery(kr1, "management-cluster") shouldBe "mgmt-kr1"
+        delivery(kr1, "management-cluster") shouldBe null // TRN 은 논리 환경 mgmt 로 고정 (ADR 0031), 설정 키를 쓰지 않는다
         delivery(kr1, "keycloak-url") shouldBe "https://sso.telos-srep.cloud"
         delivery(kr1, "jenkins-url") shouldBe "http://jenkins.telos-jenkins.svc:8080"
         kr1.getProperty("spring.security.oauth2.client.provider.keycloak.issuer-uri") shouldBe
             "https://sso.telos-srep.cloud/realms/telos"
         kr1.getProperty("server.address") shouldBe "0.0.0.0"
         runtime(kr1).kubeconfig shouldBe "/secrets/runtime-kubeconfig-alpha-kr1"
-        runtime(kr1).clusters shouldBe mapOf("alpha-kr1" to "telos-nhncloud-alpha-kr1")
+        // Management 자신은 Pod 서비스 계정으로 읽는다 (백로그 4.3)
+        runtime(kr1).clusters shouldBe mapOf("alpha-kr1" to "telos-nhncloud-alpha-kr1", "mgmt-kr1" to "in-cluster")
+        stages(kr1) shouldBe mapOf("alpha-kr1" to "alpha", "mgmt-kr1" to "mgmt")
     }
 }

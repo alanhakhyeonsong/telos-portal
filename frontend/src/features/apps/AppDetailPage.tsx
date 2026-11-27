@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { useParams, useSearchParams } from 'react-router'
-import { useApps, usePermissions } from '@/api/queries'
+import { useApps, useMe, usePermissions } from '@/api/queries'
 import { NotFoundPage } from '@/app/NotFoundPage'
 import { Avatar, Badge, ErrorView, ListSkeleton, PageHeader, Segmented, StateView, StatusDot, TabPanel, Tabs, type TabItem } from '@/design/components'
-import { any, MANAGEMENT_CLUSTER, trn } from '@/lib/authz'
+import { any, trn } from '@/lib/authz'
 import { environmentView } from '@/lib/status'
 import { BuildsTab } from './BuildsTab'
 import { DeliveriesTab } from './DeliveriesTab'
@@ -28,12 +28,14 @@ export function AppDetailPage() {
   const apps = useApps()
   const entry = useMemo(() => apps.data?.pages.flatMap((p) => p.items).find((a) => a.tenant === team && a.app === app), [apps.data, team, app])
   const environments = entry?.environments.map((e) => e.environment) ?? []
-  const mgmt = trn.app(MANAGEMENT_CLUSTER, team, app)
-  const resources = [mgmt, ...environments.map((env) => trn.app(env, team, app))]
+  const stages = useMe().data?.environments
+  const mgmt = trn.managementApp(team, app)
+  const resources = [mgmt, ...environments.map((env) => trn.envApp(stages, env, team, app)).filter(Boolean)]
   const permissions = usePermissions(entry ? resources : [])
 
   const env = environments.includes(params.get('env') ?? '') ? (params.get('env') as string) : environments[0]
-  const envTrn = env ? trn.app(env, team, app) : ''
+  const envTrn = env ? trn.envApp(stages, env, team, app) : ''
+  const deployEnv = entry?.environments.find((e) => e.environment === env)?.deployEnv ?? false
   const p = permissions.data
   const tabs: TabItem[] = [
     ...(env && any(p, READ.deliveries, envTrn) ? [{ value: 'deliveries', label: '배포' }] : []),
@@ -103,7 +105,7 @@ export function AppDetailPage() {
         <Tabs label="앱 정보" value={tab} onValueChange={(value) => update({ tab: value })} items={tabs}>
           {env && (
             <TabPanel value="deliveries">
-              <DeliveriesTab scope={scope} environment={env} permissions={p} />
+              <DeliveriesTab scope={scope} environment={env} deployEnv={deployEnv} permissions={p} />
             </TabPanel>
           )}
           <TabPanel value="builds">

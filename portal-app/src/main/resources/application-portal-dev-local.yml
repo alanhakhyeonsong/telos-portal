@@ -3,10 +3,12 @@
 TELOS_DOMAIN: telos.internal
 telos:
   portal:
+    # CLUSTER_ID → 논리 환경 (ADR 0031). 원본은 telos-platform profiles/local/inventory.yaml 의 stage, make lint 가 대조한다
+    environments:
+      mgmt: mgmt
+      alpha: alpha
     delivery:
       ci-environment: alpha
-      # 빌드가 도는 Management 클러스터 (빌드 리소스 trn:telos:<이 값>:<team>:app/<app>)
-      management-cluster: mgmt
     runtime:
       clusters:
         alpha: telos-local-alpha

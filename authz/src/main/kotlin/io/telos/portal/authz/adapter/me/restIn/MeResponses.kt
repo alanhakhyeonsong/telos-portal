@@ -3,15 +3,22 @@ package io.telos.portal.authz.adapter.me.restIn
 import io.telos.portal.authz.application.port.inbound.permissions.PermissionsResult
 import io.telos.portal.authz.domain.model.Principal
 
-/** GET /api/me 응답. 토큰·세션 값은 담지 않는다. platformRoles 는 열거 값이라 UPPER_SNAKE_CASE 다 (CLAUDE.md §5-1) */
+/**
+ * GET /api/me 응답. 토큰·세션 값은 담지 않는다. platformRoles 는 열거 값이라 UPPER_SNAKE_CASE 다 (CLAUDE.md §5-1).
+ * environments 는 CLUSTER_ID → 논리 환경 대응표다. 화면은 경로의 환경(CLUSTER_ID)으로 판정용 TRN 을 만들 때 이 값을 쓴다 (ADR 0031)
+ */
 data class MeResponse(
     val subject: String,
     val username: String,
     val teams: List<String>,
     val platformRoles: List<String>,
+    val environments: Map<String, String>,
 ) {
     companion object {
-        fun from(p: Principal) = MeResponse(p.subject, p.username, p.teams.map { it.value }, p.platformRoles.map { it.name }.sorted())
+        fun from(
+            p: Principal,
+            environments: Map<String, String>,
+        ) = MeResponse(p.subject, p.username, p.teams.map { it.value }, p.platformRoles.map { it.name }.sorted(), environments)
     }
 }
 

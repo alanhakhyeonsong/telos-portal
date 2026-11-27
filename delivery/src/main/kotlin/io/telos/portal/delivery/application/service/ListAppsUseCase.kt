@@ -8,6 +8,7 @@ import io.telos.portal.delivery.application.port.inbound.app.EnvironmentStateRes
 import io.telos.portal.delivery.application.port.inbound.app.ListAppsInPort
 import io.telos.portal.delivery.application.port.inbound.app.ListAppsQuery
 import io.telos.portal.delivery.application.port.outbound.cd.SyncStateOutPort
+import io.telos.portal.delivery.application.service.support.DeployEnvPolicy
 import org.springframework.stereotype.Service
 
 /**
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service
 @DeliveryPollEnabled
 class ListAppsUseCase(
     private val syncStates: SyncStateOutPort,
+    private val deployEnvPolicy: DeployEnvPolicy,
 ) : ListAppsInPort {
     override fun list(query: ListAppsQuery): AppPageResult {
         val apps =
@@ -33,7 +35,7 @@ class ListAppsUseCase(
                     states
                         .filter { query.visible(it.scope) }
                         .sortedBy { it.scope.environment.value }
-                        .map { EnvironmentStateResult(it.scope.environment, it.sync, it.health) }
+                        .map { EnvironmentStateResult(it.scope.environment, it.sync, it.health, deployEnvPolicy.deployEnv(it)) }
                         .takeIf { it.isNotEmpty() }
                         ?.let { AppSummaryResult(key, it) }
                 }.take(query.limit + 1)

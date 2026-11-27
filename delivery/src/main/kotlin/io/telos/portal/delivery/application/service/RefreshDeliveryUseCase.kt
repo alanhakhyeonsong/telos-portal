@@ -7,6 +7,7 @@ import io.telos.portal.delivery.application.port.inbound.refresh.RefreshOutcome
 import io.telos.portal.delivery.application.port.outbound.cd.AppSyncState
 import io.telos.portal.delivery.application.port.outbound.cd.SyncStateOutPort
 import io.telos.portal.delivery.application.service.support.DeliveryReconciler
+import io.telos.portal.delivery.application.service.support.DeployEnvPolicy
 import io.telos.portal.delivery.application.service.support.PollSettings
 import io.telos.portal.delivery.domain.exception.InvalidIdentifierException
 import io.telos.portal.delivery.domain.model.AppName
@@ -26,13 +27,14 @@ class RefreshDeliveryUseCase(
     private val syncStates: SyncStateOutPort,
     private val reconciler: DeliveryReconciler,
     private val settings: PollSettings,
+    private val deployEnvPolicy: DeployEnvPolicy,
 ) : RefreshDeliveryInPort {
     private val running = ConcurrentHashMap.newKeySet<DeliveryScope>()
 
     override fun refresh(event: DeliveryEvent): RefreshOutcome {
         val target =
             when (event) {
-                is DeliveryEvent.CiJob -> ciScope(event.jobPath)?.let(syncStates::application)
+                is DeliveryEvent.CiJob -> ciTarget(event.jobPath)
                 is DeliveryEvent.GitOpsApplication -> syncStates.application(event.name.also(::requireName))
             } ?: return RefreshOutcome.IGNORED
         return reconcile(target)
@@ -49,8 +51,8 @@ class RefreshDeliveryUseCase(
         }
     }
 
-    /** <tenant>/<app>/<branch>. 배포 브랜치가 아니면 대상이 아니다(null). 환경은 CI 자동 배포 환경이다 */
-    private fun ciScope(jobPath: String): DeliveryScope? {
+    /** <tenant>/<app>/<branch>. 배포 브랜치가 아니면 대상이 아니다(null). 환경은 그 테넌트의 CI 자동 배포 환경이다(DeployEnvPolicy) */
+    private fun ciTarget(jobPath: String): AppSyncState? {
         val parts = jobPath.split('/')
         if (jobPath.length > MAX_INPUT ||
             parts.size != JOB_PARTS
@@ -58,7 +60,7 @@ class RefreshDeliveryUseCase(
             throw InvalidIdentifierException("Job 경로 형식이 아닙니다 (길이 ${jobPath.length})")
         }
         if (parts[2] != settings.ciBranch) return null
-        return DeliveryScope(TenantId(parts[0]), AppName(parts[1]), settings.ciEnvironment)
+        return syncStates.applications(TenantId(parts[0]), AppName(parts[1])).let(deployEnvPolicy::pick)
     }
 
     private fun requireName(name: String) {

@@ -1569,6 +1569,12 @@
             "items" : {
               "type" : "string"
             }
+          },
+          "environments" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
           }
         }
       },
@@ -1636,6 +1642,9 @@
           },
           "healthStatus" : {
             "type" : "string"
+          },
+          "deployEnv" : {
+            "type" : "boolean"
           }
         }
       },

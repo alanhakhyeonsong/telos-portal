@@ -43,6 +43,8 @@ data class EnvironmentStateResult(
     val environment: EnvironmentId,
     val sync: SyncStatus,
     val health: HealthStatus,
+    /** 테넌트의 CI 배포 환경(DEPLOY_ENV)이면 true (롤백은 즉시 커밋, 아니면 PR) */
+    val deployEnv: Boolean,
 )
 
 data class AppPageResult(

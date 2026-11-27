@@ -2,6 +2,7 @@ package io.telos.portal.provisioner.adapter.reconcile.restIn
 
 import io.telos.portal.authz.AuthzPolicyEnabled
 import io.telos.portal.authz.adapter.common.web.AccessGuard
+import io.telos.portal.authz.adapter.common.web.ResourceNames
 import io.telos.portal.common.web.TraceIds
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppCommand
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppInPort
@@ -11,7 +12,6 @@ import io.telos.portal.provisioner.domain.model.AppName
 import io.telos.portal.provisioner.domain.model.TenantId
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.core.oidc.user.OidcUser
 import org.springframework.web.bind.annotation.PathVariable
@@ -28,11 +28,9 @@ import org.springframework.web.bind.annotation.RestController
 @AuthzPolicyEnabled
 class AppReconcileController(
     private val guard: AccessGuard,
+    private val names: ResourceNames,
     private val gate: ReconcileGate,
     private val apps: ObjectProvider<ReconcileAppInPort>,
-    // 포털 BFF 값이 없으면(프로비저너만 켠 실행) 프로비저너 프로필 값, 둘 다 없으면 로컬 Management (N6 계약 D1)
-    @param:Value("\${telos.portal.delivery.management-cluster:\${telos.provisioner.settings.management-cluster:mgmt}}")
-    private val managementCluster: String,
 ) {
     @PostMapping("/api/teams/{team}/apps/{app}/reconcile")
     fun reconcile(
@@ -42,7 +40,7 @@ class AppReconcileController(
     ): ReconcileResponse {
         val tenant = TenantId(team)
         val name = AppName(app)
-        guard.require(user, REPO_CONNECT, "trn:telos:$managementCluster:$tenant:app/$name")
+        guard.require(user, REPO_CONNECT, names.managementApp(tenant.toString(), name.toString()))
         val port = apps.ifAvailable ?: throw ProvisionerDisabledException()
         val report = gate.apply(dryRun = false) { port.reconcile(ReconcileAppCommand(tenant, name, dryRun = false)) }
         log.info(

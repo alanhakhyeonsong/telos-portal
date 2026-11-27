@@ -46,7 +46,7 @@ value class AppName(
     override fun toString(): String = value
 }
 
-/** 배포 환경. 인벤토리의 CLUSTER_ID 다 (design.md §3.3.1, 예: alpha). TRN 의 클러스터 자리와 같은 값이다 */
+/** 배포 환경. 인벤토리의 CLUSTER_ID 다 (design.md §3.3.1, 예: alpha-kr1). TRN 의 환경 자리는 이 값이 아니라 논리 환경이다(ADR 0031, ResourceNames) */
 @JvmInline
 value class EnvironmentId(
     val value: String,

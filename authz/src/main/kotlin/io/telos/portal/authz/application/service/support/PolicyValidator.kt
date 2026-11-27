@@ -4,6 +4,7 @@ import io.telos.portal.authz.AuthzPolicyEnabled
 import io.telos.portal.authz.application.port.outbound.condition.ConditionOutPort
 import io.telos.portal.authz.domain.model.Effect
 import io.telos.portal.authz.domain.model.PolicySet
+import io.telos.portal.authz.domain.model.Stages
 import org.springframework.stereotype.Component
 
 /**
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component
  * - 상속 대상이 있고 순환이 없다
  * - 바인딩이 가리키는 역할·정책이 있다. 바인딩마다 subject 가 하나 이상이다
  * - 조건식이 CEL 로 컴파일된다
+ * - 리소스 패턴의 환경 자리는 논리 환경 어휘(mgmt, alpha, beta, prod)나 * 다. 클러스터 ID(alpha-kr1 등)를 쓰면 프로필을 옮길 때 판정이 조용히 어긋난다 (ADR 0031)
  */
 @Component
 @AuthzPolicyEnabled
@@ -42,6 +44,10 @@ class PolicyValidator(
             }
         }
         val statements = set.roles.values.flatMap { it.statements } + set.policies.values.flatMap { it.statements }
+        statements
+            .flatMap { it.resources }
+            .filter { it.cluster != "*" && it.cluster !in Stages.VOCABULARY }
+            .forEach { errors += "리소스 $it: 환경 자리는 ${Stages.VOCABULARY} 나 * 여야 한다 (ADR 0031)" }
         statements.mapNotNull { st -> st.condition?.let { c -> conditions.check(c)?.let { "조건식 오류: $it" } } }.forEach { errors += it }
         return errors.distinct()
     }

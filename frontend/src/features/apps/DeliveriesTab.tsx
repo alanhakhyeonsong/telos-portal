@@ -2,10 +2,9 @@ import { Check, GitCommitHorizontal, RotateCcw, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Schemas } from '@/api/client'
 import { errorMessage } from '@/api/errors'
-import { useDeliveries, useRollback } from '@/api/queries'
+import { useDeliveries, useMe, useRollback } from '@/api/queries'
 import { Badge, Button, Card, DescriptionList, ErrorView, GuardedButton, List, ListRow, ListSkeleton, Section, Sheet, StateView, StatusDot, cx, useToast } from '@/design/components'
 import { check, trn, type Permissions } from '@/lib/authz'
-import { CI_ENVIRONMENT } from '@/lib/config'
 import { absoluteTime, relativeTime, shortDigest, shortSha } from '@/lib/format'
 import { buildResult, DELIVERY_STEPS, deliveryStatus, deliveryStep, healthStatus, syncStatus } from '@/lib/status'
 import styles from './DeliveriesTab.module.css'
@@ -27,7 +26,18 @@ function rollbackCandidates(items: Delivery[], current: Delivery | undefined): D
     .sort((a, b) => b.firstSeenAt.localeCompare(a.firstSeenAt))
 }
 
-export function DeliveriesTab({ scope, environment, permissions }: { scope: Scope; environment: string; permissions: Permissions | undefined }) {
+/** deployEnv: 테넌트의 CI 배포 환경(DEPLOY_ENV)이면 롤백이 즉시 커밋이고, 아니면 PR 이다. 앱 목록 응답 값이고 버튼 문구에만 쓴다(실제 방식은 BE 가 정한다) */
+export function DeliveriesTab({
+  scope,
+  environment,
+  deployEnv,
+  permissions,
+}: {
+  scope: Scope
+  environment: string
+  deployEnv: boolean
+  permissions: Permissions | undefined
+}) {
   const deliveries = useDeliveries(scope, environment)
   const items = useMemo(() => deliveries.data?.pages.flatMap((p) => p.items) ?? [], [deliveries.data])
   const current = currentDeployment(items)
@@ -35,8 +45,9 @@ export function DeliveriesTab({ scope, environment, permissions }: { scope: Scop
   const previous = candidates.find((d) => current && d.firstSeenAt < current.firstSeenAt)
   const [selected, setSelected] = useState<Delivery | null>(null)
   const [rollbackTarget, setRollbackTarget] = useState<Delivery | null>(null)
-  const rollbackAccess = check(permissions, 'deploy:Rollback', trn.app(environment, scope.team, scope.app))
-  const auto = environment === CI_ENVIRONMENT
+  const stages = useMe().data?.environments
+  const rollbackAccess = check(permissions, 'deploy:Rollback', trn.envApp(stages, environment, scope.team, scope.app))
+  const auto = deployEnv
   const rollbackLabel = auto ? '이전 정상 버전으로 되돌리기' : '롤백 PR 만들기'
 
   if (deliveries.isPending) return <ListSkeleton rows={4} />

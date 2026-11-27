@@ -2,10 +2,13 @@
 # 배포 값: SPRING_PROFILES_ACTIVE=portal-mgmt (telos-gitops-platform apps/portal-api/values.yaml)
 telos:
   portal:
+    # CLUSTER_ID → 논리 환경 (ADR 0031). 원본은 telos-platform profiles/local/inventory.yaml 의 stage, make lint 가 대조한다
+    environments:
+      mgmt: mgmt
+      alpha: alpha
     delivery:
-      # CI 자동 배포 환경과 빌드가 도는 Management 클러스터 (trn:telos:<이 값>:...)
+      # CI 배포 환경 기본값 (Application 라벨 telos.io/deploy-env 가 없을 때, DeployEnvPolicy)
       ci-environment: alpha
-      management-cluster: mgmt
     # 대상 클러스터 런타임 조회: Ansible 이 만든 kubeconfig(포털 런타임 조회 SA 토큰, OpenBao KV platform/portal/runtime/<CLUSTER_ID>)
     runtime:
       kubeconfig: /secrets/runtime-kubeconfig-alpha

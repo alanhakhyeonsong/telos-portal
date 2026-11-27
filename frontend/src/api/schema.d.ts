@@ -581,6 +581,9 @@ export interface components {
             username: string;
             teams: string[];
             platformRoles: string[];
+            environments: {
+                [key: string]: string;
+            };
         };
         PermissionsResponse: {
             subject: string;
@@ -602,6 +605,7 @@ export interface components {
             environment: string;
             syncStatus: string;
             healthStatus: string;
+            deployEnv: boolean;
         };
         AppResponse: {
             tenant: string;

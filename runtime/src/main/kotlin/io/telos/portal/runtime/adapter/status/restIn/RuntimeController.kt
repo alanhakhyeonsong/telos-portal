@@ -2,6 +2,7 @@ package io.telos.portal.runtime.adapter.status.restIn
 
 import io.telos.portal.authz.AuthzPolicyEnabled
 import io.telos.portal.authz.adapter.common.web.AccessGuard
+import io.telos.portal.authz.adapter.common.web.ResourceNames
 import io.telos.portal.runtime.application.port.inbound.logs.PodLogInPort
 import io.telos.portal.runtime.application.port.inbound.logs.PodLogQuery
 import io.telos.portal.runtime.application.port.inbound.status.RuntimeStatusInPort
@@ -34,6 +35,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 @AuthzPolicyEnabled
 class RuntimeController(
     private val guard: AccessGuard,
+    private val names: ResourceNames,
     private val status: ObjectProvider<RuntimeStatusInPort>,
     private val logs: ObjectProvider<PodLogInPort>,
     private val streamer: PodLogStreamer,
@@ -73,7 +75,7 @@ class RuntimeController(
         return streamer.stream { port.open(query) }
     }
 
-    private fun trn(scope: RuntimeScope): String = "trn:telos:${scope.environment}:${scope.tenant}:app/${scope.app}"
+    private fun trn(scope: RuntimeScope): String = names.app(scope.environment.toString(), scope.tenant.toString(), scope.app.toString())
 
     private companion object {
         const val RUNTIME_READ = "runtime:Read"

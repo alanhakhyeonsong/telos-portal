@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '@/api/errors'
 import { fetchQueueStatus, useBuilds, useRunBuild, useStopBuild } from '@/api/queries'
 import { Badge, Button, Card, ErrorView, GuardedButton, List, ListRow, ListSkeleton, Section, Sheet, StateView, StatusDot, useToast } from '@/design/components'
-import { check, MANAGEMENT_CLUSTER, trn, type Permissions } from '@/lib/authz'
+import { check, trn, type Permissions } from '@/lib/authz'
 import { duration, relativeTime } from '@/lib/format'
 import { buildResult } from '@/lib/status'
 import { LogViewer } from './LogViewer'
@@ -14,7 +14,7 @@ type Scope = { team: string; app: string }
 /** 빌드 (§3.13.5): 실행·중단은 build:Run·build:Cancel(Management TRN), 로그는 build:Read. 실행은 큐 → 빌드 번호를 기다린다 */
 export function BuildsTab({ scope, permissions }: { scope: Scope; permissions: Permissions | undefined }) {
   const builds = useBuilds(scope)
-  const resource = trn.app(MANAGEMENT_CLUSTER, scope.team, scope.app)
+  const resource = trn.managementApp(scope.team, scope.app)
   const runAccess = check(permissions, 'build:Run', resource)
   const cancelAccess = check(permissions, 'build:Cancel', resource)
   const run = useRunBuild(scope)

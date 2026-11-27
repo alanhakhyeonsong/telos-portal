@@ -10,7 +10,7 @@ import io.telos.portal.delivery.application.port.outbound.cd.SyncStateOutPort
 import io.telos.portal.delivery.application.port.outbound.record.DeliveryRecordOutPort
 import io.telos.portal.delivery.application.port.outbound.scm.GitOpsRepositoryOutPort
 import io.telos.portal.delivery.application.service.support.CommitText
-import io.telos.portal.delivery.application.service.support.PollSettings
+import io.telos.portal.delivery.application.service.support.DeployEnvPolicy
 import io.telos.portal.delivery.application.service.support.RollbackPlanner
 import io.telos.portal.delivery.application.service.support.ToolFailures
 import io.telos.portal.delivery.domain.exception.AppNotFoundException
@@ -32,7 +32,7 @@ class RollbackUseCase(
     private val records: DeliveryRecordOutPort,
     private val gitops: GitOpsRepositoryOutPort,
     private val planner: RollbackPlanner,
-    private val settings: PollSettings,
+    private val deployEnvPolicy: DeployEnvPolicy,
 ) : RollbackInPort {
     override fun rollback(command: RollbackCommand): RollbackResult {
         val scope = command.scope
@@ -47,7 +47,7 @@ class RollbackUseCase(
         val title = "rollback(${scope.app}): ${scope.environment} ${sha.value.take(SHORT)}"
         val body = "요청 ${command.requestId}, 사용자 $who. 이전 배포(소스 ${sha.value})의 이미지 값으로 되돌린다 (Telos 포털)"
         val result =
-            if (scope.environment == settings.ciEnvironment) {
+            if (deployEnvPolicy.deployEnv(app)) {
                 val commit = tool { gitops.commitImageFile(app.repository, scope, content, "$title\n\n$body") }
                 RollbackResult(sha, RollbackMode.COMMIT, commit, null)
             } else {

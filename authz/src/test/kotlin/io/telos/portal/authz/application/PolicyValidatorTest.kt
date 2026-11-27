@@ -2,6 +2,7 @@ package io.telos.portal.authz.application
 
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.shouldBe
 import io.telos.portal.authz.application.service.support.PolicyValidator
 import io.telos.portal.authz.application.support.FakeConditions
 import io.telos.portal.authz.application.support.PolicyFixtures
@@ -57,5 +58,22 @@ class PolicyValidatorTest {
         errors shouldContain "바인딩 team-a: 정책 missing 이 없다"
         errors shouldContain "바인딩 team-a: subject 가 없다"
         errors shouldContain "조건식 오류: 문법 오류"
+    }
+
+    @Test
+    fun `리소스 패턴의 환경 자리에 클러스터 ID 를 쓰면 거부한다 (ADR 0031)`() {
+        val set =
+            PolicyFixtures.set(
+                extraPolicies =
+                    listOf(
+                        PolicyFixtures.allowPolicy("kr1", listOf("deploy:Rollback"), listOf("trn:telos:alpha-kr1:*:app/*")),
+                        PolicyFixtures.allowPolicy(
+                            "ok",
+                            listOf("deploy:Rollback"),
+                            listOf("trn:telos:mgmt:*:app/*", "trn:telos:*:*:app/*"),
+                        ),
+                    ),
+            )
+        validator.errors(set) shouldBe listOf("리소스 trn:telos:alpha-kr1:*:app/*: 환경 자리는 [mgmt, alpha, beta, prod] 나 * 여야 한다 (ADR 0031)")
     }
 }

@@ -5,10 +5,15 @@
 TELOS_DOMAIN: telos-srep.cloud
 telos:
   portal:
+    # CLUSTER_ID → 논리 환경 (ADR 0031). 원본은 telos-platform profiles/nhncloud/inventory.yaml 의 stage, make lint 가 대조한다
+    environments:
+      mgmt-kr1: mgmt
+      alpha-kr1: alpha
     delivery:
       ci-environment: alpha-kr1
-      management-cluster: mgmt-kr1
     runtime:
       kubeconfig: /secrets/runtime-kubeconfig-alpha-kr1
       clusters:
         alpha-kr1: telos-nhncloud-alpha-kr1
+        # 포털 자신의 클러스터: Pod 서비스 계정, platform 앱 네임스페이스만 읽는다 (telos-gitops clusters/mgmt-kr1/portal)
+        mgmt-kr1: in-cluster

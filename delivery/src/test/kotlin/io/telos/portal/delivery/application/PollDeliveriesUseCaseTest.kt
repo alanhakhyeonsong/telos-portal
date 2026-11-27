@@ -17,6 +17,7 @@ import io.telos.portal.delivery.application.port.outbound.scm.GitOpsRepositoryOu
 import io.telos.portal.delivery.application.service.PollDeliveriesUseCase
 import io.telos.portal.delivery.application.service.support.DeliveryReconciler
 import io.telos.portal.delivery.application.service.support.DeliveryRecorder
+import io.telos.portal.delivery.application.service.support.DeployEnvPolicy
 import io.telos.portal.delivery.application.service.support.PollSettings
 import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.BuildResult
@@ -79,7 +80,12 @@ class PollDeliveriesUseCaseTest :
                     override fun instant(): Instant = t.also { t = t.plusSeconds(1) }
                 }
             val recorder = DeliveryRecorder(records, clock)
-            return PollDeliveriesUseCase(cd, DeliveryReconciler(builds, images, records, recorder, PollSettings(EnvironmentId("alpha"))))
+            return PollDeliveriesUseCase(
+                cd,
+                PollSettings(EnvironmentId("alpha")).let {
+                    DeliveryReconciler(builds, images, records, recorder, it, DeployEnvPolicy(it))
+                },
+            )
         }
 
         Given("빌드 두 개가 GitOps 에 반영됐고 뒤 커밋이 동기화·정상이다") {
@@ -267,6 +273,9 @@ class MemoryRecords : DeliveryRecordOutPort {
     private val rows = linkedMapOf<DeliveryKey, DeliveryRecord>()
 
     fun size() = rows.size
+
+    /** 기록이 쌓인 범위 */
+    fun scopes() = rows.keys.map { it.scope }.toSet()
 
     fun status(
         sha: CommitSha,

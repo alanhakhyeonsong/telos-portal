@@ -1,6 +1,7 @@
 package io.telos.portal.delivery.adapter.connect.restIn
 
 import io.telos.portal.authz.adapter.common.web.AccessGuard
+import io.telos.portal.authz.adapter.common.web.ResourceNames
 import io.telos.portal.common.web.TraceIds
 import io.telos.portal.delivery.DeliveryEnabled
 import io.telos.portal.delivery.application.port.inbound.connect.ConnectAppInPort
@@ -12,7 +13,6 @@ import io.telos.portal.delivery.domain.model.GitRepository
 import io.telos.portal.delivery.domain.model.TenantId
 import io.telos.portal.delivery.domain.model.WorkloadType
 import org.springframework.beans.factory.ObjectProvider
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.core.oidc.user.OidcUser
@@ -33,8 +33,8 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder
 @DeliveryEnabled
 class ConnectController(
     private val guard: AccessGuard,
+    private val names: ResourceNames,
     private val connect: ObjectProvider<ConnectAppInPort>,
-    @param:Value("\${telos.portal.delivery.management-cluster:mgmt}") private val managementCluster: String,
 ) {
     @PostMapping
     fun connect(
@@ -84,7 +84,7 @@ class ConnectController(
     private fun trn(
         tenant: TenantId,
         app: AppName,
-    ) = "trn:telos:$managementCluster:$tenant:app/$app"
+    ) = names.managementApp(tenant.toString(), app.toString())
 
     private companion object {
         const val REPO_CONNECT = "repo:Connect"

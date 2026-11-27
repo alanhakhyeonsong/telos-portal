@@ -126,6 +126,7 @@ io.telos.portal.<모듈>/
 - **인가 (정책 집행)**
   - 업무 모듈의 사용자 API 는 요청 처리 앞에서 `AccessGuard.require(user, action, trn)`(authz)를 부른다. 판정과 감사 기록은 거기서 끝나고, 다른 팀이면 404 `NOT_FOUND`, 권한이 없으면 403 `ACCESS_DENIED` 로 끝난다(design.md §3.13.4·§3.13.5).
   - 경로 변수는 모듈 식별자 VO 로 먼저 검사한 뒤 그 값으로 TRN 을 만든다. 입력 원문을 TRN 에 이어 붙이지 않는다.
+  - TRN 은 authz `ResourceNames` 로만 만든다(`app`, `appOrNull`, `managementApp`, `managementIam`, `platform`). 환경 자리는 논리 환경(mgmt, alpha, beta, prod)이고, 경로의 환경(CLUSTER_ID)은 설정 `telos.portal.environments` 대응표로 바꾼다. 대응표에 없으면 404 `ENVIRONMENT_NOT_FOUND` 다(ADR 0031). FE 는 `GET /api/me` 의 `environments` 로 같은 규칙을 쓴다(`lib/authz.ts`).
 - **이름과 로그**
   - Boolean 이름에 `is` 접두사를 쓰지 않는다(`teamResource`, `branchProtected`). Kotlin `isX` 는 JSON 에서 `x` 로 바뀌어 이름이 둘이 된다. ArchUnit 이 업무 모듈에서 막는다.
   - 로그는 SLF4J 이고 메시지는 `키=값` 이다(`log.warn("감사 기록 실패 requestId={} error={}", ...)`). 문자열 이어 붙이기를 쓰지 않는다. 요청 로그에는 MDC `traceId` 가 붙는다.

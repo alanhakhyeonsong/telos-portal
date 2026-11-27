@@ -8,6 +8,8 @@ import io.telos.portal.delivery.application.port.inbound.app.ListAppsQuery
 import io.telos.portal.delivery.application.port.outbound.cd.AppSyncState
 import io.telos.portal.delivery.application.port.outbound.cd.SyncStateOutPort
 import io.telos.portal.delivery.application.service.ListAppsUseCase
+import io.telos.portal.delivery.application.service.support.DeployEnvPolicy
+import io.telos.portal.delivery.application.service.support.PollSettings
 import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.DeliveryFixtures
@@ -50,7 +52,7 @@ class ListAppsUseCaseTest :
 
                 override fun application(scope: DeliveryScope): AppSyncState? = null
             }
-        val useCase = ListAppsUseCase(sync)
+        val useCase = ListAppsUseCase(sync, DeployEnvPolicy(PollSettings(EnvironmentId("alpha"))))
         val teamA = setOf(TenantId("team-a"))
 
         Given("team-a 사용자이고 hidden 앱은 읽을 수 없다") {
@@ -65,6 +67,8 @@ class ListAppsUseCaseTest :
                 Then("자기 팀 앱만 이름 순으로, 환경은 이름 순으로 준다") {
                     page.items.map { it.key.app.value } shouldBe listOf("api", "web")
                     page.items[1].environments.map { it.environment.value } shouldBe listOf("alpha", "prod")
+                    // 라벨이 없는 Application 은 설정 기본값(alpha)만 자동 배포 환경이다
+                    page.items[1].environments.map { it.deployEnv } shouldBe listOf(true, false)
                     page.next.shouldBeNull()
                     asked.none { it.tenant.value == "team-b" } shouldBe true
                 }

@@ -34,11 +34,12 @@ class DeliveryReconciler(
     private val records: DeliveryRecordOutPort,
     private val recorder: DeliveryRecorder,
     private val settings: PollSettings,
+    private val deployEnvPolicy: DeployEnvPolicy,
 ) {
     fun reconcile(target: AppSyncState): Int {
         var changed = 0
         val scope = target.scope
-        if (scope.environment == settings.ciEnvironment) {
+        if (deployEnvPolicy.deployEnv(target)) {
             // 옛 빌드부터 넣어 같은 커밋의 재빌드가 뒤에 반영되게 한다. 관찰마다 기록을 한 번 읽는다(창이 작다: buildWindow)
             for (build in builds.recentBuilds(scope.tenant, scope.app, settings.buildWindow).sortedBy { it.number }) {
                 val key = DeliveryKey(scope, build.sourceSha)

@@ -1,7 +1,7 @@
 import { Box, FileText, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import type { Schemas } from '@/api/client'
-import { useRuntime } from '@/api/queries'
+import { useMe, useRuntime } from '@/api/queries'
 import { Badge, Card, ErrorView, GuardedButton, List, ListRow, ListSkeleton, Section, SelectField, Sheet, StateView, StatusDot } from '@/design/components'
 import { check, trn, type Permissions } from '@/lib/authz'
 import { relativeTime } from '@/lib/format'
@@ -15,7 +15,8 @@ type Pod = Schemas['PodResponse']
 /** 런타임 (runtime:Read, 환경 TRN): Deployment·Pod·이벤트. 로그는 runtime:ReadLogs 일 때만 (§3.13.5). 쓰기 버튼은 두지 않는다 */
 export function RuntimeTab({ scope, environment, permissions }: { scope: Scope; environment: string; permissions: Permissions | undefined }) {
   const runtime = useRuntime(scope, environment)
-  const logAccess = check(permissions, 'runtime:ReadLogs', trn.app(environment, scope.team, scope.app))
+  const stages = useMe().data?.environments
+  const logAccess = check(permissions, 'runtime:ReadLogs', trn.envApp(stages, environment, scope.team, scope.app))
   const [logPod, setLogPod] = useState<Pod | null>(null)
 
   if (runtime.isPending) return <ListSkeleton rows={3} />

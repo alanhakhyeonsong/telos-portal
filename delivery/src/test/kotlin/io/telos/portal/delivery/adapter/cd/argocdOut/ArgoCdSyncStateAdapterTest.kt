@@ -49,6 +49,9 @@ class ArgoCdSyncStateAdapterTest {
         failed.sync shouldBe SyncStatus.OUT_OF_SYNC
         failed.health shouldBe HealthStatus.UNKNOWN
         failed.operationFailed shouldBe true
+        s.deployEnv shouldBe true
+        // 라벨이 없으면 null (판정은 설정 기본값)
+        failed.deployEnv shouldBe null
     }
 
     @Test
@@ -70,6 +73,20 @@ class ArgoCdSyncStateAdapterTest {
         adapter.application("nope") shouldBe null
     }
 
+    @Test
+    fun `팀·앱의 모든 환경은 두 라벨 선택자로 찾는다`() {
+        server.stubFor(
+            get(urlPathEqualTo("/api/v1/applications"))
+                .withQueryParam("selector", equalTo("telos.io/tenant=team-sample,telos.io/app=sample-app"))
+                .willReturn(aResponse().withBody("{\"items\":[$APPS_FIRST]}")),
+        )
+        val states =
+            ArgoCdSyncStateAdapter(
+                ToolStubs.clients(server.baseUrl()),
+            ).applications(TenantId("team-sample"), AppName("sample-app"))
+        states.map { it.scope.environment } shouldBe listOf(EnvironmentId("alpha"))
+    }
+
     private companion object {
         fun app(
             name: String,
@@ -80,8 +97,9 @@ class ArgoCdSyncStateAdapterTest {
             sync: String,
             health: String,
             phase: String,
+            extraLabels: String = "",
         ) = """
-            {"metadata":{"name":"$name","labels":{"telos.io/app":"$app","telos.io/cluster-id":"alpha","telos.io/tenant":"$tenant"}},
+            {"metadata":{"name":"$name","labels":{$extraLabels"telos.io/app":"$app","telos.io/cluster-id":"alpha","telos.io/tenant":"$tenant"}},
              "spec":{"sources":[{"repoURL":"harbor.telos.internal/telos-charts","chart":"telos-app","targetRevision":"0.1.0"},
                {"repoURL":"$repo","targetRevision":"main","ref":"values"}]},
              "status":{"sync":{"status":"$sync","revisions":["0.1.0","$revision"]},"health":{"status":"$health"},
@@ -112,6 +130,7 @@ class ArgoCdSyncStateAdapterTest {
                         "Synced",
                         "Healthy",
                         "Succeeded",
+                        extraLabels = "\"telos.io/deploy-env\":\"true\",",
                     ),
                     app(
                         "team-prove-prove-app-alpha",

@@ -11,6 +11,7 @@ import io.telos.portal.delivery.application.port.inbound.rollback.RollbackMode
 import io.telos.portal.delivery.application.port.outbound.cd.AppSyncState
 import io.telos.portal.delivery.application.port.outbound.cd.SyncStateOutPort
 import io.telos.portal.delivery.application.service.RollbackUseCase
+import io.telos.portal.delivery.application.service.support.DeployEnvPolicy
 import io.telos.portal.delivery.application.service.support.PollSettings
 import io.telos.portal.delivery.application.service.support.RollbackPlanner
 import io.telos.portal.delivery.domain.exception.AppNotFoundException
@@ -52,8 +53,12 @@ class RollbackUseCaseTest :
                 .open(UUID.randomUUID(), DeliveryKey(scope, sha), GitOpsApplied(gitops, seen), seen)!!
                 .apply(SyncObserved(gitops, SyncStatus.SYNCED, HealthStatus.HEALTHY, false, seen.plusSeconds(60)), seen)!!
 
-        fun setup(env: String): Triple<RollbackUseCase, FakeImages, DeliveryScope> {
-            val scope = DeliveryScope(TenantId("team-a"), AppName("web"), EnvironmentId(env))
+        fun setup(
+            env: String,
+            deployEnv: Boolean? = null,
+            tenant: String = "team-a",
+        ): Triple<RollbackUseCase, FakeImages, DeliveryScope> {
+            val scope = DeliveryScope(TenantId(tenant), AppName("web"), EnvironmentId(env))
             val records = MemoryRecords()
             records.put(deployed(scope, old, oldGitops, DeliveryFixtures.at(0)))
             records.put(deployed(scope, current, curGitops, DeliveryFixtures.at(10)))
@@ -66,10 +71,22 @@ class RollbackUseCaseTest :
                     override fun application(name: String): AppSyncState? = null
 
                     override fun application(scope: DeliveryScope): AppSyncState? =
-                        AppSyncState(scope, repo, curGitops, SyncStatus.SYNCED, HealthStatus.HEALTHY, false, DeliveryFixtures.at(20))
-                            .takeIf { scope.app.value == "web" }
+                        AppSyncState(
+                            scope,
+                            repo,
+                            curGitops,
+                            SyncStatus.SYNCED,
+                            HealthStatus.HEALTHY,
+                            false,
+                            DeliveryFixtures.at(20),
+                            deployEnv,
+                        ).takeIf { scope.app.value == "web" }
                 }
-            return Triple(RollbackUseCase(sync, records, gitops, RollbackPlanner(), PollSettings(EnvironmentId("alpha"))), gitops, scope)
+            return Triple(
+                RollbackUseCase(sync, records, gitops, RollbackPlanner(), DeployEnvPolicy(PollSettings(EnvironmentId("alpha")))),
+                gitops,
+                scope,
+            )
         }
 
         Given("Alpha 에 지금 배포와 이전 배포가 있다") {
@@ -98,6 +115,29 @@ class RollbackUseCaseTest :
                     result.mode shouldBe RollbackMode.PULL_REQUEST
                     result.pullRequestUrl shouldBe "https://github.com/o/r/pull/1"
                     gitops.proposals.single().first shouldBe "telos/rollback/beta/web-1111111-req0000"
+                    gitops.commits.size shouldBe 0
+                }
+            }
+        }
+
+        Given("플랫폼 테넌트의 자동 배포 환경이 Management 다 (Application 라벨 deploy-env=true)") {
+            val (useCase, gitops, scope) = setup("mgmt-kr1", deployEnv = true, tenant = "platform")
+            When("롤백하면") {
+                val result = useCase.rollback(RollbackCommand(scope, null, "op", "req00002"))
+                Then("설정 기본값(alpha)과 달라도 기본 브랜치에 바로 커밋한다") {
+                    result.mode shouldBe RollbackMode.COMMIT
+                    gitops.commits.size shouldBe 1
+                    gitops.proposals.size shouldBe 0
+                }
+            }
+        }
+
+        Given("라벨이 deploy-env=false 인 alpha 환경") {
+            val (useCase, gitops, scope) = setup("alpha", deployEnv = false)
+            When("롤백하면") {
+                val result = useCase.rollback(RollbackCommand(scope, null, "dev", "req00003"))
+                Then("라벨이 설정 기본값보다 먼저라 PR 이다") {
+                    result.mode shouldBe RollbackMode.PULL_REQUEST
                     gitops.commits.size shouldBe 0
                 }
             }

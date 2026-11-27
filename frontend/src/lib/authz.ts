@@ -1,18 +1,31 @@
 import type { Schemas } from '@/api/client'
 
 /**
- * 화면 판정용 TRN (design.md §3.13.5). 빌드·이미지·저장소 연결은 Management(mgmt), 배포·런타임은 대상 클러스터(환경)다.
- * 판정 결과는 숨김·비활성에만 쓴다. 인가는 API 가 매 요청 다시 한다
+ * 화면 판정용 TRN (design.md §3.13.4·§3.13.5, ADR 0031). 환경 자리는 논리 환경(mgmt, alpha, beta, prod)이다.
+ * 빌드·이미지·저장소 연결은 Management(mgmt), 배포·런타임은 경로의 환경(CLUSTER_ID)을 GET /api/me 의 대응표로 바꾼 논리 환경이다.
+ * BE ResourceNames 와 같은 규칙이다. 판정 결과는 숨김·비활성에만 쓴다. 인가는 API 가 매 요청 다시 한다
  */
-export const MANAGEMENT_CLUSTER = 'mgmt'
+export const MANAGEMENT_STAGE = 'mgmt'
+
+/** CLUSTER_ID → 논리 환경 (GET /api/me environments) */
+export type Stages = Record<string, string> | undefined
+
+const resourceTrn = (stage: string, team: string, type: string, name: string) => `trn:telos:${stage}:${team}:${type}/${name}`
+const appTrn = (stage: string, team: string, app: string) => resourceTrn(stage, team, 'app', app)
 
 export const trn = {
-  app: (cluster: string, team: string, app: string) => `trn:telos:${cluster}:${team}:app/${app}`,
+  /** Management 의 앱 리소스 (빌드, 이미지, 저장소 연결) */
+  managementApp: (team: string, app: string) => appTrn(MANAGEMENT_STAGE, team, app),
+  /** 대상 환경의 앱 리소스. 대응표에 없는 환경이면 빈 문자열이다(판정하지 않아 보이지 않는다) */
+  envApp: (stages: Stages, environment: string, team: string, app: string) => {
+    const stage = stages && Object.hasOwn(stages, environment) ? stages[environment] : undefined
+    return stage ? appTrn(stage, team, app) : ''
+  },
   /** 팀에 새 앱을 연결할 수 있는지 (정책은 app/* 에 걸려 있어 이름 하나로 판정한다) */
-  teamConnect: (team: string) => `trn:telos:${MANAGEMENT_CLUSTER}:${team}:app/connect-preview`,
+  teamConnect: (team: string) => appTrn(MANAGEMENT_STAGE, team, 'connect-preview'),
   /** 팀 구성원 (정책 원본이 Management 의 포털에 있다) */
-  teamMembers: (team: string) => `trn:telos:${MANAGEMENT_CLUSTER}:${team}:iam/members`,
-  platform: () => `trn:telos:${MANAGEMENT_CLUSTER}:*:platform/tenants`,
+  teamMembers: (team: string) => resourceTrn(MANAGEMENT_STAGE, team, 'iam', 'members'),
+  platform: () => resourceTrn(MANAGEMENT_STAGE, '*', 'platform', 'tenants'),
 }
 
 export type Permissions = Schemas['PermissionsResponse']

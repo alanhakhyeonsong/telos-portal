@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { useAppReconcile, useConnection, usePermissions } from '@/api/queries'
 import { Badge, Button, Card, cx, ErrorView, GuardedButton, ListSkeleton, PageHeader, StateView, useToast } from '@/design/components'
-import { check, MANAGEMENT_CLUSTER, trn } from '@/lib/authz'
+import { check, trn } from '@/lib/authz'
 import { connectionState } from '@/lib/status'
 import styles from './ConnectionPage.module.css'
 
@@ -24,7 +24,7 @@ export function ConnectionPage() {
   const { team = '', app = '' } = useParams()
   const navigate = useNavigate()
   const connection = useConnection({ team, app })
-  const resource = trn.app(MANAGEMENT_CLUSTER, team, app)
+  const resource = trn.managementApp(team, app)
   const permissions = usePermissions([resource])
   const reconcile = useAppReconcile({ team, app })
   const toast = useToast()

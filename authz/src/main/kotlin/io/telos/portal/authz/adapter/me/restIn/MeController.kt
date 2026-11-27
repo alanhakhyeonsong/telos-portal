@@ -1,5 +1,6 @@
 package io.telos.portal.authz.adapter.me.restIn
 
+import io.telos.portal.authz.adapter.common.web.ResourceNames
 import io.telos.portal.authz.application.port.inbound.me.ResolvePrincipalInPort
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.core.oidc.user.OidcUser
@@ -12,9 +13,10 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api")
 class MeController(
     private val principals: ResolvePrincipalInPort,
+    private val names: ResourceNames,
 ) {
     @GetMapping("/me")
     fun me(
         @AuthenticationPrincipal user: OidcUser,
-    ): MeResponse = MeResponse.from(principals.resolve(user.toIdentityClaims()))
+    ): MeResponse = MeResponse.from(principals.resolve(user.toIdentityClaims()), names.environments())
 }

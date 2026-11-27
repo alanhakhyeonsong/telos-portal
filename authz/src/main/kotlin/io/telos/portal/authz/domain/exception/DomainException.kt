@@ -30,3 +30,6 @@ class ForbiddenResourceException : DomainException(AuthzErrorCode.ACCESS_DENIED,
 
 /** 다른 팀 리소스다 (API 는 404). 없는 리소스와 같은 문구로 답한다 */
 class ResourceNotFoundException : DomainException(AuthzErrorCode.NOT_FOUND, "리소스를 찾을 수 없습니다")
+
+/** 환경(CLUSTER_ID)이 논리 환경 대응표에 없어 TRN 을 만들 수 없다 (API 는 404, ADR 0031) */
+class EnvironmentNotFoundException : DomainException(AuthzErrorCode.ENVIRONMENT_NOT_FOUND, "환경을 찾을 수 없습니다")

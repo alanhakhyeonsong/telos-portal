@@ -4,7 +4,8 @@ import io.telos.portal.authz.domain.exception.InvalidPolicyException
 import io.telos.portal.authz.domain.exception.InvalidResourceException
 
 /**
- * 리소스 이름 TRN: trn:telos:<CLUSTER_ID>:<team>:<type>/<name> (design.md §3.13.4).
+ * 리소스 이름 TRN: trn:telos:<논리 환경>:<team>:<type>/<name> (design.md §3.13.4, ADR 0031).
+ * 첫 자리(cluster)는 CLUSTER_ID 가 아니라 논리 환경(mgmt, alpha, beta, prod)이다. 바꾸는 일은 ResourceNames 가 한다.
  * 팀 리소스(app, iam, console)는 팀이 구체 값이어야 한다. 플랫폼 리소스(platform)는 팀 자리에 * 를 쓴다.
  * 생성자는 닫고 parse·of 로만 만든다(규칙을 건너뛴 TRN 이 평가기에 들어오지 않게)
  */
@@ -57,6 +58,39 @@ data class Trn private constructor(
         private const val PREFIX = "trn:telos:"
         private const val PLATFORM_TEAM = "*"
         private const val MAX_ECHO = 120
+    }
+}
+
+/** 논리 환경 어휘 (ADR 0031). 정책과 TRN 의 환경 자리는 이 값이나 * 만 쓴다 */
+object Stages {
+    const val MANAGEMENT = "mgmt"
+    val VOCABULARY = setOf(MANAGEMENT, "alpha", "beta", "prod")
+}
+
+/**
+ * CLUSTER_ID → 논리 환경 대응표 (ADR 0031). 원본은 프로필 인벤토리의 stage 이고 포털 설정 telos.portal.environments 로 받는다.
+ * of 로만 만들며, 키가 클러스터 ID 형식이 아니거나 값이 어휘 밖이면 기동을 멈춘다(잘못된 대응표로 판정하지 않는다)
+ */
+class EnvironmentStages private constructor(
+    val entries: Map<String, String>,
+) {
+    /** 클러스터의 논리 환경. 대응표에 없으면 null */
+    fun stageOf(clusterId: String): String? = entries[clusterId]
+
+    companion object {
+        private val CLUSTER_ID = Regex("^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
+
+        fun of(entries: Map<String, String>): EnvironmentStages {
+            entries.forEach { (id, stage) ->
+                require(CLUSTER_ID.matches(id)) { "telos.portal.environments 의 클러스터 ID 형식이 아니다: ${id.take(MAX_ECHO)}" }
+                require(
+                    stage in Stages.VOCABULARY,
+                ) { "telos.portal.environments.$id 는 ${Stages.VOCABULARY} 중 하나여야 한다: ${stage.take(MAX_ECHO)}" }
+            }
+            return EnvironmentStages(entries.toSortedMap())
+        }
+
+        private const val MAX_ECHO = 63
     }
 }
 

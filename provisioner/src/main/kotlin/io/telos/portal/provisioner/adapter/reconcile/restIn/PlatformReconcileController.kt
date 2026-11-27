@@ -2,6 +2,7 @@ package io.telos.portal.provisioner.adapter.reconcile.restIn
 
 import io.telos.portal.authz.AuthzPolicyEnabled
 import io.telos.portal.authz.adapter.common.web.AccessGuard
+import io.telos.portal.authz.adapter.common.web.ResourceNames
 import io.telos.portal.common.web.TraceIds
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAllInPort
 import io.telos.portal.provisioner.application.port.inbound.reconcile.ReconcileAppCommand
@@ -13,7 +14,6 @@ import io.telos.portal.provisioner.domain.model.ReconcileReport
 import io.telos.portal.provisioner.domain.model.TenantId
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * 운영 > 대조 실행 (5-5 P5g, D2: 관리 API 와 같은 유스케이스를 인가 뒤 부른다). platform:Reconcile 을 trn:telos:<mgmt>:*:platform/tenants 에 판정한다.
+ * 운영 > 대조 실행 (5-5 P5g, D2: 관리 API 와 같은 유스케이스를 인가 뒤 부른다). platform:Reconcile 을 trn:telos:mgmt:*:platform/tenants 에 판정한다.
  * 기본은 드라이런이고 dryRun=false 일 때만 적용한다(적용은 한 번에 하나, ReconcileGate).
  * 응답은 관리 API 와 같은 대조 보고서다. 대조 실패가 있으면 422 와 보고서 본문이다(작업 보고서라 problem+json 이 아니다, CLAUDE.md §5-1).
  * 요청 오류·권한·프로비저너 꺼짐(503 PROVISIONER_DISABLED)은 problem+json 이다
@@ -35,13 +35,11 @@ import org.springframework.web.bind.annotation.RestController
 @AuthzPolicyEnabled
 class PlatformReconcileController(
     private val guard: AccessGuard,
+    private val names: ResourceNames,
     private val gate: ReconcileGate,
     private val tenants: ObjectProvider<ReconcileTenantInPort>,
     private val apps: ObjectProvider<ReconcileAppInPort>,
     private val all: ObjectProvider<ReconcileAllInPort>,
-    // 포털 BFF 값이 없으면(프로비저너만 켠 실행) 프로비저너 프로필 값, 둘 다 없으면 로컬 Management (N6 계약 D1)
-    @param:Value("\${telos.portal.delivery.management-cluster:\${telos.provisioner.settings.management-cluster:mgmt}}")
-    private val managementCluster: String,
 ) {
     @PostMapping("/tenants/{tenant}/reconcile")
     fun tenant(
@@ -93,7 +91,7 @@ class PlatformReconcileController(
     }
 
     private fun authorize(user: OidcUser): String {
-        guard.require(user, PLATFORM_RECONCILE, "trn:telos:$managementCluster:*:platform/tenants")
+        guard.require(user, PLATFORM_RECONCILE, names.platform(TENANTS))
         return guard.principal(user).username
     }
 
@@ -119,6 +117,7 @@ class PlatformReconcileController(
             .body(ReconcileResponse.from(report))
 
     private companion object {
+        const val TENANTS = "tenants"
         val log = LoggerFactory.getLogger(PlatformReconcileController::class.java)
         const val PLATFORM_RECONCILE = "platform:Reconcile"
     }

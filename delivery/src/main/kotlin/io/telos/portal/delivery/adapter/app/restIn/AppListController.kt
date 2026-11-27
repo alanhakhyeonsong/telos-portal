@@ -1,6 +1,7 @@
 package io.telos.portal.delivery.adapter.app.restIn
 
 import io.telos.portal.authz.adapter.common.web.AccessGuard
+import io.telos.portal.authz.adapter.common.web.ResourceNames
 import io.telos.portal.common.web.CursorPage
 import io.telos.portal.common.web.Cursors
 import io.telos.portal.common.web.InvalidPageRequestException
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController
 @DeliveryEnabled
 class AppListController(
     private val guard: AccessGuard,
+    private val names: ResourceNames,
     private val apps: ObjectProvider<ListAppsInPort>,
 ) {
     /** 팀·앱 이름 오름차순. limit 기본 20·최대 100, cursor 는 앞 쪽의 nextCursor */
@@ -45,7 +47,11 @@ class AppListController(
         val query =
             ListAppsQuery(
                 tenants = if (principal.platformRoles.isEmpty()) principal.teams.map { TenantId(it.value) }.toSet() else null,
-                visible = { s -> guard.allowed(principal, DEPLOY_READ, "trn:telos:${s.environment}:${s.tenant}:app/${s.app}") },
+                // 대응표에 없는 환경은 TRN 을 만들 수 없어 보이지 않는다 (ADR 0031)
+                visible = { s ->
+                    val resource = names.appOrNull(s.environment.toString(), s.tenant.toString(), s.app.toString())
+                    resource != null && guard.allowed(principal, DEPLOY_READ, resource)
+                },
                 limit = PageRequests.limit(limit),
                 after = cursor?.let(::decode),
             )

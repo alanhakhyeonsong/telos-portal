@@ -11,8 +11,10 @@ import io.telos.portal.delivery.application.port.outbound.scm.DeployedImage
 import io.telos.portal.delivery.application.service.RefreshDeliveryUseCase
 import io.telos.portal.delivery.application.service.support.DeliveryReconciler
 import io.telos.portal.delivery.application.service.support.DeliveryRecorder
+import io.telos.portal.delivery.application.service.support.DeployEnvPolicy
 import io.telos.portal.delivery.application.service.support.PollSettings
 import io.telos.portal.delivery.domain.exception.InvalidIdentifierException
+import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.DeliveryFixtures
 import io.telos.portal.delivery.domain.model.DeliveryFixtures.SCOPE
@@ -22,6 +24,7 @@ import io.telos.portal.delivery.domain.model.EnvironmentId
 import io.telos.portal.delivery.domain.model.GitRepository
 import io.telos.portal.delivery.domain.model.HealthStatus
 import io.telos.portal.delivery.domain.model.SyncStatus
+import io.telos.portal.delivery.domain.model.TenantId
 import java.time.Clock
 import java.time.ZoneOffset
 
@@ -40,10 +43,17 @@ class RefreshDeliveryUseCaseTest :
                 DeliveryFixtures.at(1),
             )
 
-        class FakeSync : SyncStateOutPort {
+        class FakeSync(
+            private val states: List<AppSyncState> = listOf(state),
+        ) : SyncStateOutPort {
             val asked = mutableListOf<Any>()
 
-            override fun applications() = listOf(state)
+            override fun applications() = states
+
+            override fun applications(
+                tenant: TenantId,
+                app: AppName,
+            ): List<AppSyncState> = states.filter { it.scope.tenant == tenant && it.scope.app == app }.also { asked += "$tenant/$app" }
 
             override fun application(name: String): AppSyncState? = state.takeIf { name == "team-a-web-alpha" }.also { asked += name }
 
@@ -58,7 +68,9 @@ class RefreshDeliveryUseCaseTest :
             val images = FakeImages { DeployedImage(sha, null) }
             val settings = PollSettings(EnvironmentId("alpha"))
             val recorder = DeliveryRecorder(records, Clock.fixed(DeliveryFixtures.at(2), ZoneOffset.UTC))
-            return RefreshDeliveryUseCase(sync, DeliveryReconciler(builds, images, records, recorder, settings), settings)
+            return DeployEnvPolicy(settings).let {
+                RefreshDeliveryUseCase(sync, DeliveryReconciler(builds, images, records, recorder, settings, it), settings, it)
+            }
         }
 
         Given("Jenkins 이벤트") {
@@ -67,9 +79,9 @@ class RefreshDeliveryUseCaseTest :
             val refresh = useCase(sync, records)
             When("배포 브랜치 Job 이면") {
                 val outcome = refresh.refresh(DeliveryEvent.CiJob("team-a/web/main"))
-                Then("Job 경로의 팀·앱과 CI 자동 배포 환경으로 앱을 찾아 조회한다") {
+                Then("Job 경로의 팀·앱으로 환경들을 찾고, 그중 CI 자동 배포 환경을 조회한다") {
                     outcome shouldBe RefreshOutcome.REFRESHED
-                    sync.asked shouldBe listOf<Any>(SCOPE)
+                    sync.asked shouldBe listOf<Any>("team-a/web")
                     records.status(sha) shouldBe DeliveryStatus.DEPLOYED
                 }
             }
@@ -84,6 +96,41 @@ class RefreshDeliveryUseCaseTest :
                     shouldThrow<InvalidIdentifierException> { refresh.refresh(DeliveryEvent.CiJob("team-a/web")) }
                     shouldThrow<InvalidIdentifierException> { refresh.refresh(DeliveryEvent.CiJob("Team_A/web/main")) }
                     shouldThrow<InvalidIdentifierException> { refresh.refresh(DeliveryEvent.CiJob("a/b/c/d")) }
+                }
+            }
+        }
+
+        Given("플랫폼 테넌트 앱이 Management(자동 배포, 라벨)와 alpha(라벨 false) 두 환경에 있다") {
+            val mgmt =
+                state.copy(
+                    scope = DeliveryScope(TenantId("platform"), AppName("portal-web"), EnvironmentId("mgmt-kr1")),
+                    deployEnv = true,
+                )
+            val alpha =
+                state.copy(
+                    scope = DeliveryScope(TenantId("platform"), AppName("portal-web"), EnvironmentId("alpha")),
+                    deployEnv = false,
+                )
+            val records = MemoryRecords()
+            val refresh = useCase(FakeSync(listOf(alpha, mgmt)), records)
+            When("배포 브랜치 Job 이벤트가 오면") {
+                val outcome = refresh.refresh(DeliveryEvent.CiJob("platform/portal-web/main"))
+                Then("설정 기본값(alpha)이 아니라 라벨이 가리키는 Management 기록에 빌드가 쌓인다") {
+                    outcome shouldBe RefreshOutcome.REFRESHED
+                    records.status(sha, mgmt.scope) shouldBe DeliveryStatus.DEPLOYED
+                    records.scopes() shouldBe setOf(mgmt.scope)
+                }
+            }
+        }
+
+        Given("라벨이 없고 기본값(alpha)이 아닌 환경에만 있는 앱") {
+            val records = MemoryRecords()
+            val other = state.copy(scope = DeliveryScope(TenantId("team-a"), AppName("web"), EnvironmentId("beta")))
+            val refresh = useCase(FakeSync(listOf(other)), records)
+            When("배포 브랜치 Job 이벤트가 오면") {
+                Then("CI 배포 환경을 찾지 못해 IGNORED 이고 기록하지 않는다") {
+                    refresh.refresh(DeliveryEvent.CiJob("team-a/web/main")) shouldBe RefreshOutcome.IGNORED
+                    records.size() shouldBe 0
                 }
             }
         }

@@ -1,6 +1,7 @@
 package io.telos.portal.delivery.adapter.rollback.restIn
 
 import io.telos.portal.authz.adapter.common.web.AccessGuard
+import io.telos.portal.authz.adapter.common.web.ResourceNames
 import io.telos.portal.common.web.TraceIds
 import io.telos.portal.delivery.DeliveryEnabled
 import io.telos.portal.delivery.application.port.inbound.rollback.RollbackCommand
@@ -31,6 +32,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder
 @DeliveryEnabled
 class RollbackController(
     private val guard: AccessGuard,
+    private val names: ResourceNames,
     private val rollback: ObjectProvider<RollbackInPort>,
 ) {
     @PostMapping
@@ -43,7 +45,7 @@ class RollbackController(
     ): ResponseEntity<RollbackResponse> {
         val scope = DeliveryScope(TenantId(team), AppName(app), EnvironmentId(environment))
         val target = body?.targetCommitSha?.let(::CommitSha)
-        guard.require(user, DEPLOY_ROLLBACK, "trn:telos:${scope.environment}:${scope.tenant}:app/${scope.app}")
+        guard.require(user, DEPLOY_ROLLBACK, names.app(scope.environment.toString(), scope.tenant.toString(), scope.app.toString()))
         val port = rollback.ifAvailable ?: throw ToolsDisabledException()
         val requestId = TraceIds.current() ?: TraceIds.newId()
         val result = port.rollback(RollbackCommand(scope, target, guard.principal(user).username, requestId))
