@@ -138,7 +138,8 @@ class RegistrationJudge(
             available: Boolean,
             preview: () -> ReconcilePreview,
         ) {
-            val command = NextAction.command("로컬 대조 적용", "make provision TARGET=tenant:$tenant DRY_RUN=false")
+            // make provision 의 대상 형식은 all, tenants/<t>, tenants/<t>/apps/<a> 다 (telos-platform scripts/provision.sh, 2026-11-28 실측에서 형식 오류 발견)
+            val command = NextAction.command("로컬 대조 적용", "make provision TARGET=tenants/$tenant DRY_RUN=false")
             if (!available) {
                 return add(RegistrationStepKey.RECONCILE, StepStatus.UNKNOWN, "이 실행에는 프로비저너가 없어 대조를 점검하지 못합니다", listOf(command))
             }

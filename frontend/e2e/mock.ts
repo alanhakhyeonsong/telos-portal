@@ -157,7 +157,7 @@ function registration(tenant: string): unknown {
           manual('저장소 telos-gitops-team-new 생성 (private, README 로 main 생성)'),
           link('포털 App 설치', 'https://github.com/apps/telos-portal/installations/new'),
         ]),
-        step('RECONCILE', 'UNKNOWN', '이 포털 실행에는 프로비저너가 없어요', [command('로컬 대조 적용', 'make provision TARGET=tenant:team-new DRY_RUN=false')]),
+        step('RECONCILE', 'UNKNOWN', '이 포털 실행에는 프로비저너가 없어요', [command('로컬 대조 적용', 'make provision TARGET=tenants/team-new DRY_RUN=false')]),
         admins,
       ],
     }
