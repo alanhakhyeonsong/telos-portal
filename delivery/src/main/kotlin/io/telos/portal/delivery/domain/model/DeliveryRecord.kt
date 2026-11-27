@@ -106,6 +106,14 @@ data class DeliveryRecord private constructor(
         if (observation is SyncObserved && next == DeliveryStatus.DEPLOYED && status == DeliveryStatus.DEPLOYED) {
             return if (sync?.revision != observation.revision) filled(observation, next, now) else null
         }
+        // 같은 커밋을 다시 빌드해 성공했다(CI 를 이미 지난 기록, 예: 배포된 커밋 재빌드). 기록은 커밋당 한 행이므로 상태는 그대로 두고
+        // 빌드·이미지만 더 새 빌드로 바꾼다. 그 이미지가 GitOps 를 거쳐 다시 배포된다(2026-11-27 관측 탭 실측: 첫 빌드 digest 에 머묾)
+        if (observation is BuildFinished &&
+            observation.result == BuildResult.SUCCESS &&
+            !status.canAdvanceTo(DeliveryStatus.CI_SUCCEEDED)
+        ) {
+            return if (observation.buildNumber > (build?.number ?: Long.MIN_VALUE)) filled(observation, status, now) else null
+        }
         if (!status.canAdvanceTo(next)) return null
         // 같은 단계의 CI 재시도(실패 → 성공)는 더 새 빌드여야 한다. 늦게 온 옛 빌드 결과로 바꾸지 않는다
         if (observation is BuildFinished && next.sameStage(status) && observation.buildNumber <= (build?.number ?: Long.MIN_VALUE)) {

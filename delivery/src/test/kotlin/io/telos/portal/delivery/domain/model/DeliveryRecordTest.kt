@@ -70,7 +70,7 @@ class DeliveryRecordTest {
     fun `앞 단계로 되돌리는 관찰은 무시한다`() {
         val deployed = open().then(finished(), applied(), sync())
         deployed.apply(started(2), T0).shouldBeNull()
-        deployed.apply(finished(2), T0).shouldBeNull()
+        deployed.apply(finished(2, BuildResult.FAILURE), T0).shouldBeNull()
         deployed.apply(applied(), T0).shouldBeNull()
         deployed.apply(sync(health = HealthStatus.DEGRADED), T0).shouldBeNull()
         // 같은 리비전의 반복 관찰은 무시하고, 다른 리비전으로 다시 동기화되면(롤백으로 되돌아옴) 동기화 정보만 새로 한다
@@ -79,6 +79,27 @@ class DeliveryRecordTest {
         again.status shouldBe DeliveryStatus.DEPLOYED
         again.sync!!.revision shouldBe OTHER_GITOPS
         open().then(finished()).apply(started(), T0).shouldBeNull()
+    }
+
+    @Test
+    fun `CI 를 지난 기록에 더 새 빌드가 성공하면 상태는 두고 빌드·이미지만 바꾼다 (같은 커밋 재빌드)`() {
+        val rebuilt = ImageDigest("sha256:" + "e".repeat(64))
+        val deployed = open().then(finished(), applied(), sync())
+        val after = deployed.apply(BuildFinished(2, BuildResult.SUCCESS, ImageInfo(rebuilt, true), T0), T0).shouldNotBeNull()
+        after.status shouldBe DeliveryStatus.DEPLOYED
+        after.build!!.number shouldBe 2
+        after.image!!.digest shouldBe rebuilt
+        after.deployedAt shouldBe deployed.deployedAt
+        after.sync shouldBe deployed.sync
+        // 같은 번호·옛 번호는 무시한다
+        after.apply(finished(2), T0).shouldBeNull()
+        after.apply(finished(1), T0).shouldBeNull()
+        // CI_SUCCEEDED, GITOPS_APPLIED 에서도 같다
+        open().then(finished()).apply(finished(2), T0)!!.let {
+            it.status shouldBe DeliveryStatus.CI_SUCCEEDED
+            it.build!!.number shouldBe 2
+        }
+        open().then(finished(), applied()).apply(finished(2), T0)!!.status shouldBe DeliveryStatus.GITOPS_APPLIED
     }
 
     @Test
