@@ -106,6 +106,9 @@ class DeliveryApiTest {
         body.get("image").get("signed").asBoolean() shouldBe true
         body.get("gitops").get("revision").asString() shouldBe gitops.value
         body.get("sync").get("healthStatus").asString() shouldBe "HEALTHY"
+        // 배포 시각은 DEPLOYED 가 된 동기화 관찰 시각이고 DB 를 거쳐 그대로 읽힌다 (Flyway V4)
+        body.get("deployedAt").asString() shouldBe "2026-11-24T01:01:30Z"
+        records.find(key)!!.deployedAt shouldBe t0.plusSeconds(90)
         records.find(key)!!.version shouldBe 3
     }
 

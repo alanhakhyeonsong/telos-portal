@@ -537,6 +537,8 @@ export interface components {
             gitops: components["schemas"]["GitOpsResponse"] | null;
             sync: components["schemas"]["SyncResponse"] | null;
             /** Format: date-time */
+            deployedAt: string | null;
+            /** Format: date-time */
             firstSeenAt: string;
             /** Format: date-time */
             updatedAt: string;

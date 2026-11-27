@@ -76,6 +76,7 @@ data class DeliveryCursor(
 /**
  * 배포 기록 (design.md §3.11.3). 커밋 하나가 한 환경에 닿기까지를 한 행으로 추적한다.
  * 상태는 관찰(apply)로만 바뀌고 앞으로만 간다. 생성자는 닫고 open(첫 관찰)·restore(저장소)로만 만든다.
+ * deployedAt 은 처음 DEPLOYED 가 된 동기화 관찰 시각이다. 롤백으로 다시 동기화돼도 바꾸지 않는다(배포 전후 비교의 기준, 계획 B4).
  * version 은 저장소의 낙관적 잠금 값이다
  */
 @ConsistentCopyVisibility
@@ -87,6 +88,7 @@ data class DeliveryRecord private constructor(
     val image: ImageInfo?,
     val gitops: GitOpsInfo?,
     val sync: SyncInfo?,
+    val deployedAt: Instant?,
     val firstSeenAt: Instant,
     val updatedAt: Instant,
     val version: Long,
@@ -153,7 +155,13 @@ data class DeliveryRecord private constructor(
                     updatedAt = now,
                 )
             is GitOpsApplied -> copy(status = next, gitops = GitOpsInfo(o.revision, o.at), updatedAt = now)
-            is SyncObserved -> copy(status = next, sync = SyncInfo(o.revision, o.sync, o.health, o.at), updatedAt = now)
+            is SyncObserved ->
+                copy(
+                    status = next,
+                    sync = SyncInfo(o.revision, o.sync, o.health, o.at),
+                    deployedAt = deployedAt ?: o.at.takeIf { next == DeliveryStatus.DEPLOYED },
+                    updatedAt = now,
+                )
             is Superseded -> copy(status = next, updatedAt = now)
         }
 
@@ -170,7 +178,7 @@ data class DeliveryRecord private constructor(
         ): DeliveryRecord? {
             if (observation is SyncObserved || observation is Superseded) return null
             val seen = now.truncatedTo(ChronoUnit.MICROS)
-            val blank = DeliveryRecord(id, key, DeliveryStatus.BUILDING, null, null, null, null, seen, seen, INITIAL_VERSION)
+            val blank = DeliveryRecord(id, key, DeliveryStatus.BUILDING, null, null, null, null, null, seen, seen, INITIAL_VERSION)
             return blank.filled(observation, blank.target(observation) ?: return null, seen)
         }
 
@@ -184,10 +192,11 @@ data class DeliveryRecord private constructor(
             image: ImageInfo?,
             gitops: GitOpsInfo?,
             sync: SyncInfo?,
+            deployedAt: Instant?,
             firstSeenAt: Instant,
             updatedAt: Instant,
             version: Long,
-        ) = DeliveryRecord(id, key, status, build, image, gitops, sync, firstSeenAt, updatedAt, version)
+        ) = DeliveryRecord(id, key, status, build, image, gitops, sync, deployedAt, firstSeenAt, updatedAt, version)
 
         const val INITIAL_VERSION = 0L
     }

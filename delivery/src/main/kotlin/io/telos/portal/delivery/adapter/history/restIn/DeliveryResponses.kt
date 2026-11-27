@@ -15,6 +15,8 @@ data class DeliveryResponse(
     val image: DeliveryImageResponse?,
     val gitops: GitOpsResponse?,
     val sync: SyncResponse?,
+    /** 처음 DEPLOYED 가 된 시각. 배포 전이거나 V4 이전 기록이라 알 수 없으면 null */
+    val deployedAt: Instant?,
     val firstSeenAt: Instant,
     val updatedAt: Instant,
 ) {
@@ -30,6 +32,7 @@ data class DeliveryResponse(
                 image = r.image?.let { DeliveryImageResponse(it.digest.value, it.signed) },
                 gitops = r.gitops?.let { GitOpsResponse(it.revision.value, it.appliedAt) },
                 sync = r.sync?.let { SyncResponse(it.revision.value, it.sync.name, it.health.name, it.observedAt) },
+                deployedAt = r.deployedAt,
                 firstSeenAt = r.firstSeenAt,
                 updatedAt = r.updatedAt,
             )

@@ -1436,6 +1436,10 @@
               "type" : "null"
             } ]
           },
+          "deployedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
           "firstSeenAt" : {
             "type" : "string",
             "format" : "date-time"

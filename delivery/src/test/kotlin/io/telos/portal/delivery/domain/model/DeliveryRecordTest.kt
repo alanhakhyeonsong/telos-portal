@@ -43,6 +43,30 @@ class DeliveryRecordTest {
     }
 
     @Test
+    fun `deployedAt 은 처음 DEPLOYED 가 된 동기화 시각이고 롤백 재동기화로 바뀌지 않는다`() {
+        val gitops = open().then(finished(), applied())
+        gitops.deployedAt.shouldBeNull()
+        // 진행 중·실패 동기화는 배포 시각을 남기지 않는다
+        gitops.apply(sync(health = HealthStatus.DEGRADED), T0)!!.deployedAt.shouldBeNull()
+        gitops.apply(sync(failed = true), T0)!!.deployedAt.shouldBeNull()
+
+        val deployed = gitops.apply(sync(), T0).shouldNotBeNull()
+        deployed.deployedAt shouldBe DeliveryFixtures.at(8)
+
+        val later = SyncObserved(OTHER_GITOPS, SyncStatus.SYNCED, HealthStatus.HEALTHY, false, DeliveryFixtures.at(60))
+        val again = deployed.apply(later, T0).shouldNotBeNull()
+        again.sync!!.observedAt shouldBe DeliveryFixtures.at(60)
+        again.deployedAt shouldBe DeliveryFixtures.at(8)
+    }
+
+    @Test
+    fun `DEGRADED 뒤 회복해 DEPLOYED 가 되면 그때가 배포 시각이다`() {
+        val degraded = open().then(finished(), applied(), sync(health = HealthStatus.DEGRADED))
+        val recovered = SyncObserved(GITOPS, SyncStatus.SYNCED, HealthStatus.HEALTHY, false, DeliveryFixtures.at(20))
+        degraded.apply(recovered, T0)!!.deployedAt shouldBe DeliveryFixtures.at(20)
+    }
+
+    @Test
     fun `앞 단계로 되돌리는 관찰은 무시한다`() {
         val deployed = open().then(finished(), applied(), sync())
         deployed.apply(started(2), T0).shouldBeNull()

@@ -305,6 +305,7 @@ class MemoryRecords : DeliveryRecordOutPort {
                 record.image,
                 record.gitops,
                 record.sync,
+                record.deployedAt,
                 record.firstSeenAt,
                 record.updatedAt,
                 expectedVersion + 1,

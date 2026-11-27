@@ -29,7 +29,7 @@ import java.time.ZoneOffset
 import java.util.UUID
 
 /**
- * 배포 기록 테이블 delivery_record (portal-app Flyway V3). 키 (tenant, app, environment, commit_sha) 는 유일하다.
+ * 배포 기록 테이블 delivery_record (portal-app Flyway V3, deployed_at 은 V4). 키 (tenant, app, environment, commit_sha) 는 유일하다.
  * 목록은 (tenant, app, environment, first_seen_at desc, id desc) 색인을 타는 키셋 쪽 나누기다
  */
 @Component
@@ -134,6 +134,7 @@ class JdbcDeliveryRecordAdapter(
             .param("syncStatus", r.sync?.sync?.name, Types.VARCHAR)
             .param("healthStatus", r.sync?.health?.name, Types.VARCHAR)
             .param("syncObservedAt", r.sync?.observedAt?.let(::ts), Types.TIMESTAMP_WITH_TIMEZONE)
+            .param("deployedAt", r.deployedAt?.let(::ts), Types.TIMESTAMP_WITH_TIMEZONE)
             .param("updatedAt", ts(r.updatedAt), Types.TIMESTAMP_WITH_TIMEZONE)
 
     private fun map(rs: ResultSet): DeliveryRecord {
@@ -167,6 +168,7 @@ class JdbcDeliveryRecordAdapter(
                         rs.instant("sync_observed_at")!!,
                     )
                 },
+            deployedAt = rs.instant("deployed_at"),
             firstSeenAt = rs.instant("first_seen_at")!!,
             updatedAt = rs.instant("updated_at")!!,
             version = rs.getLong("version"),
@@ -182,10 +184,10 @@ class JdbcDeliveryRecordAdapter(
         const val COLUMNS =
             "id, tenant, app, environment, commit_sha, status, build_number, build_result, build_started_at, build_finished_at, " +
                 "image_digest, image_signed, gitops_revision, gitops_applied_at, sync_revision, sync_status, health_status, " +
-                "sync_observed_at, updated_at"
+                "sync_observed_at, deployed_at, updated_at"
         const val VALUES =
             ":id, :tenant, :app, :env, :sha, :status, :buildNumber, :buildResult, :buildStartedAt, :buildFinishedAt, " +
                 ":imageDigest, :imageSigned, :gitopsRevision, :gitopsAppliedAt, :syncRevision, :syncStatus, :healthStatus, " +
-                ":syncObservedAt, :updatedAt"
+                ":syncObservedAt, :deployedAt, :updatedAt"
     }
 }
