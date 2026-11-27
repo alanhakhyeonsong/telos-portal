@@ -27,6 +27,7 @@ telos-portal/
 ├── authz/                  # 업무 모듈: 로그인 신원 해석(/api/me)과 인가, 정책 집행 지점 AccessGuard (5-5)
 ├── delivery/               # 업무 모듈: 배포 기록·도구 주기 조회(P4), 앱 목록·빌드·이미지·롤백·저장소 연결·테넌트 목록(P5). 도구 클라이언트 설정을 공유해 한 모듈에 둔다
 ├── runtime/               # 업무 모듈: 런타임 조회 (5-5 P5d, 대상 클러스터 조회 SA)
+├── observe/               # 업무 모듈: 관측 연계. 알림 수신·저장(Alertmanager 웹훅), 지표·로그·트레이스 조회 (계획 portal-observe-mgmt-delivery)
 ├── portal-app/             # 실행 jar. 업무 모듈을 조립한다. Dockerfile(portal-api 이미지)·Jenkinsfile
 └── frontend/               # (5-5 P6) React + TypeScript, Vite. 화면 시험은 Playwright. Dockerfile(portal-web 이미지)·Jenkinsfile
 ```
@@ -156,11 +157,12 @@ io.telos.portal.<모듈>/
 
 | 상태 | 언제 | code |
 |---|---|---|
-| 400 | 입력 형식·범위가 틀렸다 | `INVALID_RESOURCE`, `INVALID_IDENTIFIER`, `INVALID_PAGE_REQUEST`(목록 limit·cursor), `CONNECT_REQUEST_INVALID`(저장소 연결 값), `BAD_REQUEST`(MVC 파라미터 형식) |
+| 400 | 입력 형식·범위가 틀렸다 | `INVALID_ALERT_PAYLOAD`(알림 웹훅 본문), `INVALID_RESOURCE`, `INVALID_IDENTIFIER`, `INVALID_PAGE_REQUEST`(목록 limit·cursor), `CONNECT_REQUEST_INVALID`(저장소 연결 값), `BAD_REQUEST`(MVC 파라미터 형식) |
 | 401 | 로그인이 없거나 신원이 불완전하다 | `UNAUTHENTICATED`, `INVALID_IDENTITY` |
 | 403 | 자기 팀 리소스인데 권한이 없다, CSRF 가 틀렸다, 포털 API 밖 경로(로그인한 경우) | `ACCESS_DENIED`, `CSRF_INVALID` |
 | 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5). 다른 팀은 없는 경로와 같은 `NOT_FOUND` 다 | `NOT_FOUND`, `DELIVERY_NOT_FOUND`, `BUILD_NOT_FOUND`, `APP_NOT_FOUND`, `POD_NOT_FOUND`, `ENVIRONMENT_NOT_FOUND`, `CONNECTION_NOT_FOUND`, `TENANT_NOT_FOUND`* |
 | 405·406·415 | 메서드·응답 형식·본문 형식 | HTTP 상태 이름 |
+| 413 | 기계 API 본문이 상한을 넘는다 | `PAYLOAD_TOO_LARGE`(알림 웹훅 256 KiB) |
 | 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `CONCURRENT_UPDATE`, `NO_ROLLBACK_TARGET`, `ROLLBACK_CONFLICT`, `APP_ALREADY_CONNECTED`, `CONNECT_IN_PROGRESS`, `GITOPS_REPOSITORY_MISSING`, `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`*, `RECONCILE_IN_PROGRESS`(다른 대조 적용이 진행 중) |
 | 422 | 형식은 맞지만 원하는 상태 값이 규칙에 어긋난다 | `SOURCE_REPOSITORY_INVALID`* |
 | 500 | 우리 쪽 오류 | `INTERNAL_ERROR`, `INVALID_POLICY`, `CATALOG_INVALID` |
@@ -183,7 +185,7 @@ io.telos.portal.<모듈>/
 - 공통 타입은 `core/common-web` 의 `CursorPage`(응답), `PageRequests.limit`(limit 규칙), `Cursors`(커서 바깥 표현)다. 모듈은 정렬 키 값만 정하고(예: `DeliveryCursorCodec`) 규칙 위반은 공통 처리기가 400 `INVALID_PAGE_REQUEST` 로 답한다.
 - 목록은 하나 더 읽어 다음 쪽을 판정한다. 전체 개수는 세지 않는다.
 
-**기계 API (`/hooks` 아래, 5-5 P4)**: 도구 이벤트 수신이다. 출처마다 따로인 토큰(`web/HookTokenFilter`)으로 인증하고 세션·CSRF 가 없다. 출처는 자기 경로만 부를 수 있다(다른 출처 토큰은 403). 성공은 204 이고 본문이 없다. 이벤트 본문의 상태는 쓰지 않고 대상만 다시 계산해 도구를 조회한다(design.md §3.11.3). 오류는 같은 problem+json 이다.
+**기계 API (`/hooks` 아래, 5-5 P4)**: 도구 이벤트 수신이다. 출처는 `ci-engine`(Jenkins Controller, `/hooks/delivery/ci-engine`), `gitops-cd`(Argo CD notifications, `/hooks/delivery/gitops-cd`), `alerting`(Alertmanager, `/hooks/observe/alertmanager`)이다. 알림은 상태를 저장한다(fingerprint + startsAt 멱등 upsert, 30일). 출처마다 따로인 토큰(`web/HookTokenFilter`)으로 인증하고 세션·CSRF 가 없다. 출처는 자기 경로만 부를 수 있다(다른 출처 토큰은 403). 성공은 204 이고 본문이 없다. 이벤트 본문의 상태는 쓰지 않고 대상만 다시 계산해 도구를 조회한다(design.md §3.11.3). 오류는 같은 problem+json 이다.
 
 **스트림 (SSE)**: 로그는 `text/event-stream` 이다. 이벤트 이름으로 나누고 본문은 JSON 이다(줄바꿈이 SSE 프레임을 깨지 않게). `id` 는 다음 위치라 화면은 `Last-Event-ID` 로 이어 받는다. 끝은 `end` 이벤트(`reason`, `next`)다. 오류(없음, 권한, 도구 실패)는 스트림을 열기 전에 problem+json 으로 답한다.
 
