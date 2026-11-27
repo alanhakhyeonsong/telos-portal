@@ -4,6 +4,10 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldMatch
 import io.micrometer.tracing.Tracer
+import io.opentelemetry.sdk.common.CompletableResultCode
+import io.opentelemetry.sdk.trace.SdkTracerProvider
+import io.opentelemetry.sdk.trace.data.SpanData
+import io.opentelemetry.sdk.trace.export.SpanExporter
 import io.telos.portal.TestPostgres
 import io.telos.portal.common.web.TraceIds
 import org.junit.jupiter.api.Test
@@ -20,6 +24,8 @@ import org.springframework.test.web.servlet.get
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.json.JsonMapper
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 
 /**
  * 요청 추적 ID 와 OpenTelemetry (ADR 0023 2026-11-27 갱신, 계획 portal-observe-mgmt-delivery B1).
@@ -31,12 +37,33 @@ import tools.jackson.databind.json.JsonMapper
 @AutoConfigureTracing
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(TestPostgres::class, TraceIdTracingTest.Probe::class)
+@Import(TestPostgres::class, TraceIdTracingTest.Probe::class, TraceIdTracingTest.Spans::class)
 class TraceIdTracingTest {
     @Autowired
     lateinit var mvc: MockMvc
 
+    @Autowired
+    lateinit var exported: Spans
+
+    @Autowired
+    lateinit var tracerProvider: SdkTracerProvider
+
     private val json = JsonMapper()
+
+    /** 내보낸 스팬을 모은다 (OTLP 대신). 이 설정 클래스 자신이 SpanExporter 빈이다 */
+    @TestConfiguration(proxyBeanMethods = false)
+    class Spans : SpanExporter {
+        val items = CopyOnWriteArrayList<SpanData>()
+
+        override fun export(spans: Collection<SpanData>): CompletableResultCode {
+            items += spans
+            return CompletableResultCode.ofSuccess()
+        }
+
+        override fun flush(): CompletableResultCode = CompletableResultCode.ofSuccess()
+
+        override fun shutdown(): CompletableResultCode = CompletableResultCode.ofSuccess()
+    }
 
     private val dev =
         oidcLogin().idToken { it.subject("sub-dev").claim("preferred_username", "dev").claim("groups", listOf("tenant-team-a")) }
@@ -92,6 +119,25 @@ class TraceIdTracingTest {
         traceId shouldMatch Regex("^[0-9a-f]{32}$")
         traceId shouldNotBe INCOMING
         res.getHeader(TraceIds.HEADER) shouldBe traceId
+    }
+
+    @Test
+    fun `프로브 요청은 어떤 스팬도 남기지 않는다 (보안 필터 관측 포함)`() {
+        tracerProvider.forceFlush().join(5, TimeUnit.SECONDS)
+        exported.items.clear()
+        mvc
+            .get("/healthz")
+            .andReturn()
+            .response.status shouldBe 200
+        val traced =
+            mvc
+                .get("/api/me")
+                .andReturn()
+                .response
+                .getHeader(TraceIds.HEADER)!!
+        tracerProvider.forceFlush().join(5, TimeUnit.SECONDS)
+        val traceIds = exported.items.map { it.traceId }.toSet()
+        traceIds shouldBe setOf(traced)
     }
 
     private companion object {
