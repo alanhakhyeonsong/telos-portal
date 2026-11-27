@@ -80,7 +80,7 @@ export function DeliveriesTab({
       />
     )
   if (items.length === 0)
-    return <StateView compact emoji="📦" title={`${environment} 에 배포 기록이 없어요`} description="기본 브랜치에 커밋하면 빌드부터 배포까지 여기서 따라갈 수 있어요." />
+    return <StateView compact emoji="📦" title={`${environment} 에 배포 기록이 없어요`} description="빌드 탭에서 빌드를 실행하면 빌드부터 배포까지 여기서 따라갈 수 있어요." />
 
   return (
     <div className={styles.stack}>

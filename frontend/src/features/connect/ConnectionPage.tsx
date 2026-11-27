@@ -10,7 +10,7 @@ import styles from './ConnectionPage.module.css'
 const STEPS = [
   { key: 'pr', title: '연결 PR 검토', text: '팀 GitOps 저장소의 PR 을 검토하고 병합해요' },
   { key: 'reconcile', title: '연결 마무리', text: '소스 저장소 키, CI Job, 앱 네임스페이스를 만들어요' },
-  { key: 'ready', title: '첫 빌드', text: '기본 브랜치에 커밋하거나 빌드를 실행하면 첫 배포가 시작돼요' },
+  { key: 'ready', title: '첫 빌드', text: '앱 화면 빌드 탭에서 빌드를 실행하면 첫 배포가 시작돼요' },
 ] as const
 
 function stepIndex(state: string): number {
