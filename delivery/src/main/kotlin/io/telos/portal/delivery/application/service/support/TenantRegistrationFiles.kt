@@ -99,7 +99,9 @@ object TenantRegistrationFiles {
             appendLine()
             appendLine("1. Argo CD 가 빌드 영역(telos-build-${r.tenant}, jenkins-casc-${r.tenant})과 배포 프로젝트를 만든다 (최대 3분).")
             if (r.gitopsRepository != null) {
-                appendLine("2. 저장소 ${r.gitopsRepository.name} 를 private 으로 만들고(README 로 main 생성) 포털·프로비저너 GitHub App 을 설치하고 main 을 보호한다.")
+                appendLine(
+                    "2. 저장소 ${r.gitopsRepository.name} 를 private 으로 만들고(README 로 main 생성) 포털·프로비저너 GitHub App 을 설치한다 (main 보호는 걸지 않는다. CI 게시·Alpha 롤백이 main 에 바로 커밋한다).",
+                )
             } else {
                 appendLine("2. GitOps 저장소를 쓰지 않는다 (배포 프로젝트와 저장소 단계는 해당 없음).")
             }

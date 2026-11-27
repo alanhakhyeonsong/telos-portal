@@ -122,6 +122,8 @@ class TenantRegistrationFilesTest {
         body shouldContain "telos-gitops-team-order"
         body shouldContain "make provision TARGET=tenant:team-order DRY_RUN=false"
         body shouldContain "Keycloak 그룹 tenant-team-order"
+        // main 보호를 시키지 않는다(CI 게시·Alpha 롤백이 main 에 바로 커밋한다. 2026-11-28 team-gopher PR 본문에서 발견)
+        body shouldNotContain "main 을 보호한다"
     }
 
     @Test
