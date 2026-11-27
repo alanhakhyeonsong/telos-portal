@@ -12,7 +12,8 @@ Telos 포털 저장소다(BE·FE 모노레포, ADR 0018). 첫 업무 모듈은 5
   - 이 저장소 main push → Jenkins Job `platform/portal-api`·`platform/portal-web` 실행(자동 빌드 없음, 포털·수동) → 서명·SBOM → GitOps 저장소 `telos-gitops-platform` 의 `apps/<app>/envs/mgmt/values-image.yaml` 커밋 → Argo CD 가 mgmt 의 `app-platform-portal-{api,web}` 에 배포.
   - 앱 values(자원, 라우트, 비밀값 목록)는 `telos-gitops-platform`, 실행 바탕(네임스페이스, 인가 정책 ConfigMap, 스토어 `openbao-portal`, 서명 검증 `telos-verify-portal`)은 `telos-gitops/clusters/mgmt/portal` 에 있다.
   - 실행 프로필은 Management 클러스터 id 를 붙인 `portal-<id>` 다: 로컬 `portal-mgmt`, nhncloud `portal-mgmt-kr1`. 공통 값은 프로필 그룹으로 묶이는 `portal-deploy`(`application-portal-deploy.yml`)이고, 클러스터 파일에는 빌드 환경·Management id·런타임 조회 클러스터만 둔다(Map 속성은 프로필 사이에서 합쳐진다). 비밀값은 `/secrets`(파일 이름 = Spring 속성 이름), 인가 정책은 `/policy`, 프로필 CA 는 `TELOS_EXTRA_CA_FILE`(기동 때 `/tmp` 신뢰 저장소, `ExtraTrust`).
-  - Management 포털에는 프로비저너가 없다(D2, 머신 신원 이관은 6단계). 대조 API 는 503 `PROVISIONER_DISABLED` 다.
+  - portal-api 에는 프로비저너가 없다(D2). 클러스터 안 프로비저너는 같은 이미지의 별도 워크로드 `portal-provisioner`(프로필 `provisioner-deploy-<id>`, 계획 provisioner-in-cluster)이고, portal-api 는 `telos.portal.provisioner.remote-url` 이 있을 때만 원격 어댑터(`bridge/RemoteProvisionerAdapter`)로 부른다. 없으면 대조 API 는 503 `PROVISIONER_DISABLED` 다.
+  - 프로비저너 신원 경로는 `telos.provisioner.mode` 하나로 고른다: `local`(래핑 secret_id AppRole, kubeconfig 파일) / `in-cluster`(projected 토큰 JWT, Management 는 Pod SA, 대상 클러스터 kubeconfig·빌드 CA 번들은 KV). 섞이면 기동에서 멈춘다. 적용은 Lease `app-platform-portal-provisioner/telos-provisioner-apply` 로 실행 사이에서도 한 번에 하나다(로컬은 `TELOS_PROVISIONER_LEASE`).
 - 모듈 이름 `provisioner`, `portal-app` 은 자리표시다. 이름을 바꾸는 것은 사용자가 정한다.
 
 ## 2. 구조
@@ -164,10 +165,10 @@ io.telos.portal.<모듈>/
 | 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5). 다른 팀은 없는 경로와 같은 `NOT_FOUND` 다 | `NOT_FOUND`, `DELIVERY_NOT_FOUND`, `BUILD_NOT_FOUND`, `APP_NOT_FOUND`, `POD_NOT_FOUND`, `ENVIRONMENT_NOT_FOUND`, `CONNECTION_NOT_FOUND`, `TENANT_NOT_FOUND`(팀 등록 상태, 프로비저너는 *) |
 | 405·406·415 | 메서드·응답 형식·본문 형식 | HTTP 상태 이름 |
 | 413 | 기계 API 본문이 상한을 넘는다 | `PAYLOAD_TOO_LARGE`(알림 웹훅 256 KiB) |
-| 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `CONCURRENT_UPDATE`, `NO_ROLLBACK_TARGET`, `ROLLBACK_CONFLICT`, `APP_ALREADY_CONNECTED`, `CONNECT_IN_PROGRESS`, `GITOPS_REPOSITORY_MISSING`, `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`*, `RECONCILE_IN_PROGRESS`(다른 대조 적용이 진행 중), `TENANT_EXISTS`, `REGISTRATION_IN_PROGRESS`(확장 필드 `pullRequestUrl`), `TENANT_ID_CONFLICT`(확장 필드 `conflictingTenant`), `TENANT_ID_RESERVED` |
+| 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `CONCURRENT_UPDATE`, `NO_ROLLBACK_TARGET`, `ROLLBACK_CONFLICT`, `APP_ALREADY_CONNECTED`, `CONNECT_IN_PROGRESS`, `GITOPS_REPOSITORY_MISSING`, `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`*, `RECONCILE_IN_PROGRESS`(다른 대조 적용이 진행 중, 확장 필드 `holder`: `pod:<이름>`·`local:<사용자>`), `TENANT_EXISTS`, `REGISTRATION_IN_PROGRESS`(확장 필드 `pullRequestUrl`), `TENANT_ID_CONFLICT`(확장 필드 `conflictingTenant`), `TENANT_ID_RESERVED` |
 | 422 | 형식은 맞지만 원하는 상태 값이 규칙에 어긋난다 | `SOURCE_REPOSITORY_INVALID`* |
 | 500 | 우리 쪽 오류 | `INTERNAL_ERROR`, `INVALID_POLICY`, `CATALOG_INVALID` |
-| 503 | 기능이 꺼져 있거나 동시 처리 상한이다 | `TOOLS_DISABLED`(도구 연결이 꺼짐), `PROVISIONER_DISABLED`(이 실행에 프로비저너가 없음), `TOOLS_BUSY`(로그 스트림 상한), `CATALOG_WRITE_UNAVAILABLE`(포털 App 이 플랫폼 카탈로그 저장소에 없음) |
+| 503 | 기능이 꺼져 있거나 동시 처리 상한이다 | `TOOLS_DISABLED`(도구 연결이 꺼짐), `PROVISIONER_DISABLED`(이 실행에 프로비저너가 없음), `PROVISIONER_UNAVAILABLE`(원격 프로비저너·신원·적용 잠금에 닿지 않음), `TOOLS_BUSY`(로그 스트림 상한), `CATALOG_WRITE_UNAVAILABLE`(포털 App 이 플랫폼 카탈로그 저장소에 없음) |
 | 502 | 하위 도구 호출 실패. detail 은 역할 이름과 HTTP 상태뿐이다(`ci-engine 호출에 실패했습니다 (HTTP 503)`) | `TOOL_API_FAILED`, `SCM_API_FAILED`(팀 등록의 GitHub 호출, 만든 브랜치는 지운다) |
 
 \* 프로비저너 대조 단계 코드는 지금 관리 API 에서 problem+json 이 아니라 대조 보고서(422)의 `failure.code` 로 나간다. 표의 상태는 같은 코드를 요청 처리 중 바로 던질 때의 매핑이다. 팀 관리자 앱 대조 `POST /api/teams/{team}/apps/{app}/reconcile`(5-5 P5f)은 실패 단계 코드를 이 표대로 problem+json 으로 준다. 운영 대조 `POST /api/platform/.../reconcile`(5-5 P5g)은 관리 API 와 같이 대조 보고서(실패 있으면 422)를 준다.
@@ -190,7 +191,7 @@ io.telos.portal.<모듈>/
 
 **스트림 (SSE)**: 로그는 `text/event-stream` 이다. 이벤트 이름으로 나누고 본문은 JSON 이다(줄바꿈이 SSE 프레임을 깨지 않게). `id` 는 다음 위치라 화면은 `Last-Event-ID` 로 이어 받는다. 끝은 `end` 이벤트(`reason`, `next`)다. 오류(없음, 권한, 도구 실패)는 스트림을 열기 전에 problem+json 으로 답한다.
 
-**예외**: 프로비저너 관리 API(`/internal/provisioner`, 로컬 실행 전용)의 대조 실패는 422 + 대조 보고서 본문이다(작업 보고서). 요청 오류는 problem+json 이다.
+**예외**: 프로비저너 관리 API(`/internal/provisioner`)의 대조 실패는 422 + 대조 보고서 본문이다(작업 보고서). 요청 오류는 problem+json 이다. 로컬 실행(`make provision`)은 인증이 없고, 클러스터 안 프로비저너는 portal-api SA 토큰(audience `telos-provisioner`)을 TokenReview 로 확인한 호출만 받는다(그 밖 401, 확인 실패 503 `PROVISIONER_UNAVAILABLE`). 요청자는 헤더 `X-Telos-Requested-By`·`X-Telos-Request-Id` 로 받아 감사 로그에 남긴다.
 
 ## 6. FE (5-5, `frontend/`)
 
