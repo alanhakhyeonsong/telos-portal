@@ -20,6 +20,7 @@
 |---|---|---|---|---|
 | GET | `/api/apps` | `deploy:Read` (`app`, 환경마다) | 200 | 앱 목록 |
 | GET | `/api/teams/{team}/apps/{app}/builds` | `build:Read` (`managementApp`) | 200 | 최근 빌드 |
+| GET | `/api/teams/{team}/apps/{app}/builds/source` | `build:Read` (`managementApp`) | 200 | 빌드 출처 (자기 Job, 함께 게시한 앱) |
 | POST | `/api/teams/{team}/apps/{app}/builds` | `build:Run` (`managementApp`) | 202 | 빌드 실행 |
 | GET | `/api/teams/{team}/apps/{app}/builds/queue/{queueId}` | `build:Read` (`managementApp`) | 200 | 실행 큐 상태 |
 | POST | `/api/teams/{team}/apps/{app}/builds/{number}/stop` | `build:Cancel` (`managementApp`) | 202 | 빌드 중단 |
@@ -114,6 +115,30 @@ TRN 은 authz `ResourceNames` 로만 만든다.
 ## 빌드
 
 빌드는 Management 의 Jenkins(ci-engine) 에서 돈다. Job 경로는 `<tenant>/<app>/<CI 브랜치>` 다(`JenkinsCiControlAdapter`, 브랜치는 설정 `ciBranch`). Jenkins 호출 실패는 모두 502 `TOOL_API_FAILED`(`ci-engine 호출에 실패했습니다 (HTTP <상태>)`)다. 모든 빌드 엔드포인트에서 도구 연결이 꺼져 있으면 판정 뒤 503 `TOOLS_DISABLED` 다.
+
+### 빌드 출처
+
+`GET /api/teams/{team}/apps/{app}/builds/source`
+
+자기 CI Job 이 없고 같은 팀 다른 앱의 빌드가 이미지를 함께 게시하는 앱(파이프라인 `alsoPublish`, 예: `platform/portal-api` 빌드가 `portal-provisioner` 에도 같은 digest 를 쓴다)을 알린다. 화면은 이 결과로 빌드 실행을 막고, 빌드 번호에 게시한 앱 이름을 붙이고(`portal-api 빌드 #19`), 게시한 앱의 빌드 탭으로 안내한다.
+
+- 인가: 액션 `build:Read`, TRN `managementApp(team, app)`
+- 판정(`BuildSourceUseCase`):
+  1. 자기 배포 브랜치 Job(`<tenant>/<app>/<CI 브랜치>`)이 있으면 `ownJob=true`, `publishedBy=null`. 대부분의 앱은 Jenkins 한 번만 묻는다.
+  2. 없으면 CI 배포 환경(`DeployEnvPolicy.pick`)에 동기화된 리비전의 `values-image.yaml` 의 `trace.buildId` 를 읽는다. Jenkins `BUILD_TAG`(`jenkins-<팀>-<앱>-<CI 브랜치>-<번호>`)라 팀과 브랜치를 빼면 게시한 앱 이름이 남는다(`BuildPublishers`).
+  3. 아직 배포 전이거나, 빌드 ID 형식이 다르거나(손으로 고친 값 파일), 자기 앱 이름이면 `publishedBy=null`.
+- 응답: 200
+
+| 필드 | 타입 | null | 설명 |
+|---|---|---|---|
+| `ownJob` | boolean | 아니오 | 앱의 배포 브랜치 CI Job 이 있다 |
+| `publishedBy` | string | 예 | 자기 Job 이 없을 때 이미지를 함께 게시하는 같은 팀 앱 이름. 모르면 null |
+
+```json
+{ "ownJob": false, "publishedBy": "portal-api" }
+```
+
+- 오류: 400 `INVALID_IDENTIFIER`, 403·404(인가), 502 `TOOL_API_FAILED`(역할 `ci-engine`, `gitops-cd`, `source-control`), 503 `TOOLS_DISABLED`
 
 ### 최근 빌드
 
@@ -518,6 +543,7 @@ flowchart LR
 
 - 주기 조회: `DeliveryPollScheduler` 가 `telos.portal.delivery.poll.interval`(기본 60초, 첫 지연 10초) 마다 `PollDeliveriesUseCase.poll()` 을 부른다. Argo CD 의 테넌트 Application 전체를 돌며 앱(팀·앱·환경)마다 맞춘다. 앱 하나가 실패해도 다음 앱은 계속한다. 포털 복제본이 여럿이면 각자 조회하고, 관찰이 멱등이고 저장이 낙관적 잠금이라 결과는 같다.
 - 이벤트: `/hooks/delivery/*` 가 `RefreshDeliveryUseCase.refresh()` 를 부른다. 이벤트 본문의 상태는 쓰지 않고 대상만 다시 계산한다. Jenkins 이벤트는 Job 경로 `<tenant>/<app>/<branch>` 에서 (CI 브랜치가 아니면 무시) 그 팀·앱의 CI 배포 환경(`DeployEnvPolicy.pick`)을, Argo CD 이벤트는 Application 이름으로 Argo CD 를 조회한다. 같은 대상의 조회가 진행 중이면 겹쳐 부르지 않는다(COALESCED).
+- 함께 게시되는 앱(`alsoPublish`): 자기 Job 이 없어 빌드 관찰을 할 수 없다. 그래서 동기화된 리비전의 값 파일 `trace.buildId` 로 게시한 앱을 찾고(`BuildPublishers`, 빌드 출처 API 와 같은 규칙) 그 앱 Job 의 최근 빌드로 기록을 연다. 빌드 시작·끝은 게시한 앱의 빌드를 그대로 기록하고, GitOps 반영은 그 빌드의 `deploy.json` 의 `apps` 에 이 앱이 있을 때만 기록한다(같은 GitOps 커밋에 이 앱 값 파일도 썼다는 뜻). 그래서 기록의 빌드 번호는 게시한 앱 Job 의 번호다. Jenkins 이벤트는 Job 의 앱만 바로 갱신하고, 함께 게시된 앱은 다음 주기 조회(60초 안)가 맞춘다.
 - 기록 저장: `DeliveryRecorder` 가 읽기 → `DeliveryRecord.apply` → 버전 조건 저장을 하고, 겹치면 3번까지 다시 시도한다. 그래도 겹치면 `ConcurrentUpdateException`(409 `CONCURRENT_UPDATE`).
 
 ```mermaid
@@ -544,15 +570,17 @@ sequenceDiagram
     end
     loop "앱(팀, 앱, 환경)마다"
         P->>R: reconcile(target)
+        opt "동기화 리비전이 있다"
+            R->>GH: 리비전의 values-image.yaml (trace.sourceSha, trace.buildId)
+        end
         opt "CI 배포 환경 (DeployEnvPolicy)"
+            Note over R: "buildId 가 다른 앱 Job 이면 그 앱의 빌드를 본다 (alsoPublish)"
             R->>J: 최근 빌드 (buildWindow)
             J-->>R: 빌드 번호, sourceSha, 결과, 이미지, 배포 결과
             R->>RC: BuildStarted / BuildFinished / GitOpsApplied
             RC->>DB: find, insert 또는 update(version)
         end
         opt "동기화 리비전이 있다"
-            R->>GH: 리비전의 values-image.yaml (trace.sourceSha)
-            GH-->>R: 배포된 소스 커밋
             R->>RC: SyncObserved(revision, sync, health)
             RC->>DB: find, update(version)
             opt "Synced 이고 동기화 실패 아님"
