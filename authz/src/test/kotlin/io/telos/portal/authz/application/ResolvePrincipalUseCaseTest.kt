@@ -36,13 +36,13 @@ class ResolvePrincipalUseCaseTest :
             }
         }
 
-        Given("형식이 틀린 팀 그룹 이름 (빈 이름, 대문자·밑줄, 64자)") {
+        Given("형식이 틀린 팀 그룹 이름 (빈 이름, 대문자·밑줄, 43자)") {
             val claims =
-                IdentityClaims("s", "u", listOf("tenant-", "tenant-Team_A", "tenant-${"a".repeat(64)}", "tenant-${"b".repeat(63)}"))
+                IdentityClaims("s", "u", listOf("tenant-", "tenant-Team_A", "tenant-${"a".repeat(43)}", "tenant-${"b".repeat(42)}"))
             When("신원을 해석하면") {
                 val p = useCase.resolve(claims)
-                Then("틀린 이름은 버리고 63자 이름은 남긴다") {
-                    p.teams shouldBe listOf(TenantId("b".repeat(63)))
+                Then("틀린 이름은 버리고 42자 이름은 남긴다") {
+                    p.teams shouldBe listOf(TenantId("b".repeat(42)))
                 }
             }
         }
