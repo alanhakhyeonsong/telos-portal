@@ -43,6 +43,8 @@ const apps = [
   { tenant: TEAM, app: 'worker', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'DEGRADED', deployEnv: true, awaitingFirstDeploy: false }] },
   // 연결은 끝났지만 첫 빌드 전이라 GitOps 도구가 한 번도 동기화하지 못한 앱 (2026-11-28 실측 결함)
   { tenant: TEAM, app: 'gopher-api', environments: [{ environment: 'alpha', syncStatus: 'UNKNOWN', healthStatus: 'HEALTHY', deployEnv: true, awaitingFirstDeploy: true }] },
+  // 자기 빌드가 없고 web 빌드가 같은 이미지를 함께 게시하는 앱 (파이프라인 alsoPublish, 예: portal-api → portal-provisioner)
+  { tenant: TEAM, app: 'web-sidecar', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'HEALTHY', deployEnv: true, awaitingFirstDeploy: false }] },
 ]
 
 function delivery(commit: string, status: string, minutes: number, build: number) {
@@ -358,6 +360,7 @@ export async function mockApi(page: Page, role: Role | null, options: MockOption
     if (rest.startsWith('/environments/alpha/deliveries')) return json({ items: app === 'gopher-api' ? [] : deliveries, nextCursor: null })
     if (rest.startsWith('/environments/prod/deliveries')) return json({ items: [], nextCursor: null })
     if (rest.endsWith('/rollback')) return json({ targetCommitSha: sha('a'), mode: 'COMMIT', gitopsCommit: sha('9'), pullRequestUrl: null }, 202)
+    if (rest === '/builds/source') return json(app === 'web-sidecar' ? { ownJob: false, publishedBy: 'web' } : { ownJob: true, publishedBy: null })
     if (rest === '/builds' && req.method() === 'GET')
       return json({ items: [{ number: 42, result: null, startedAt: ago(1), finishedAt: null }, { number: 41, result: 'SUCCESS', startedAt: ago(26), finishedAt: ago(22) }], nextCursor: null })
     if (rest === '/builds') return json({ queueId: 7 }, 202)

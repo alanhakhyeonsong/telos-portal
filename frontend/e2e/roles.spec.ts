@@ -209,3 +209,17 @@ test('개발자: 런타임 조회 연결이 없는 환경은 권한 문제가 �
   await page.goto('/apps/team-a/web?env=prod&tab=runtime')
   await expect(page.getByText('prod 는 포털에서 런타임을 조회하지 않아요')).toBeVisible()
 })
+
+test('개발자: 다른 앱 빌드가 함께 배포하는 앱은 빌드 번호에 그 앱 이름을 붙이고, 빌드 탭은 그 앱으로 안내한다', async ({ page }) => {
+  await mockApi(page, 'developer')
+  await page.goto('/apps/team-a/web-sidecar')
+  await expect(page.getByRole('heading', { name: 'web-sidecar' })).toBeVisible()
+  await expect(page.getByText(/web 빌드 #\d+/).first()).toBeVisible()
+
+  await page.getByRole('tab', { name: '빌드' }).click()
+  await expect(page.getByText('web 빌드가 함께 배포해요')).toBeVisible()
+  await expect(page.getByRole('button', { name: '빌드 실행' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'web 빌드로 가기' }).click()
+  await expect(page.getByRole('heading', { name: 'web', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '빌드 실행' })).toBeEnabled()
+})

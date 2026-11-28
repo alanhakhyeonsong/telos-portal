@@ -1209,6 +1209,39 @@
         }
       }
     },
+    "/api/teams/{team}/apps/{app}/builds/source" : {
+      "get" : {
+        "tags" : [ "build-controller" ],
+        "operationId" : "source",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildSourceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/teams/{team}/apps/{app}/builds/queue/{queueId}" : {
       "get" : {
         "tags" : [ "build-controller" ],
@@ -2463,6 +2496,17 @@
             }
           },
           "nextCursor" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "BuildSourceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "ownJob" : {
+            "type" : "boolean"
+          },
+          "publishedBy" : {
             "type" : [ "string", "null" ]
           }
         }

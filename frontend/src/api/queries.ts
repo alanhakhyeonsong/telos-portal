@@ -8,6 +8,7 @@ export const keys = {
   apps: ['apps'] as const,
   deliveries: (team: string, app: string, env: string) => ['deliveries', team, app, env] as const,
   builds: (team: string, app: string) => ['builds', team, app] as const,
+  buildSource: (team: string, app: string) => ['build-source', team, app] as const,
   images: (team: string, app: string) => ['images', team, app] as const,
   runtime: (team: string, app: string, env: string) => ['runtime', team, app, env] as const,
   connection: (team: string, app: string) => ['connection', team, app] as const,
@@ -80,6 +81,17 @@ export function useBuilds({ team, app }: AppPath, enabled = true) {
     enabled,
     queryFn: () => call(() => api.GET('/api/teams/{team}/apps/{app}/builds', { params: { path: { team, app }, query: { limit: 20 } } })),
     refetchInterval: (q) => (q.state.data?.items.some((b) => b.result === null) ? 4_000 : 15_000),
+  })
+}
+
+/** 빌드 출처: 자기 Job 이 없고 같은 팀 다른 앱 빌드가 함께 게시하는 앱이면 ownJob=false, publishedBy=게시한 앱 (alsoPublish) */
+export function useBuildSource({ team, app }: AppPath, enabled = true) {
+  return useQuery({
+    queryKey: keys.buildSource(team, app),
+    enabled,
+    queryFn: () => call(() => api.GET('/api/teams/{team}/apps/{app}/builds/source', { params: { path: { team, app } } })),
+    staleTime: 60_000,
+    retry: false,
   })
 }
 

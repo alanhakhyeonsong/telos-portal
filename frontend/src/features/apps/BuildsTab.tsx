@@ -1,5 +1,6 @@
 import { CirclePlay, FileText, Square } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { errorMessage } from '@/api/errors'
 import { fetchQueueStatus, useBuilds, useRunBuild, useStopBuild } from '@/api/queries'
 import { Badge, Button, Card, ErrorView, GuardedButton, List, ListRow, ListSkeleton, Section, Sheet, StateView, StatusDot, useToast } from '@/design/components'
@@ -11,8 +12,12 @@ import styles from './BuildsTab.module.css'
 
 type Scope = { team: string; app: string }
 
-/** 빌드 (§3.13.5): 실행·중단은 build:Run·build:Cancel(Management TRN), 로그는 build:Read. 실행은 큐 → 빌드 번호를 기다린다 */
-export function BuildsTab({ scope, permissions }: { scope: Scope; permissions: Permissions | undefined }) {
+/**
+ * 빌드 (§3.13.5): 실행·중단은 build:Run·build:Cancel(Management TRN), 로그는 build:Read. 실행은 큐 → 빌드 번호를 기다린다.
+ * publishedBy: 자기 빌드(Job)가 없고 같은 팀 다른 앱의 빌드가 이미지를 함께 게시하는 앱이면 그 앱 이름. 실행 대신 그 앱의 빌드로 안내한다
+ */
+export function BuildsTab({ scope, permissions, publishedBy = null }: { scope: Scope; permissions: Permissions | undefined; publishedBy?: string | null }) {
+  const navigate = useNavigate()
   const builds = useBuilds(scope)
   const resource = trn.managementApp(scope.team, scope.app)
   const runAccess = check(permissions, 'build:Run', resource)
@@ -65,6 +70,21 @@ export function BuildsTab({ scope, permissions }: { scope: Scope; permissions: P
       },
       onError: (e) => toast(errorMessage(e), 'error'),
     })
+
+  if (publishedBy)
+    return (
+      <div className={styles.stack}>
+        <Card className={styles.runCard}>
+          <div>
+            <h3 className={styles.runTitle}>{publishedBy} 빌드가 함께 배포해요</h3>
+            <p className={styles.runText}>이 앱은 자기 빌드가 없어요. {publishedBy} 빌드가 같은 이미지를 이 앱에도 배포해요. 빌드 실행과 로그는 {publishedBy} 에서 봐요.</p>
+          </div>
+          <Button variant="secondary" onClick={() => navigate(`/apps/${scope.team}/${publishedBy}?tab=builds`)}>
+            {publishedBy} 빌드로 가기
+          </Button>
+        </Card>
+      </div>
+    )
 
   return (
     <div className={styles.stack}>

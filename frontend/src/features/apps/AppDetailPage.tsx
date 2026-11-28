@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo } from 'react'
 import { useParams, useSearchParams } from 'react-router'
-import { useApps, useMe, usePermissions } from '@/api/queries'
+import { useApps, useBuildSource, useMe, usePermissions } from '@/api/queries'
 import { NotFoundPage } from '@/app/NotFoundPage'
 import { Avatar, Badge, ErrorView, ListSkeleton, PageHeader, Segmented, StateView, StatusDot, TabPanel, Tabs, type TabItem } from '@/design/components'
 import { any, trn } from '@/lib/authz'
@@ -42,6 +42,9 @@ export function AppDetailPage() {
   const deployEnv = entry?.environments.find((e) => e.environment === env)?.deployEnv ?? false
   const awaitingFirstDeploy = entry?.environments.find((e) => e.environment === env)?.awaitingFirstDeploy ?? false
   const p = permissions.data
+  // 다른 앱 빌드가 함께 게시하는 앱(alsoPublish)이면 빌드·배포 탭이 게시한 앱으로 안내한다. 빌드 조회 권한이 있을 때만 묻는다
+  const buildSource = useBuildSource({ team, app }, any(p, READ.builds, mgmt))
+  const publishedBy = buildSource.data?.ownJob === false ? buildSource.data.publishedBy : null
   const tabs: TabItem[] = [
     ...(env && any(p, READ.deliveries, envTrn) ? [{ value: 'deliveries', label: '배포' }] : []),
     ...(any(p, READ.builds, mgmt) ? [{ value: 'builds', label: '빌드' }] : []),
@@ -117,12 +120,13 @@ export function AppDetailPage() {
                 deployEnv={deployEnv}
                 awaitingFirstDeploy={awaitingFirstDeploy}
                 permissions={p}
+                publishedBy={publishedBy}
                 onOpenBuilds={tabs.some((t) => t.value === 'builds') ? () => update({ tab: 'builds' }) : undefined}
               />
             </TabPanel>
           )}
           <TabPanel value="builds">
-            <BuildsTab scope={scope} permissions={p} />
+            <BuildsTab scope={scope} permissions={p} publishedBy={publishedBy} />
           </TabPanel>
           <TabPanel value="images">
             <ImagesTab scope={scope} />
