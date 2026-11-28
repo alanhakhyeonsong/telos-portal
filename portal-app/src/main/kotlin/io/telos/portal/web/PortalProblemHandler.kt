@@ -20,7 +20,7 @@ import org.springframework.web.context.request.WebRequest
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
 
 /**
- * 실행 모듈의 공통 오류 응답 (CLAUDE.md §5-1, ADR 0023). 업무 모듈 처리기(ApiProblems.MODULE_HANDLER_ORDER)가 못 잡은 것만 온다.
+ * 실행 모듈의 공통 오류 응답 (CLAUDE.md §5-1, ADR 0023). 도메인 모듈 처리기(ApiProblems.MODULE_HANDLER_ORDER)가 못 잡은 것만 온다.
  * - Spring MVC 표준 예외(없는 경로, 메서드, 파라미터 형식 등): problem+json, code 는 HTTP 상태 이름(NOT_FOUND 등), detail 은 고정 문구
  * - 목록 limit·cursor 규칙 위반: 400 INVALID_PAGE_REQUEST
  * - 그 밖의 예외: 500 INTERNAL_ERROR. 원문은 로그에만 남긴다
@@ -46,7 +46,7 @@ class PortalProblemHandler : ResponseEntityExceptionHandler() {
         return super.handleExceptionInternal(ex, problem, headers, statusCode, request)
     }
 
-    /** 목록 limit·cursor 규칙 위반 (core/common-web PageRequests·Cursors). 업무 모듈마다 처리하지 않고 여기서 한 번 받는다 */
+    /** 목록 limit·cursor 규칙 위반 (core/common-web PageRequests·Cursors). 도메인 모듈마다 처리하지 않고 여기서 한 번 받는다 */
     @ExceptionHandler(InvalidPageRequestException::class)
     fun invalidPage(e: InvalidPageRequestException): ProblemDetail {
         log.debug("요청 거부 code={} message={}", InvalidPageRequestException.CODE, e.message)

@@ -1,4 +1,4 @@
-// 업무 모듈 (이름은 자리표시, 5-5 D1): 런타임 조회 (design.md §3.13.5 앱 상세 > 런타임, §3.13.6 대상 클러스터 RBAC)
+// 도메인 모듈 (이름은 자리표시, 5-5 D1): 런타임 조회 (design.md §3.13.5 앱 상세 > 런타임, §3.13.6 대상 클러스터 RBAC)
 plugins {
     id("telos.architecture-conventions")
 }

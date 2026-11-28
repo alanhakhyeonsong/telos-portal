@@ -1,4 +1,4 @@
-// 업무 모듈 (이름은 자리표시): 관측 연계 (계획 portal-observe-mgmt-delivery). 알림 수신·저장(B3)과 지표·로그·트레이스 조회(P4)
+// 도메인 모듈 (이름은 자리표시): 관측 연계 (계획 portal-observe-mgmt-delivery). 알림 수신·저장(B3)과 지표·로그·트레이스 조회(P4)
 plugins {
     id("telos.architecture-conventions")
 }

@@ -11,7 +11,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser
 import org.springframework.stereotype.Component
 
 /**
- * 포털 API 의 정책 집행 지점(PEP, design.md §3.13.4). 업무 모듈 컨트롤러가 요청 처리 앞에서 부른다.
+ * 포털 API 의 정책 집행 지점(PEP, design.md §3.13.4). 도메인 모듈 컨트롤러가 요청 처리 앞에서 부른다.
  * 로그인 신원을 해석하고 판정한 뒤 허용이 아니면 인가 모듈 예외로 끝낸다(다른 팀 404, 권한 없음 403, AuthzExceptionHandler).
  * 감사 기록의 요청 ID 는 응답 헤더 X-Trace-Id 와 같은 추적 ID 다
  */

@@ -1,4 +1,4 @@
-// 업무 모듈 (이름은 자리표시, 5-5 D1): 사용자 신원 해석과 인가 (design.md §3.13.4·§3.13.5)
+// 도메인 모듈 (이름은 자리표시, 5-5 D1): 사용자 신원 해석과 인가 (design.md §3.13.4·§3.13.5)
 plugins {
     id("telos.architecture-conventions")
 }
