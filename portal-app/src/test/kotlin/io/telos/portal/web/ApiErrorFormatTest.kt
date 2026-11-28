@@ -17,7 +17,7 @@ import org.springframework.test.web.servlet.post
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * 오류 응답 형식 회귀 (CLAUDE.md §5-1, ADR 0023): 보안 필터·MVC·업무 모듈 어디서 나든 problem+json 하나이고,
+ * 오류 응답 형식 회귀 (CLAUDE.md §5-1, ADR 0023): 보안 필터·MVC·도메인 모듈 어디서 나든 problem+json 하나이고,
  * code·traceId 가 있으며 traceId 는 응답 헤더 X-Trace-Id 와 같다
  */
 @SpringBootTest
@@ -74,7 +74,7 @@ class ApiErrorFormatTest {
     }
 
     @Test
-    fun `업무 모듈 오류는 모듈 오류 코드로 400`() {
+    fun `도메인 모듈 오류는 모듈 오류 코드로 400`() {
         mvc
             .get("/api/me/permissions") {
                 with(dev)

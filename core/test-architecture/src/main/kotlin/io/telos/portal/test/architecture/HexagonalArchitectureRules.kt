@@ -21,8 +21,8 @@ import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import org.junit.jupiter.api.Test
 
 /**
- * 업무 모듈 공통 헥사고날 레이어·이름 규칙 (ADR 0018, design.md §3.11.5, telos-portal CLAUDE.md §3). 위반하면 빌드가 실패한다.
- * 업무 모듈은 시험 하나에서 이 클래스를 상속하고 기본 패키지만 넘긴다. 예: `class ArchitectureTest : HexagonalArchitectureRules("io.telos.portal.provisioner")`.
+ * 도메인 모듈 공통 헥사고날 레이어·이름 규칙 (ADR 0018, design.md §3.11.5, telos-portal CLAUDE.md §3). 위반하면 빌드가 실패한다.
+ * 도메인 모듈은 시험 하나에서 이 클래스를 상속하고 기본 패키지만 넘긴다. 예: `class ArchitectureTest : HexagonalArchitectureRules("io.telos.portal.provisioner")`.
  * 빈 모듈은 만들지 않는다. 클래스가 없으면 규칙이 아무것도 검사하지 못한다.
  * ArchUnit JUnit 엔진 대신 코어 API 를 Jupiter 시험에서 부른다 (엔진과 JUnit Platform 버전을 묶지 않으려고).
  * 아직 클래스가 없는 패키지(adapter, port.outbound, service)는 빈 규칙을 허용한다. 클래스가 생기면 그대로 검사된다.

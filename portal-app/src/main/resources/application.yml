@@ -5,7 +5,7 @@ spring:
   threads:
     virtual:
       enabled: true
-  # 포털 DB 스키마는 실행 모듈이 소유한다 (업무 모듈마다 버전이 섞이지 않게 한 곳에서 번호를 매긴다)
+  # 포털 DB 스키마는 실행 모듈이 소유한다 (도메인 모듈마다 버전이 섞이지 않게 한 곳에서 번호를 매긴다)
   flyway:
     locations: classpath:db/migration
   # BFF 세션 수명. Keycloak SSO 세션(8시간)을 넘지 않는다 (design.md §3.11.5)

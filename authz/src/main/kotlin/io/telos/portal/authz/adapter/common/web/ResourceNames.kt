@@ -7,7 +7,7 @@ import io.telos.portal.authz.domain.model.Trn
 import org.springframework.stereotype.Component
 
 /**
- * 판정에 쓰는 리소스 이름(TRN)을 만드는 한 곳 (ADR 0031). 업무 모듈 컨트롤러는 TRN 문자열을 직접 이어 붙이지 않고 여기서 받는다.
+ * 판정에 쓰는 리소스 이름(TRN)을 만드는 한 곳 (ADR 0031). 도메인 모듈 컨트롤러는 TRN 문자열을 직접 이어 붙이지 않고 여기서 받는다.
  * 환경 자리는 논리 환경이다. 대상 환경 리소스는 경로의 CLUSTER_ID 를 대응표로 바꾸고, 빌드·이미지·저장소 연결·구성원·운영은 Management(mgmt)다.
  * 입력은 각 모듈이 식별자 VO 로 검사한 값이다. Trn.of 가 한 번 더 형식을 확인한다(틀리면 400 INVALID_RESOURCE)
  */

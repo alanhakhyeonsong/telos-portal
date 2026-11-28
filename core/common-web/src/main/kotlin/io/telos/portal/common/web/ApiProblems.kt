@@ -22,7 +22,7 @@ object ApiProblems {
     const val ERRORS = "errors"
 
     /**
-     * 업무 모듈 예외 처리기의 순서. 실행 모듈의 공통 처리기(가장 낮은 순서)보다 먼저 골라야
+     * 도메인 모듈 예외 처리기의 순서. 실행 모듈의 공통 처리기(가장 낮은 순서)보다 먼저 골라야
      * 공통 처리기의 Exception 처리가 도메인 예외를 가로채지 않는다
      */
     const val MODULE_HANDLER_ORDER = 0

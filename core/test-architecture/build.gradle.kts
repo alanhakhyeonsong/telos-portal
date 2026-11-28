@@ -1,4 +1,4 @@
-// 업무 모듈 공통 헥사고날 규칙 (ADR 0018). 업무 모듈 시험이 이 클래스를 상속한다 (telos.architecture-conventions)
+// 도메인 모듈 공통 헥사고날 규칙 (ADR 0018). 도메인 모듈 시험이 이 클래스를 상속한다 (telos.architecture-conventions)
 import org.gradle.api.artifacts.VersionCatalogsExtension
 
 plugins {

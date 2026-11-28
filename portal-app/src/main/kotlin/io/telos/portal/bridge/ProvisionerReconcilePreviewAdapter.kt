@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component
 import io.telos.portal.provisioner.domain.model.TenantId as ProvisionerTenantId
 
 /**
- * 업무 모듈 사이 연결 (조립 모듈): delivery 의 TenantReconcilePreviewOutPort 를 provisioner 의 ReconcileTenantInPort 로 잇는다.
- * 업무 모듈끼리 직접 의존하지 않으므로(delivery 는 provisioner 를 모른다) 이 어댑터는 두 모듈을 모두 아는 portal-app 에 둔다.
+ * 도메인 모듈 사이 연결 (조립 모듈): delivery 의 TenantReconcilePreviewOutPort 를 provisioner 의 ReconcileTenantInPort 로 잇는다.
+ * 도메인 모듈끼리 직접 의존하지 않으므로(delivery 는 provisioner 를 모른다) 이 어댑터는 두 모듈을 모두 아는 portal-app 에 둔다.
  * 프로비저너 테넌트 대조 InPort 를 드라이런으로 부른다 (PlatformReconcileController 와 같이 ObjectProvider.ifAvailable).
  * InPort 구현은 같은 JVM 의 프로비저너(로컬 개발)이거나 원격 프로비저너(RemoteProvisionerAdapter, remote-url)다. 둘 다 없으면 available 이 false 다.
  * 원격 프로비저너에 닿지 않으면(PROVISIONER_UNAVAILABLE) 점검 실패로 넘겨 등록 상태가 로컬 실행 명령을 보이게 한다.

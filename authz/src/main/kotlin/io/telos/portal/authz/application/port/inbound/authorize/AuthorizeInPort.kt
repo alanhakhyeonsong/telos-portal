@@ -11,7 +11,7 @@ interface AuthorizeInPort {
     fun authorize(query: AuthorizeQuery): Decision
 
     /**
-     * authorize 와 같이 판정하고 기록한 뒤, 허용이 아니면 예외로 끝낸다. 업무 모듈 API 가 요청 처리 앞에서 부른다.
+     * authorize 와 같이 판정하고 기록한 뒤, 허용이 아니면 예외로 끝낸다. 도메인 모듈 API 가 요청 처리 앞에서 부른다.
      * OTHER_TEAM 이면 ResourceNotFoundException(404), 그 밖의 거부는 ForbiddenResourceException(403),
      * 형식이 틀리면 InvalidResourceException(400)
      */
