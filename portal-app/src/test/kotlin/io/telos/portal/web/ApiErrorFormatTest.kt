@@ -1,11 +1,16 @@
 package io.telos.portal.web
 
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldMatch
+import io.kotest.matchers.string.shouldNotContain
 import io.telos.portal.TestPostgres
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin
@@ -24,6 +29,7 @@ import tools.jackson.databind.json.JsonMapper
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(TestPostgres::class)
+@ExtendWith(OutputCaptureExtension::class)
 class ApiErrorFormatTest {
     @Autowired
     lateinit var mvc: MockMvc
@@ -106,6 +112,16 @@ class ApiErrorFormatTest {
                 with(dev)
                 param("cursor", "!!")
             }.problem(400, "INVALID_PAGE_REQUEST", DELIVERIES_A)
+    }
+
+    @Test
+    fun `보안 거부는 응답과 같은 추적 ID 로 INFO 로그 한 줄을 남긴다, 쿼리 값은 남기지 않는다`(output: CapturedOutput) {
+        val res = mvc.get("/api/me?token=secret-value").andReturn().response
+        val traceId = res.getHeader("X-Trace-Id")!!
+        val lines = output.out.lines().filter { it.contains("보안 거부") && it.contains(traceId) }
+        lines.size shouldBe 1
+        lines[0] shouldContain "status=401 code=UNAUTHENTICATED method=GET path=/api/me"
+        lines[0] shouldNotContain "secret-value"
     }
 
     @Test
