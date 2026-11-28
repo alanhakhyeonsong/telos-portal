@@ -1,6 +1,10 @@
 # telos-portal
 
-Telos 포털 저장소다(BE·FE 모노레포, ADR 0018). 사용자 단일 진입점(design.md §3.11)이다. BE 는 도메인 모듈 다섯 개(provisioner, authz, delivery, runtime, observe)를 실행 모듈 `portal-app` 이 조립하고, FE 는 `frontend/` 다. Management 클러스터에 `https://portal.<도메인>` 으로 배포된다(5-5 P7).
+Telos 포털 저장소다. Telos 사용자의 **단일 진입점**으로, 개발자는 이 포털 하나에서 팀·앱 등록, 빌드 실행과 이력, 배포 상태와 롤백, 실행 중인 Pod·로그, 지표·트레이스·알림을 다룬다. 개발자에게 Jenkins, Argo CD 같은 OSS 도구 계정을 따로 나눠 주지 않고, 포털이 Keycloak 로그인과 Telos 정책으로 권한을 판정한 뒤 도구를 대신 부른다.
+
+> Telos 는 개인 기술 검증을 위한 멀티 클러스터 GitOps 배포 플랫폼이다. 설계 원본은 [`telos-platform`](https://github.com/alanhakhyeonsong/telos-platform) 의 설계서 §3.11 과 [ADR 0018](https://github.com/alanhakhyeonsong/telos-platform/blob/main/docs/adr/0018-portal-stack-and-scm-ports.md) 이다.
+
+BE·FE 모노레포다. BE 는 도메인 모듈 다섯 개(provisioner, authz, delivery, runtime, observe)를 실행 모듈 `portal-app` 이 조립하고(Kotlin, Spring Boot, 헥사고날 Port & Adapter), FE 는 `frontend/` 다(React, TypeScript). Management 클러스터에 배포되고, nhncloud 프로필 주소는 `https://portal.telos-srep.cloud` 다.
 
 ## 문서
 
@@ -48,7 +52,7 @@ flowchart LR
 | `delivery/` | 도메인 모듈. 앱 목록, 빌드, 이미지, 배포 기록(주기 조회·이벤트 수신), 롤백, 저장소 연결, 테넌트 목록, 팀 등록(플랫폼 카탈로그 PR, ADR 0032) |
 | `runtime/` | 도메인 모듈. 앱 네임스페이스의 Deployment·ReplicaSet·Pod·이벤트와 Pod 로그(SSE). 대상 클러스터 조회 전용 SA 로 읽는다 |
 | `observe/` | 도메인 모듈. 지표·로그·트레이스 조회, 배포 전후 비교, Alertmanager 알림 수신·저장 |
-| `provisioner/` | 도메인 모듈. 팀·앱 단위 도구 설정 대조와 적용(5-4). 배포에서는 같은 이미지의 별도 워크로드 `portal-provisioner` 로 돈다 |
+| `provisioner/` | 도메인 모듈. 팀·앱 단위 도구 설정 대조와 적용. 배포에서는 같은 이미지의 별도 워크로드 `portal-provisioner` 로 돈다 |
 | `core/common-web` | API 공통 규약: problem+json(`ApiProblems`), 커서 목록(`CursorPage`), 추적 ID(`TraceIds`) |
 | `core/common-<도구>` | 도구 API 클라이언트(http, openbao, github, harbor, keycloak, kubernetes, git, jenkins, argocd, prometheus, loki, tempo). 레이어 규칙 밖이고, 실측한 API 모양을 계약 시험(WireMock, fabric8 목 서버, 로컬 Git)으로 고정한다 |
 | `core/test-architecture` | 도메인 모듈 공통 ArchUnit 규칙 `HexagonalArchitectureRules` (시험 전용) |
@@ -58,7 +62,7 @@ flowchart LR
 | `http/` | 손으로 API 를 부르는 IntelliJ HTTP Client 파일. 세션 쿠키·CSRF 값은 `http/http-client.private.env.json`(git 제외) |
 | `docs/` | 아키텍처·배포·API 문서 (위 표) |
 
-- 모듈 이름(`provisioner`, `portal-app` 등)은 자리표시다. 이름은 따로 정한다.
+- 모듈 이름(`provisioner`, `portal-app` 등)은 확정 전 자리표시라 바뀔 수 있다.
 - 도메인 모듈은 설정이 있을 때만 켜진다(`@DeliveryEnabled`, `@ProvisionerEnabled` 등). 같은 jar 가 프로필에 따라 다른 조합으로 뜬다. 조건 표는 [backend.md §3.3](docs/architecture/backend.md#33-모듈-활성-조건).
 - 포털 자기 자격 증명은 OpenBao `kv/platform/portal/*` 가 `/secrets` 파일로 들어온다. 프로비저너 도구 자격 증명은 머신 신원 로그인 뒤 OpenBao `kv/platform/provisioner/<역할>` 에서 읽는다.
 
@@ -81,7 +85,7 @@ flowchart LR
 
 ## 배포
 
-포털은 Management 클러스터에 플랫폼 테넌트 `platform` 의 앱으로 배포된다(5-5 P7). 이미지는 둘, 워크로드는 셋이다. 상세는 [docs/architecture/deployment.md](docs/architecture/deployment.md).
+포털은 Management 클러스터에 플랫폼 테넌트 `platform` 의 앱으로 배포된다. 사용자 앱과 같은 파이프라인·GitOps 경로를 쓴다. 이미지는 둘, 워크로드는 셋이다. 상세는 [docs/architecture/deployment.md](docs/architecture/deployment.md).
 
 | 플랫폼 앱 | 이미지 (Dockerfile) | Jenkins Job | 실행 프로필 (nhncloud) |
 |---|---|---|---|
