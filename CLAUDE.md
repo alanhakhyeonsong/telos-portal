@@ -1,6 +1,6 @@
 # CLAUDE.md: telos-portal 작업 규칙
 
-Telos 포털 저장소다(BE·FE 모노레포, ADR 0018). 첫 업무 모듈은 5-4 프로비저너이고, 5-5 에서 포털 MVP(FE 포함)를 더했다. 포털은 Management 클러스터에 `https://portal.<도메인>`(로컬 `portal.telos.internal`)으로 배포된다(5-5 P7). 작업 공간 규칙(`../CLAUDE.md`)을 먼저 따르고, 이 파일은 이 저장소에만 해당하는 규칙을 둔다.
+Telos 포털 저장소다(BE·FE 모노레포, ADR 0018). 첫 도메인 모듈은 5-4 프로비저너이고, 5-5 에서 포털 MVP(FE 포함)를 더했다. 포털은 Management 클러스터에 `https://portal.<도메인>`(로컬 `portal.telos.internal`)으로 배포된다(5-5 P7). 작업 공간 규칙(`../CLAUDE.md`)을 먼저 따르고, 이 파일은 이 저장소에만 해당하는 규칙을 둔다. 구조·배포·API 의 설명은 `docs/`(§9)에 있다: 아키텍처 `docs/architecture/backend.md`, 배포 대상 모듈 `docs/architecture/deployment.md`, API 명세 `docs/api/`.
 
 ## 1. 바꾸기 전에 알아야 할 것
 
@@ -22,18 +22,20 @@ Telos 포털 저장소다(BE·FE 모노레포, ADR 0018). 첫 업무 모듈은 5
 telos-portal/
 ├── build-logic/            # 컨벤션 플러그인 (kotlin, spring-library, architecture, spring-app)
 ├── gradle/libs.versions.toml  # 버전은 여기서만 정한다
-├── core/common-<도구>/      # 도구 API 클라이언트. 업무 모듈을 모른다
-├── core/test-architecture/ # 업무 모듈 공통 ArchUnit 규칙 (시험 전용)
-├── provisioner/            # 업무 모듈: 팀·앱 단위 도구 설정 대조 (5-4)
-├── authz/                  # 업무 모듈: 로그인 신원 해석(/api/me)과 인가, 정책 집행 지점 AccessGuard (5-5)
-├── delivery/               # 업무 모듈: 배포 기록·도구 주기 조회(P4), 앱 목록·빌드·이미지·롤백·저장소 연결·테넌트 목록(P5), 팀 등록(카탈로그 PR·등록 상태, ADR 0032). 도구 클라이언트 설정을 공유해 한 모듈에 둔다
-├── runtime/               # 업무 모듈: 런타임 조회 (5-5 P5d, 대상 클러스터 조회 SA)
-├── observe/               # 업무 모듈: 관측 연계. 알림 수신·저장(Alertmanager 웹훅), 지표·로그·트레이스 조회 (계획 portal-observe-mgmt-delivery)
-├── portal-app/             # 실행 jar. 업무 모듈을 조립한다. Dockerfile(portal-api 이미지)·Jenkinsfile
-└── frontend/               # (5-5 P6) React + TypeScript, Vite. 화면 시험은 Playwright. Dockerfile(portal-web 이미지)·Jenkinsfile
+├── core/common-<도구>/      # 도구 API 클라이언트. 도메인 모듈을 모른다
+├── core/test-architecture/ # 도메인 모듈 공통 ArchUnit 규칙 (시험 전용)
+├── provisioner/            # 도메인 모듈: 팀·앱 단위 도구 설정 대조 (5-4)
+├── authz/                  # 도메인 모듈: 로그인 신원 해석(/api/me)과 인가, 정책 집행 지점 AccessGuard (5-5)
+├── delivery/               # 도메인 모듈: 배포 기록·도구 주기 조회(P4), 앱 목록·빌드·이미지·롤백·저장소 연결·테넌트 목록(P5), 팀 등록(카탈로그 PR·등록 상태, ADR 0032). 도구 클라이언트 설정을 공유해 한 모듈에 둔다
+├── runtime/               # 도메인 모듈: 런타임 조회 (5-5 P5d, 대상 클러스터 조회 SA)
+├── observe/               # 도메인 모듈: 관측 연계. 알림 수신·저장(Alertmanager 웹훅), 지표·로그·트레이스 조회 (계획 portal-observe-mgmt-delivery)
+├── portal-app/             # 실행 jar. 도메인 모듈을 조립한다. Dockerfile(portal-api 이미지)·Jenkinsfile
+├── frontend/               # (5-5 P6) React + TypeScript, Vite. 화면 시험은 Playwright. Dockerfile(portal-web 이미지)·Jenkinsfile
+├── http/                   # IntelliJ HTTP Client 파일 (손으로 API 부르기)
+└── docs/                   # 아키텍처·배포·API 문서 (§9)
 ```
 
-## 3. 패키지 규칙 (업무 모듈)
+## 3. 패키지 규칙 (도메인 모듈)
 
 ```text
 io.telos.portal.<모듈>/
@@ -56,9 +58,9 @@ io.telos.portal.<모듈>/
 - `<기능>` 이름은 나가는 어댑터와 포트가 같게 둔다 (`adapter/registry/harborOut` ↔ `port/outbound/registry`). 기능은 역할(capability) 이름이고 도구 이름이 아니다(ADR 0009).
 - 포트 패키지 바로 아래(`port.inbound`, `port.outbound`)에 클래스를 두지 않는다. 다른 기능의 모델이 필요하면 그 기능 패키지에서 import 한다.
 - 새 기능을 더할 때는 포트, 모델, 어댑터를 같은 기능 이름으로 함께 만든다.
-- 업무 모듈끼리 직접 의존하지 않고 조립 모듈이 잇는다(공유 모듈 authz 는 예외). 한 모듈 OutPort 를 다른 모듈 InPort 로 잇는 어댑터는 `portal-app` 의 `io.telos.portal.bridge` 에 둔다(예: 팀 등록 대조 드라이런 `ProvisionerReconcilePreviewAdapter`).
-- `core/common-<도구>` 는 `io.telos.portal.common.<도구>` 다. 업무 모듈의 포트·도메인을 참조하지 않는다. 업무 모듈 어댑터가 이 클라이언트를 감싼다.
-- 아래는 공통 규칙 `core/test-architecture` 의 `HexagonalArchitectureRules` 가 빌드에서 강제한다. 업무 모듈은 시험 하나(`architecture/ArchitectureTest`)에서 이 클래스를 상속하고 기본 패키지만 넘긴다. 빈 업무 모듈은 만들지 않는다(클래스가 없으면 규칙이 아무것도 검사하지 못한다).
+- 도메인 모듈끼리 직접 의존하지 않고 조립 모듈이 잇는다(공유 모듈 authz 는 예외). 한 모듈 OutPort 를 다른 모듈 InPort 로 잇는 어댑터는 `portal-app` 의 `io.telos.portal.bridge` 에 둔다(예: 팀 등록 대조 드라이런 `ProvisionerReconcilePreviewAdapter`).
+- `core/common-<도구>` 는 `io.telos.portal.common.<도구>` 다. 도메인 모듈의 포트·도메인을 참조하지 않는다. 도메인 모듈 어댑터가 이 클라이언트를 감싼다.
+- 아래는 공통 규칙 `core/test-architecture` 의 `HexagonalArchitectureRules` 가 빌드에서 강제한다. 도메인 모듈은 시험 하나(`architecture/ArchitectureTest`)에서 이 클래스를 상속하고 기본 패키지만 넘긴다. 빈 도메인 모듈은 만들지 않는다(클래스가 없으면 규칙이 아무것도 검사하지 못한다).
   - 레이어 방향은 adapter → application → domain 이다.
   - 이름 규칙은 InPort, OutPort, UseCase 다.
   - 포트는 기능 하위 패키지에 둔다.
@@ -127,17 +129,17 @@ io.telos.portal.<모듈>/
   - InPort·OutPort 는 인터페이스와 메서드마다 KDoc 을 단다: 무엇을 돌려주는지, 없으면 null 인지, 어떤 예외로 실패하는지.
   - InPort 입력이 셋 이상이거나 늘어날 여지가 있으면 `*Command`(상태를 바꾼다)나 `*Query`(조회)로 묶는다. 조회용 뷰는 InPort 패키지의 `*Result` 로 돌려준다. 그 자체가 도메인 결과인 것(`ReconcileReport`, `Decision`)은 그대로 둔다.
 - **인가 (정책 집행)**
-  - 업무 모듈의 사용자 API 는 요청 처리 앞에서 `AccessGuard.require(user, action, trn)`(authz)를 부른다. 판정과 감사 기록은 거기서 끝나고, 다른 팀이면 404 `NOT_FOUND`, 권한이 없으면 403 `ACCESS_DENIED` 로 끝난다(design.md §3.13.4·§3.13.5).
+  - 도메인 모듈의 사용자 API 는 요청 처리 앞에서 `AccessGuard.require(user, action, trn)`(authz)를 부른다. 판정과 감사 기록은 거기서 끝나고, 다른 팀이면 404 `NOT_FOUND`, 권한이 없으면 403 `ACCESS_DENIED` 로 끝난다(design.md §3.13.4·§3.13.5).
   - 경로 변수는 모듈 식별자 VO 로 먼저 검사한 뒤 그 값으로 TRN 을 만든다. 입력 원문을 TRN 에 이어 붙이지 않는다.
   - TRN 은 authz `ResourceNames` 로만 만든다(`app`, `appOrNull`, `managementApp`, `managementIam`, `platform`). 환경 자리는 논리 환경(mgmt, alpha, beta, prod)이고, 경로의 환경(CLUSTER_ID)은 설정 `telos.portal.environments` 대응표로 바꾼다. 대응표에 없으면 404 `ENVIRONMENT_NOT_FOUND` 다(ADR 0031). FE 는 `GET /api/me` 의 `environments` 로 같은 규칙을 쓴다(`lib/authz.ts`).
 - **이름과 로그**
-  - Boolean 이름에 `is` 접두사를 쓰지 않는다(`teamResource`, `branchProtected`). Kotlin `isX` 는 JSON 에서 `x` 로 바뀌어 이름이 둘이 된다. ArchUnit 이 업무 모듈에서 막는다.
+  - Boolean 이름에 `is` 접두사를 쓰지 않는다(`teamResource`, `branchProtected`). Kotlin `isX` 는 JSON 에서 `x` 로 바뀌어 이름이 둘이 된다. ArchUnit 이 도메인 모듈에서 막는다.
   - 로그는 SLF4J 이고 메시지는 `키=값` 이다(`log.warn("감사 기록 실패 requestId={} error={}", ...)`). 문자열 이어 붙이기를 쓰지 않는다. 요청 로그에는 MDC `traceId` 가 붙는다.
   - 루프 안 단건 조회는 피하고, 허용할 때는 이유를 주석으로 남긴다.
 
 ## 5-1. API 응답 규칙 (ADR 0023)
 
-**오류 본문**: 모두 RFC 9457 `application/problem+json` 하나다. 보안 필터, MVC 표준 예외, 업무 모듈 예외, 컨테이너 오류 디스패치(`/error`) 어디서 나든 같다. 하나만 다르다: 로그인하지 않은 브라우저가 `/api` 밖 경로로 오면 Keycloak 로그인으로 302 리다이렉트한다.
+**오류 본문**: 모두 RFC 9457 `application/problem+json` 하나다. 보안 필터, MVC 표준 예외, 도메인 모듈 예외, 컨테이너 오류 디스패치(`/error`) 어디서 나든 같다. 하나만 다르다: 로그인하지 않은 브라우저가 `/api` 밖 경로로 오면 Keycloak 로그인으로 302 리다이렉트한다.
 
 ```json
 {
@@ -153,22 +155,22 @@ io.telos.portal.<모듈>/
 
 - `code` 는 UPPER_SNAKE_CASE 이고 화면은 이것으로 분기한다. `detail` 은 한국어 문장이고 5xx 는 고정 문구다(원문은 로그).
 - `traceId` 는 응답 헤더 `X-Trace-Id`, 로그 MDC 와 같은 값이다(`web/TraceIdFilter`). 성공 응답에도 헤더가 있다. 추적이 켜진 실행에서는 서버 스팬의 OpenTelemetry 트레이스 ID 이고, 들어오는 전파 헤더(`traceparent`, B3)는 `web/PropagationHeaderFilter` 가 가린다(ADR 0023 갱신). 배포 프로필은 로그가 JSON(logstash)이고 트레이스·지표를 OTLP 로 보낸다.
-- 만드는 곳: 업무 모듈은 `adapter/common/web/<모듈>ExceptionHandler` 하나(`@RestControllerAdvice`, `@Order(ApiProblems.MODULE_HANDLER_ORDER)`)가 자기 `DomainException` 을 받아 오류 코드 → 상태를 `when` 으로 빠짐없이 바꾼다. `basePackages` 로 묶지 않는다. 다른 모듈 컨트롤러가 이 모듈 포트를 불러 난 예외도 받아야 하고, 처리기마다 자기 sealed 예외만 잡아 겹치지 않는다. 본문은 `ApiProblems.of(...)`(`core/common-web`)로 만든다.
+- 만드는 곳: 도메인 모듈은 `adapter/common/web/<모듈>ExceptionHandler` 하나(`@RestControllerAdvice`, `@Order(ApiProblems.MODULE_HANDLER_ORDER)`)가 자기 `DomainException` 을 받아 오류 코드 → 상태를 `when` 으로 빠짐없이 바꾼다. `basePackages` 로 묶지 않는다. 다른 모듈 컨트롤러가 이 모듈 포트를 불러 난 예외도 받아야 하고, 처리기마다 자기 sealed 예외만 잡아 겹치지 않는다. 본문은 `ApiProblems.of(...)`(`core/common-web`)로 만든다.
 - 실행 모듈은 `web/PortalProblemHandler`(MVC 표준 예외와 나머지, 5xx 는 ERROR 로그), `web/ApiSecurityProblems`(보안 401·403), `web/PortalErrorController`(MVC 밖 오류: 방화벽 거부 URL, 필터 예외)를 둔다.
 - 컨트롤러에는 `@ExceptionHandler` 를 두지 않는다. 새 오류 코드를 더하면 처리기의 `when` 이 컴파일에서 누락을 알린다.
 
 | 상태 | 언제 | code |
 |---|---|---|
-| 400 | 입력 형식·범위가 틀렸다 | `INVALID_ALERT_PAYLOAD`(알림 웹훅 본문), `INVALID_RESOURCE`, `INVALID_IDENTIFIER`, `INVALID_PAGE_REQUEST`(목록 limit·cursor), `CONNECT_REQUEST_INVALID`(저장소 연결 값), `VALIDATION_FAILED`(팀 등록 입력, 확장 필드 `errors: [{field, message}]`, `ApiProblems.withFieldErrors`), `BAD_REQUEST`(MVC 파라미터 형식) |
+| 400 | 입력 형식·범위가 틀렸다 | `INVALID_ALERT_PAYLOAD`(알림 웹훅 본문), `INVALID_RESOURCE`(authz 경로의 팀 형식 오류 포함), `INVALID_IDENTIFIER`, `INVALID_TIME_RANGE`·`INVALID_FILTER`(관측 조회), `INVALID_PAGE_REQUEST`(목록 limit·cursor), `CONNECT_REQUEST_INVALID`(저장소 연결 값), `VALIDATION_FAILED`(팀 등록 입력, 확장 필드 `errors: [{field, message}]`, `ApiProblems.withFieldErrors`), `BAD_REQUEST`(MVC 파라미터 형식) |
 | 401 | 로그인이 없거나 신원이 불완전하다 | `UNAUTHENTICATED`, `INVALID_IDENTITY` |
 | 403 | 자기 팀 리소스인데 권한이 없다, CSRF 가 틀렸다, 포털 API 밖 경로(로그인한 경우) | `ACCESS_DENIED`, `CSRF_INVALID` |
-| 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5). 다른 팀은 없는 경로와 같은 `NOT_FOUND` 다 | `NOT_FOUND`, `DELIVERY_NOT_FOUND`, `BUILD_NOT_FOUND`, `APP_NOT_FOUND`, `POD_NOT_FOUND`, `ENVIRONMENT_NOT_FOUND`, `CONNECTION_NOT_FOUND`, `TENANT_NOT_FOUND`(팀 등록 상태, 프로비저너는 *) |
+| 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5). 다른 팀은 없는 경로와 같은 `NOT_FOUND` 다 | `NOT_FOUND`, `DELIVERY_NOT_FOUND`, `BUILD_NOT_FOUND`, `APP_NOT_FOUND`, `POD_NOT_FOUND`, `ENVIRONMENT_NOT_FOUND`, `CONNECTION_NOT_FOUND`, `TENANT_NOT_FOUND`(팀 등록 상태, 프로비저너는 *), `PANEL_NOT_FOUND`, `TRACE_NOT_FOUND` |
 | 405·406·415 | 메서드·응답 형식·본문 형식 | HTTP 상태 이름 |
 | 413 | 기계 API 본문이 상한을 넘는다 | `PAYLOAD_TOO_LARGE`(알림 웹훅 256 KiB) |
-| 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `CONCURRENT_UPDATE`, `NO_ROLLBACK_TARGET`, `ROLLBACK_CONFLICT`, `APP_ALREADY_CONNECTED`, `CONNECT_IN_PROGRESS`, `GITOPS_REPOSITORY_MISSING`, `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`*, `RECONCILE_IN_PROGRESS`(다른 대조 적용이 진행 중, 확장 필드 `holder`: `pod:<이름>`·`local:<사용자>`), `TENANT_EXISTS`, `REGISTRATION_IN_PROGRESS`(확장 필드 `pullRequestUrl`), `TENANT_ID_CONFLICT`(확장 필드 `conflictingTenant`), `TENANT_ID_RESERVED` |
+| 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `CONCURRENT_UPDATE`, `NO_ROLLBACK_TARGET`, `ROLLBACK_CONFLICT`, `APP_ALREADY_CONNECTED`, `CONNECT_IN_PROGRESS`, `GITOPS_REPOSITORY_MISSING`, `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`*, `RECONCILE_IN_PROGRESS`(다른 대조 적용이 진행 중. Lease 충돌이면 확장 필드 `holder`: `pod:<이름>`·`local:<사용자>`, 같은 실행 안의 겹침이면 없다), `NOT_DEPLOYED`(배포 전후 비교 대상이 아직 환경에 없음), `TENANT_EXISTS`, `REGISTRATION_IN_PROGRESS`(확장 필드 `pullRequestUrl`), `TENANT_ID_CONFLICT`(확장 필드 `conflictingTenant`), `TENANT_ID_RESERVED` |
 | 422 | 형식은 맞지만 원하는 상태 값이 규칙에 어긋난다 | `SOURCE_REPOSITORY_INVALID`* |
 | 500 | 우리 쪽 오류 | `INTERNAL_ERROR`, `INVALID_POLICY`, `CATALOG_INVALID` |
-| 503 | 기능이 꺼져 있거나 동시 처리 상한이다 | `TOOLS_DISABLED`(도구 연결이 꺼짐), `PROVISIONER_DISABLED`(이 실행에 프로비저너가 없음), `PROVISIONER_UNAVAILABLE`(원격 프로비저너·신원·적용 잠금에 닿지 않음), `TOOLS_BUSY`(로그 스트림 상한), `CATALOG_WRITE_UNAVAILABLE`(포털 App 이 플랫폼 카탈로그 저장소에 없음) |
+| 503 | 기능이 꺼져 있거나 동시 처리 상한이다 | `TOOLS_DISABLED`(도구 연결이 꺼짐), `OBSERVE_DISABLED`(관측 조회가 꺼짐), `PROVISIONER_DISABLED`(이 실행에 프로비저너가 없음), `PROVISIONER_UNAVAILABLE`(원격 프로비저너·신원·적용 잠금에 닿지 않음), `TOOLS_BUSY`(로그 스트림 상한, 관측 백엔드 동시 호출 상한), `CATALOG_WRITE_UNAVAILABLE`(포털 App 이 플랫폼 카탈로그 저장소에 없음) |
 | 502 | 하위 도구 호출 실패. detail 은 역할 이름과 HTTP 상태뿐이다(`ci-engine 호출에 실패했습니다 (HTTP 503)`) | `TOOL_API_FAILED`, `SCM_API_FAILED`(팀 등록의 GitHub 호출, 만든 브랜치는 지운다) |
 
 \* 프로비저너 대조 단계 코드는 지금 관리 API 에서 problem+json 이 아니라 대조 보고서(422)의 `failure.code` 로 나간다. 표의 상태는 같은 코드를 요청 처리 중 바로 던질 때의 매핑이다. 팀 관리자 앱 대조 `POST /api/teams/{team}/apps/{app}/reconcile`(5-5 P5f)은 실패 단계 코드를 이 표대로 problem+json 으로 준다. 운영 대조 `POST /api/platform/.../reconcile`(5-5 P5g)은 관리 API 와 같이 대조 보고서(실패 있으면 422)를 준다.
@@ -183,13 +185,13 @@ io.telos.portal.<모듈>/
 
 **목록**
 - 커서 방식 `{ "items": [...], "nextCursor": "<불투명 문자열>" }`. 마지막 쪽이면 `nextCursor` 가 null 이다.
-- 요청은 `?limit=&cursor=`. `limit` 기본 20, 최대 100, 범위 밖은 400. 커서는 서버만 해석하고 화면은 그대로 돌려보낸다. 정렬은 API 마다 하나로 고정하고 KDoc 에 적는다.
+- 요청은 `?limit=&cursor=`. `limit` 기본 20, 최대 100, 범위 밖은 400(관측 로그 검색·트레이스 목록은 예외, `docs/api/observe.md`). 커서는 서버만 해석하고 화면은 그대로 돌려보낸다. 정렬은 API 마다 하나로 고정하고 KDoc 에 적는다.
 - 공통 타입은 `core/common-web` 의 `CursorPage`(응답), `PageRequests.limit`(limit 규칙), `Cursors`(커서 바깥 표현)다. 모듈은 정렬 키 값만 정하고(예: `DeliveryCursorCodec`) 규칙 위반은 공통 처리기가 400 `INVALID_PAGE_REQUEST` 로 답한다.
 - 목록은 하나 더 읽어 다음 쪽을 판정한다. 전체 개수는 세지 않는다.
 
-**기계 API (`/hooks` 아래, 5-5 P4)**: 도구 이벤트 수신이다. 출처는 `ci-engine`(Jenkins Controller, `/hooks/delivery/ci-engine`), `gitops-cd`(Argo CD notifications, `/hooks/delivery/gitops-cd`), `alerting`(Alertmanager, `/hooks/observe/alertmanager`)이다. 알림은 상태를 저장한다(fingerprint + startsAt 멱등 upsert, 30일). 출처마다 따로인 토큰(`web/HookTokenFilter`)으로 인증하고 세션·CSRF 가 없다. 출처는 자기 경로만 부를 수 있다(다른 출처 토큰은 403). 성공은 204 이고 본문이 없다. 이벤트 본문의 상태는 쓰지 않고 대상만 다시 계산해 도구를 조회한다(design.md §3.11.3). 오류는 같은 problem+json 이다.
+**기계 API (`/hooks` 아래, 5-5 P4)**: 도구 이벤트 수신이다. 출처는 `ci-engine`(Jenkins Controller, `/hooks/delivery/ci-engine`), `gitops-cd`(Argo CD notifications, `/hooks/delivery/gitops-cd`), `alerting`(Alertmanager, `/hooks/observe/alertmanager`)이다. 알림은 상태를 저장한다(fingerprint + startsAt 멱등 upsert, 30일). 출처마다 따로인 토큰(`web/HookTokenFilter`)으로 인증하고 세션·CSRF 가 없다. 토큰이 없거나 틀리면 401, 출처는 자기 경로만 부를 수 있다(다른 출처 토큰·정해지지 않은 `/hooks/**` 경로는 403). 성공은 204 이고 본문이 없다. 이벤트 본문의 상태는 쓰지 않고 대상만 다시 계산해 도구를 조회한다(design.md §3.11.3). 오류는 같은 problem+json 이다.
 
-**스트림 (SSE)**: 로그는 `text/event-stream` 이다. 이벤트 이름으로 나누고 본문은 JSON 이다(줄바꿈이 SSE 프레임을 깨지 않게). `id` 는 다음 위치라 화면은 `Last-Event-ID` 로 이어 받는다. 끝은 `end` 이벤트(`reason`, `next`)다. 오류(없음, 권한, 도구 실패)는 스트림을 열기 전에 problem+json 으로 답한다.
+**스트림 (SSE)**: 로그는 `text/event-stream` 이다. 이벤트 이름으로 나누고 본문은 JSON 이다(줄바꿈이 SSE 프레임을 깨지 않게). 빌드 로그는 `id` 가 다음 위치라 화면은 `Last-Event-ID` 로 이어 받고, 끝은 `end` 이벤트(`reason`, `next`)다. Pod 로그는 `id`·이어 받기가 없고 `end` 에 `reason` 만 있다. 오류(없음, 권한, 도구 실패)는 스트림을 열기 전에 problem+json 으로 답한다.
 
 **예외**: 프로비저너 관리 API(`/internal/provisioner`)의 대조 실패는 422 + 대조 보고서 본문이다(작업 보고서). 요청 오류는 problem+json 이다. 로컬 실행(`make provision`)은 인증이 없고, 클러스터 안 프로비저너는 portal-api SA 토큰(audience `telos-provisioner`)을 TokenReview 로 확인한 호출만 받는다(그 밖 401, 확인 실패 503 `PROVISIONER_UNAVAILABLE`). 요청자는 헤더 `X-Telos-Requested-By`·`X-Telos-Request-Id` 로 받아 감사 로그에 남긴다.
 
@@ -201,7 +203,7 @@ io.telos.portal.<모듈>/
 - 브라우저는 토큰을 갖지 않는다. `portal-api` 가 BFF 로 OIDC 로그인을 맡고 HttpOnly 세션 쿠키만 준다. 상태를 바꾸는 요청에는 CSRF 토큰을 붙인다. 도구 계정·토큰도 브라우저에 내려보내지 않는다(design.md §3.11.5).
 - BE·FE 는 배포 단위가 따로다. FE 가 쓰는 API 를 BE 가 먼저 깨지 않는다(추가는 자유, 제거·의미 변경은 FE 가 옮긴 뒤).
 - 다른 팀 리소스는 404, 자기 팀 리소스에서 권한이 없으면 403 이다. 화면은 둘을 다르게 다룬다(design.md §3.13.5).
-- 실행 모듈 프로필: `portal-mgmt` 는 Management 배포(위 §1), `local` 은 프로비저너만(DB·세션 자동 설정 끔, 관리 API 외 거부, 프로필 그룹으로 `provisioner` 를 함께 켠다), `portal-dev-<프로필>`(`portal-dev-local`, `portal-dev-nhncloud`)은 BFF 로컬 개발이고 공통 값 `portal-local` 과 `provisioner-<프로필>` 을 묶는다(2026-11-25), `provisioner` 는 프로비저너 공통 도구 설정(`portal-dev-<프로필>,provisioner` 로 BFF 와 함께 켤 수 있다. 이때 인증 없는 관리 API 는 닫힌다), `provisioner-<프로필>`(`local`, `nhncloud`)은 클러스터·대조 설정이다(`make provision` 은 `local,provisioner-$TELOS_PROFILE`, N6 계약). 포털 DB 스키마는 `portal-app` 의 Flyway(`db/migration`)가 소유한다.
+- 실행 모듈 프로필: `portal-<Management id>`(`portal-mgmt-kr1`, 로컬 `portal-mgmt`, 그룹 `portal-deploy`)는 portal-api 배포, `provisioner-deploy-<Management id>` 는 portal-provisioner 배포(위 §1), `local` 은 프로비저너만(DB·세션 자동 설정 끔, 관리 API 외 거부, 프로필 그룹으로 `provisioner` 를 함께 켠다), `portal-dev-<프로필>`(`portal-dev-local`, `portal-dev-nhncloud`)은 BFF 로컬 개발이고 공통 값 `portal-local` 과 `provisioner-<프로필>` 을 묶는다(2026-11-25), `provisioner` 는 프로비저너 공통 도구 설정(`portal-dev-<프로필>,provisioner` 로 BFF 와 함께 켤 수 있다. 이때 인증 없는 관리 API 는 닫힌다), `provisioner-<프로필>`(`local`, `nhncloud`)은 클러스터·대조 설정이다(`make provision` 은 `local,provisioner-$TELOS_PROFILE`, N6 계약). 포털 DB 스키마는 `portal-app` 의 Flyway(`db/migration`)가 소유한다.
 
 **구조와 규칙 (P6)**
 
@@ -233,20 +235,19 @@ io.telos.portal.<모듈>/
 ./gradlew ktlintFormat             # 코드 스타일 맞추기
 ./gradlew :provisioner:liveTest    # 로컬 프로필 읽기 스모크 (@Tag("live"))
 
-# 대조 단계·어댑터를 바꿨으면 실제 환경에서 확인한다 (telos-platform 에서)
-cd ../telos-platform && source profiles/local/env.sh
+# 대조 단계·어댑터를 바꿨으면 실제 환경에서 확인한다 (telos-platform 에서, 대상 프로필은 nhncloud)
+cd ../telos-platform && source profiles/nhncloud/env.sh
 make provisioner-login             # 머신 신원 준비
 make provision                     # 드라이런 (기본)
 make provision DRY_RUN=false       # 적용
 make verify-provisioner            # 등록, 멱등, 빌드·배포, 테넌트 간 거부
-make portal-dev                    # BFF 로컬 개발 실행 (127.0.0.1:18080, 프로필 portal-dev-<프로필>, Ctrl-C 로 끝낸다. nhncloud 는 PROFILE=nhncloud)
-make portal-dev WEB=true           # FE 개발 서버(127.0.0.1:18080)와 BFF(18081)를 함께 (Vite 가 /api·로그인 경로를 넘긴다)
+make portal-dev                    # BFF 로컬 개발 실행 (127.0.0.1:18080, 프로필 portal-dev-<프로필>, Ctrl-C 로 끝낸다. nhncloud 는 PROFILE=nhncloud)make portal-dev WEB=true           # FE 개발 서버(127.0.0.1:18080)와 BFF(18081)를 함께 (Vite 가 /api·로그인 경로를 넘긴다)
 make portal-dev PROVISIONER=true   # 대조 실행(운영·팀 관리자 앱 대조)까지 켠다
 
 # 배포 (5-5 P7): 이 저장소 main push 뒤 Jenkins Job platform/portal-api·platform/portal-web 을 실행한다.
-# 게시 단계가 telos-gitops-platform 에 이미지 digest 를 커밋하고 Argo CD 가 mgmt 에 배포한다. 확인:
-kubectl --context telos-local-mgmt -n telos-argocd get application platform-portal-api-mgmt platform-portal-web-mgmt
-curl --cacert ~/.telos/local/pki/ca.crt -s -o /dev/null -w '%{http_code}\n' https://portal.telos.internal/api/me   # 401
+# 게시 단계가 telos-gitops-platform 에 이미지 digest 를 커밋하고(portal-api 빌드는 portal-provisioner 에도 같은 digest) Argo CD 가 Management 에 배포한다. 확인:
+kubectl --context telos-nhncloud-mgmt-kr1 -n telos-argocd get application platform-portal-api-mgmt-kr1 platform-portal-provisioner-mgmt-kr1 platform-portal-web-mgmt-kr1
+curl -s -o /dev/null -w '%{http_code}\n' "https://portal.$TELOS_DOMAIN/api/me"   # 401
 
 # 이미지 (5-5 P7). 파이프라인과 같은 컨텍스트로 로컬에서 확인할 때
 ./gradlew :portal-app:bootJar && docker build -t telos-local/portal-api:dev portal-app
@@ -261,7 +262,7 @@ npm run api:sync                   # BE OpenAPI 문서 → openapi/ 사본, src/
 ```
 
 - 단계·어댑터를 바꾼 뒤에는 드라이런 결과를 먼저 보고, 적용 뒤 두 번째 실행 변경 0을 확인한다.
-- 클러스터 명령은 `--context telos-local-<id>` 를 명시한다. `kubectl config use-context` 를 쓰지 않는다.
+- 클러스터 명령은 `--context telos-<프로필>-<id>`(nhncloud: `telos-nhncloud-mgmt-kr1`, `telos-nhncloud-alpha-kr1`)를 명시한다. `kubectl config use-context` 를 쓰지 않는다. 2026-11-25 부터 local(k3d) 은 진행하지 않는다.
 - JDK 25(Gradle 툴체인, 로컬은 macOS `java_home -v 25` 로 찾는다), Gradle wrapper(배포판 SHA-256 고정), Spring Boot 4.1, Kotlin 2.3. 버전은 `gradle/libs.versions.toml` 에서만 바꾼다.
 - 웹 스택은 Spring MVC + 가상 스레드(`spring.threads.virtual.enabled`)다. 도구 호출을 병렬로 할 때는 도구별 동시 상한과 타임아웃을 둔다. WebFlux 로 바꾸지 않는다(design.md §3.11.5, 5-5 결정).
 
@@ -289,3 +290,17 @@ npm run api:sync                   # BE OpenAPI 문서 → openapi/ 사본, src/
 - 한국어로 쓴다. 본문과 주석에 em-dash 를 쓰지 않는다. KDoc 에 왜 이렇게 했는지(설계서 절, ADR 번호)를 남긴다.
 - 커밋과 push 는 사용자가 요청할 때만 한다. 커밋 전에 `git config --show-origin user.email` 로 작성자를 확인하고, 회사 메일이면 커밋하지 않는다.
 - 커밋 메시지는 한국어, `<type>: <요약>` 형식이다 (예: `feat: ...`, `refactor: ...`). 기능 변경과 구조 변경(리팩터링)은 커밋을 나눈다.
+
+## 9. 저장소 문서 (`docs/`)
+
+| 경로 | 내용 | 고칠 때 |
+|---|---|---|
+| `docs/architecture/backend.md` | BE 아키텍처: 모듈, 레이어, 모듈 활성 조건, 보안 체인, 요청·로그인 시퀀스, 도구 연계, DB, 백그라운드 작업 | 모듈·활성 조건·필터·스케줄러·마이그레이션을 더하거나 바꿀 때 |
+| `docs/architecture/deployment.md` | 배포 대상 모듈: 이미지 둘, 워크로드 셋(`portal-api`, `portal-provisioner`, `portal-web`), 워크로드별 활성 모듈, 프로필, 롤백 | Dockerfile·Jenkinsfile·배포 프로필·`telos-gitops-platform` 앱을 바꿀 때 |
+| `docs/api/README.md` | API 공통 규약, 오류 코드 전체 표, 엔드포인트 목록 | 오류 코드·공통 규약·엔드포인트를 더하거나 바꿀 때 |
+| `docs/api/<모듈>.md` | 모듈별 API 명세(인가 액션·TRN, 요청·응답 필드와 예시, 오류, 시퀀스) | 그 모듈의 컨트롤러·`*Requests`·`*Responses`·오류 매핑을 바꿀 때 |
+
+- 근거는 코드다. 문서는 코드에서 확인한 것만 쓰고, 확인 못 한 것은 `(코드 미확인)` 으로 둔다. 설계 결정 자체는 `telos-platform/docs/design.md`·ADR 에 두고 여기서는 링크한다.
+- API 를 바꾸는 변경은 같은 커밋에서 `docs/api/` 를 함께 고친다. OpenAPI 사본(`frontend/openapi/portal-api.json`)과 FE 타입도 §6 순서로 갱신한다.
+- 이 파일의 §5-1 오류 코드 표와 `docs/api/README.md` 오류 코드 표는 같은 내용이다. 하나를 고치면 다른 쪽도 고친다.
+- 문서 형식은 작업 공간 규칙을 따른다: 한국어, Mermaid 라벨은 큰따옴표, em-dash 금지(`grep "—"`), JSON 예시에 비밀값·실제 자격 증명 금지.

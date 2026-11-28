@@ -1,0 +1,1128 @@
+# delivery API
+
+앱 목록, 빌드, 이미지, 배포 기록, 롤백, 저장소 연결, 운영 > 테넌트(팀 등록)를 맡는 도메인 모듈이다. 컨트롤러는 `telos.portal.delivery.enabled=true` 일 때 켜진다(`@DeliveryEnabled`). 도구(Jenkins, Argo CD, Harbor, GitHub)를 부르는 유스케이스는 `telos.portal.delivery.poll.enabled=true` 일 때만 빈이 생긴다(`@DeliveryPollEnabled`). 이 설정이 꺼져 있으면 컨트롤러가 `ObjectProvider.ifAvailable` 로 포트를 찾지 못해 503 `TOOLS_DISABLED` 로 답한다. 배포 기록 조회(`/deliveries`)만 예외로, DB 만 읽어 `@DeliveryEnabled` 로 동작한다. 소스는 `delivery/src/main/kotlin/io/telos/portal/delivery/` 다.
+
+도구 이벤트 수신(`/hooks/delivery/ci-engine`, `/hooks/delivery/gitops-cd`)은 이 문서에서 다루지 않는다: [도구 이벤트 수신](hooks.md).
+
+공통 규약(problem+json 오류 본문, 커서 목록, SSE, 인증, CSRF, traceId)은 [공통 규약](README.md#오류-본문)을 따른다. 아래 오류 표에는 이 모듈과 이 엔드포인트에 고유한 것만 적는다. 모든 사용자 엔드포인트에 공통인 것은 다음과 같다.
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 401 | `UNAUTHENTICATED`, `INVALID_IDENTITY` | 로그인이 없거나 신원이 불완전하다 |
+| 403 | `ACCESS_DENIED` | 자기 팀 리소스인데 그 액션 권한이 없다(`AccessGuard.require`) |
+| 403 | `CSRF_INVALID` | POST 의 CSRF 토큰이 틀렸다 |
+| 404 | `NOT_FOUND` | 다른 팀 리소스다(존재를 알리지 않는다) |
+| 400 | `INVALID_IDENTIFIER` | 경로 변수(팀, 앱, 환경, 커밋 SHA)가 식별자 규칙에 맞지 않는다. 인가 판정보다 먼저 검사한다 |
+
+## 엔드포인트 요약
+
+| 메서드 | 경로 | 액션(TRN) | 성공 | 설명 |
+|---|---|---|---|---|
+| GET | `/api/apps` | `deploy:Read` (`app`, 환경마다) | 200 | 앱 목록 |
+| GET | `/api/teams/{team}/apps/{app}/builds` | `build:Read` (`managementApp`) | 200 | 최근 빌드 |
+| POST | `/api/teams/{team}/apps/{app}/builds` | `build:Run` (`managementApp`) | 202 | 빌드 실행 |
+| GET | `/api/teams/{team}/apps/{app}/builds/queue/{queueId}` | `build:Read` (`managementApp`) | 200 | 실행 큐 상태 |
+| POST | `/api/teams/{team}/apps/{app}/builds/{number}/stop` | `build:Cancel` (`managementApp`) | 202 | 빌드 중단 |
+| GET | `/api/teams/{team}/apps/{app}/builds/{number}/log` | `build:Read` (`managementApp`) | 200 SSE | 빌드 로그 스트림 |
+| GET | `/api/teams/{team}/apps/{app}/images` | `image:Read` (`managementApp`) | 200 | 이미지 목록 |
+| GET | `/api/teams/{team}/apps/{app}/environments/{environment}/deliveries` | `deploy:Read` (`app`) | 200 | 배포 기록 목록 |
+| GET | `/api/teams/{team}/apps/{app}/environments/{environment}/deliveries/{commitSha}` | `deploy:Read` (`app`) | 200 | 배포 기록 하나 |
+| POST | `/api/teams/{team}/apps/{app}/environments/{environment}/rollback` | `deploy:Rollback` (`app`) | 202 | 롤백 |
+| POST | `/api/teams/{team}/apps` | `repo:Connect` (`managementApp`) | 202 | 저장소 연결 요청 |
+| GET | `/api/teams/{team}/apps/{app}/connection` | `repo:Read` (`managementApp`) | 200 | 저장소 연결 상태 |
+| GET | `/api/platform/tenants` | `platform:Read` (`platform("tenants")`) | 200 | 테넌트 목록 |
+| GET | `/api/platform/tenant-registration/options` | `platform:Read` (`platform("tenants")`) | 200 | 팀 등록 폼 선택지 |
+| POST | `/api/platform/tenants` | `platform:RegisterTenant` (`platform("tenants")`) | 201 | 팀 등록(카탈로그 PR) |
+| GET | `/api/platform/tenants/{tenant}/registration` | `platform:Read` (`platform("tenants")`) | 200 | 팀 등록 상태 |
+
+TRN 은 authz `ResourceNames` 로만 만든다.
+
+| 함수 | TRN | 쓰는 곳 |
+|---|---|---|
+| `app(environment, team, app)` | `trn:telos:<논리 환경>:<team>:app/<app>` | 배포 기록, 롤백. 경로의 CLUSTER_ID 를 `telos.portal.environments` 대응표로 논리 환경(alpha, beta, prod)으로 바꾼다. 대응표에 없으면 404 `ENVIRONMENT_NOT_FOUND` |
+| `appOrNull(...)` | 위와 같다 | 앱 목록. 대응표에 없는 환경은 null 이라 목록에서 빠진다 |
+| `managementApp(team, app)` | `trn:telos:mgmt:<team>:app/<app>` | 빌드, 이미지, 저장소 연결 |
+| `platform("tenants")` | `trn:telos:mgmt:*:platform/tenants` | 운영 > 테넌트. 플랫폼 바인딩에서만 열린다 |
+
+식별자 규칙(`domain/model/Identifiers.kt`):
+
+| 값 | 규칙 |
+|---|---|
+| 팀(`team`, `tenant`), 앱(`app`), 환경(`environment`) | RFC 1123 라벨 `^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$` |
+| 커밋 SHA | `^[0-9a-f]{40}$` |
+| 빌드 번호, 큐 ID | 양의 정수. 0 이하면 400 `INVALID_IDENTIFIER`("번호 형식이 아닙니다"), 숫자가 아니면 MVC 400 `BAD_REQUEST` |
+
+## 앱 목록
+
+`GET /api/apps`
+
+- 인가: 판정 실패로 요청을 거부하지 않는다. 앱마다 환경별로 `deploy:Read` 를 `appOrNull(environment, team, app)` 에 판정(`AccessGuard.allowed`, 감사 기록에 남는다)해 보이는 환경만 담는다. 보이는 환경이 하나도 없는 앱은 빠진다.
+- 범위: 플랫폼 역할이 없으면 사용자 팀(`principal.teams`)만, 있으면 모든 팀이다.
+- 원본: Argo CD(gitops-cd) 의 테넌트 Application 전체다(`ListAppsUseCase`). 테넌트 저장소는 읽지 않는다.
+- 쿼리:
+
+| 이름 | 타입 | 규칙 | 기본값 |
+|---|---|---|---|
+| `limit` | integer | 1~100 | 20 |
+| `cursor` | string | 앞 쪽의 `nextCursor`. 안은 (팀, 앱) | 없음 |
+
+- 정렬: 팀, 앱 이름 오름차순. `environments` 는 환경 이름 오름차순.
+- 요청 본문: 없음
+- 응답: 200, `{ items, nextCursor }`
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `items[].tenant` | string | 아니오 | 팀 ID |
+| `items[].app` | string | 아니오 | 앱 이름 |
+| `items[].environments[].environment` | string | 아니오 | 환경(CLUSTER_ID) |
+| `items[].environments[].syncStatus` | string | 아니오 | `SYNCED`, `OUT_OF_SYNC`, `UNKNOWN` |
+| `items[].environments[].healthStatus` | string | 아니오 | `HEALTHY`, `PROGRESSING`, `DEGRADED`, `SUSPENDED`, `MISSING`, `UNKNOWN` |
+| `items[].environments[].deployEnv` | boolean | 아니오 | 테넌트의 CI 배포 환경이면 true. 롤백이 즉시 커밋이고, 아니면 PR 이다. `app.yaml` 의 `autoDeploy` 와는 다른 값이다 |
+| `items[].environments[].awaitingFirstDeploy` | boolean | 아니오 | Argo CD 가 아직 한 번도 동기화하지 못했다(동기화 리비전 없음). 배포 기록과 롤백 대상이 없다 |
+| `nextCursor` | string | 예 | 마지막 쪽이면 null |
+
+```json
+{
+  "items": [
+    {
+      "tenant": "team-sample",
+      "app": "hello",
+      "environments": [
+        {
+          "environment": "alpha-kr1",
+          "syncStatus": "SYNCED",
+          "healthStatus": "HEALTHY",
+          "deployEnv": true,
+          "awaitingFirstDeploy": false
+        }
+      ]
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 400 | `INVALID_PAGE_REQUEST` | `limit` 범위 밖, `cursor` 형식 오류 |
+| 503 | `TOOLS_DISABLED` | 도구 연결(주기 조회 설정)이 꺼져 있다. 판정보다 먼저 검사한다 |
+| 500 | `INTERNAL_ERROR` | Argo CD 호출 실패. `ListAppsUseCase` 는 `ToolApiException` 을 `TOOL_API_FAILED` 로 바꾸지 않고, portal-app 에도 이 예외 전용 처리기가 없어 `PortalProblemHandler` 의 나머지 처리(`@ExceptionHandler(Exception)`)로 간다. `ToolApiException` 은 `core/common-http` 의 예외라 모듈 처리기가 잡지 않는다 |
+
+## 빌드
+
+빌드는 Management 의 Jenkins(ci-engine) 에서 돈다. Job 경로는 `<tenant>/<app>/<CI 브랜치>` 다(`JenkinsCiControlAdapter`, 브랜치는 설정 `ciBranch`). Jenkins 호출 실패는 모두 502 `TOOL_API_FAILED`(`ci-engine 호출에 실패했습니다 (HTTP <상태>)`)다. 모든 빌드 엔드포인트에서 도구 연결이 꺼져 있으면 판정 뒤 503 `TOOLS_DISABLED` 다.
+
+### 최근 빌드
+
+`GET /api/teams/{team}/apps/{app}/builds`
+
+- 인가: 액션 `build:Read`, TRN `trn:telos:mgmt:<team>:app/<app>` (`managementApp`)
+- 경로 변수·쿼리:
+
+| 이름 | 타입 | 규칙 | 기본값 |
+|---|---|---|---|
+| `team` | string | RFC 1123 라벨 | |
+| `app` | string | RFC 1123 라벨 | |
+| `limit` | integer | 1~100 | 20 |
+
+- 정렬: 최신 빌드부터. Jenkins 가 남긴 범위(최근 30개)뿐이라 `nextCursor` 는 늘 null 이고 `cursor` 쿼리는 받지 않는다.
+- 요청 본문: 없음
+- 응답: 200
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `items[].number` | integer | 아니오 | 빌드 번호 |
+| `items[].sourceSha` | string | 아니오 | 소스 커밋 SHA |
+| `items[].result` | string | 예 | `SUCCESS`, `FAILURE`, `ABORTED`. 진행 중이면 null |
+| `items[].startedAt` | string(ISO-8601) | 아니오 | |
+| `items[].finishedAt` | string(ISO-8601) | 예 | 진행 중이면 null |
+| `nextCursor` | string | 예 | 늘 null |
+
+```json
+{
+  "items": [
+    {
+      "number": 12,
+      "sourceSha": "3f2c1a9e8b7d6c5f4a3b2c1d0e9f8a7b6c5d4e3f",
+      "result": "SUCCESS",
+      "startedAt": "2026-11-28T03:10:00Z",
+      "finishedAt": "2026-11-28T03:14:21Z"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 400 | `INVALID_PAGE_REQUEST` | `limit` 범위 밖 |
+| 502 | `TOOL_API_FAILED` | Jenkins 호출 실패 |
+| 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다 |
+
+Job 이 없으면 빈 목록이다(`JenkinsClient.recentBuilds` 가 null, `JenkinsCiBuildAdapter` 가 빈 목록으로 바꾼다).
+
+### 빌드 실행
+
+`POST /api/teams/{team}/apps/{app}/builds`
+
+- 인가: 액션 `build:Run`, TRN `managementApp`
+- 동작: Jenkins `buildWithParameters` 로 파라미터 기본값 실행을 건다. 비동기 접수다.
+- 요청 본문: 없음
+- 응답: 202, 헤더 `Location: <현재 요청 URI>/queue/{queueId}`
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `queueId` | integer | 아니오 | Jenkins 전체 큐 번호 |
+
+```json
+{ "queueId": 4821 }
+```
+
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 404 | `BUILD_NOT_FOUND` | 그 앱의 CI Job 이 없다(큐 ID 를 받지 못했다) |
+| 502 | `TOOL_API_FAILED` | Jenkins 호출 실패 |
+| 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다 |
+
+```mermaid
+sequenceDiagram
+    participant B as "Browser(FE)"
+    participant A as "portal-api BuildController"
+    participant G as "AccessGuard"
+    participant U as "BuildUseCase"
+    participant J as "Jenkins (ci-engine)"
+
+    B->>A: POST /api/teams/{team}/apps/{app}/builds
+    A->>A: TenantId, AppName 검사 (400 INVALID_IDENTIFIER)
+    A->>G: require(build:Run, trn:telos:mgmt:team:app/app)
+    G-->>A: 허용 (아니면 403 또는 404)
+    A->>U: run(AppKey)
+    U->>J: buildWithParameters (job tenant/app/ciBranch)
+    J-->>U: 큐 ID (없으면 null)
+    U-->>A: queueId (null 이면 404 BUILD_NOT_FOUND)
+    A-->>B: 202 Location .../builds/queue/{queueId}
+    loop "화면이 상태를 볼 때"
+        B->>A: GET .../builds/queue/{queueId}
+        A->>U: queue(AppKey, queueId)
+        U->>J: 큐 항목 조회
+        J-->>U: cancelled, executable.number
+        U-->>A: WAITING, STARTED(buildNumber), CANCELLED
+        A-->>B: 200
+    end
+```
+
+### 실행 큐 상태
+
+`GET /api/teams/{team}/apps/{app}/builds/queue/{queueId}`
+
+- 인가: 액션 `build:Read`, TRN `managementApp`
+- 경로 변수: `queueId` integer, 양수
+- 동작: Jenkins 큐 항목의 Job 주소가 이 앱의 Job 경로로 끝날 때만 그 앱의 것으로 본다. 다른 앱의 큐 번호면 404 다.
+- 요청 본문: 없음
+- 응답: 200
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `state` | string | 아니오 | `WAITING`(대기), `STARTED`(빌드 시작), `CANCELLED`(취소) |
+| `buildNumber` | integer | 예 | `STARTED` 일 때만 값이 있다 |
+
+```json
+{ "state": "STARTED", "buildNumber": 13 }
+```
+
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 400 | `INVALID_IDENTIFIER` | `queueId` 가 0 이하 |
+| 404 | `BUILD_NOT_FOUND` | 큐 항목이 없거나(만료 포함) 이 앱의 것이 아니다 |
+| 502 | `TOOL_API_FAILED` | Jenkins 호출 실패 |
+
+### 빌드 중단
+
+`POST /api/teams/{team}/apps/{app}/builds/{number}/stop`
+
+- 인가: 액션 `build:Cancel`, TRN `managementApp`
+- 동작: 중단 요청만 받는다. 이미 끝난 빌드도 Jenkins 가 받으면 202 다.
+- 요청 본문: 없음
+- 응답: 202, 본문 없음
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 400 | `INVALID_IDENTIFIER` | `number` 가 0 이하 |
+| 404 | `BUILD_NOT_FOUND` | Job 이나 빌드가 없다 |
+| 502 | `TOOL_API_FAILED` | Jenkins 호출 실패 |
+
+### 빌드 로그 (SSE)
+
+`GET /api/teams/{team}/apps/{app}/builds/{number}/log`
+
+- 인가: 액션 `build:Read`, TRN `managementApp`
+- 응답 형식: `text/event-stream` (SSE 다. `BuildLogStreamer`)
+- 요청 헤더:
+
+| 이름 | 규칙 | 기본값 |
+|---|---|---|
+| `Last-Event-ID` | 이어 받을 위치(0 이상 정수). 숫자가 아니거나 음수면 0 으로 본다 | 0 |
+
+- 동작: 첫 조각은 요청 스레드에서 읽는다. 빌드가 없거나 Jenkins 가 실패하면 스트림을 열기 전에 problem+json 으로 답한다. 그 뒤로는 가상 스레드가 1초마다 Jenkins `progressiveText` 를 이어 읽어 보낸다. Jenkins 콘솔 주석(`ESC[8mha:...ESC[0m`)은 뺀다. 로그는 저장하지 않는다.
+- 상한:
+
+| 항목 | 값 | 닿으면 |
+|---|---|---|
+| 동시 스트림 | 20 | 503 `TOOLS_BUSY` (스트림을 열지 않는다) |
+| 스트림 하나가 보낸 양 | 4 Mi (보낸 `text` 의 문자 수 합) | `end` 이벤트 `reason: BYTE_LIMIT` |
+| 스트림 하나의 시간 | 15분 | `end` 이벤트 `reason: TIME_LIMIT` |
+
+- 이벤트:
+
+| 이벤트 | `id` | `data` (JSON) | 설명 |
+|---|---|---|---|
+| `log` | 다음 위치 | `{ "text": string }` | 로그 조각. 빈 조각은 보내지 않는다 |
+| `end` | 없음 | `{ "reason": string, "next": integer }` | `reason` 은 `COMPLETED`(빌드 끝남), `BYTE_LIMIT`, `TIME_LIMIT`. 상한으로 끝나면 `next` 를 `Last-Event-ID` 로 다시 연결한다 |
+
+```
+event: log
+id: 2048
+data: {"text":"[Pipeline] stage\n[Pipeline] { (build)\n"}
+
+event: end
+data: {"reason":"COMPLETED","next":10240}
+```
+
+- 오류(스트림을 열기 전):
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 400 | `INVALID_IDENTIFIER` | `number` 가 0 이하 |
+| 404 | `BUILD_NOT_FOUND` | Job 이나 빌드가 없다 |
+| 502 | `TOOL_API_FAILED` | Jenkins 호출 실패 |
+| 503 | `TOOLS_BUSY` | 동시 스트림 20개에 닿았다 |
+| 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다 |
+
+스트림 중간에 Jenkins 호출이 실패하면 `SseEmitter.completeWithError` 로 닫는다. 이때 화면이 받는 마지막 프레임 모양은 (코드 미확인).
+
+## 이미지
+
+`GET /api/teams/{team}/apps/{app}/images`
+
+- 인가: 액션 `image:Read`, TRN `trn:telos:mgmt:<team>:app/<app>` (`managementApp`). 레지스트리 robot 은 모든 팀 프로젝트를 읽을 수 있어 팀 범위는 이 판정이 막는다.
+- 원본: Harbor(container-registry) 프로젝트 `<team>` 의 저장소 `<app>` 아티팩트. 프로젝트나 저장소가 없으면 빈 목록이다.
+- 쿼리:
+
+| 이름 | 타입 | 규칙 | 기본값 |
+|---|---|---|---|
+| `limit` | integer | 1~100. `cursor` 가 있으면 무시하고 커서 안의 쪽 크기를 쓴다 | 20 |
+| `cursor` | string | 앞 쪽의 `nextCursor`. 안은 (Harbor 쪽 번호, 쪽 크기) | 없음(1쪽) |
+
+- 정렬: push 시각 내림차순
+- 요청 본문: 없음
+- 응답: 200
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `items[].digest` | string | 아니오 | `sha256:<64자>`. 배포 기준 값이다(ADR 0013) |
+| `items[].tags` | array<string> | 아니오 | 사람이 읽는 태그. 없으면 빈 배열 |
+| `items[].pushedAt` | string(ISO-8601) | 예 | |
+| `items[].size` | integer | 아니오 | 바이트 |
+| `items[].signed` | boolean | 아니오 | 서명 있음 |
+| `items[].sbom` | boolean | 아니오 | SBOM 있음 |
+| `items[].vulnerabilities` | object | 예 | 스캔이 없으면 null |
+| `items[].vulnerabilities.status` | string | 아니오 | 스캐너 상태 원문(예: `Success`) |
+| `items[].vulnerabilities.critical`, `high`, `medium`, `low`, `total` | integer | 아니오 | 심각도별 개수 |
+| `nextCursor` | string | 예 | 마지막 쪽이면 null |
+
+```json
+{
+  "items": [
+    {
+      "digest": "sha256:9b2f4c1d0e8a7f6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b",
+      "tags": ["3f2c1a9"],
+      "pushedAt": "2026-11-28T03:14:00Z",
+      "size": 48213345,
+      "signed": true,
+      "sbom": true,
+      "vulnerabilities": { "status": "Success", "critical": 0, "high": 1, "medium": 4, "low": 9, "total": 14 }
+    }
+  ],
+  "nextCursor": "<불투명 문자열>"
+}
+```
+
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 400 | `INVALID_PAGE_REQUEST` | `limit` 범위 밖, `cursor` 형식 오류(쪽 번호 1 미만, 쪽 크기 1~100 밖) |
+| 502 | `TOOL_API_FAILED` | Harbor 호출 실패(`container-registry 호출에 실패했습니다`) |
+| 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다. 판정 뒤에 검사한다 |
+
+## 배포 기록
+
+배포 기록은 소스 커밋 하나가 한 환경에 닿기까지를 한 행으로 추적한다(`delivery_record`, 키는 팀·앱·환경·소스 커밋 SHA). 포털 DB 만 읽으므로 도구 연결이 꺼져 있어도 동작한다. 기록을 바꾸는 쪽은 [배포 기록 갱신](#배포-기록-갱신-주기-조회와-이벤트)이다.
+
+### 배포 기록 목록
+
+`GET /api/teams/{team}/apps/{app}/environments/{environment}/deliveries`
+
+- 인가: 액션 `deploy:Read`, TRN `trn:telos:<논리 환경>:<team>:app/<app>` (`app`). 환경마다 판정한다.
+- 경로 변수·쿼리:
+
+| 이름 | 타입 | 규칙 | 기본값 |
+|---|---|---|---|
+| `team`, `app`, `environment` | string | RFC 1123 라벨. `environment` 는 CLUSTER_ID(예: `alpha-kr1`) | |
+| `limit` | integer | 1~100 | 20 |
+| `cursor` | string | 앞 쪽의 `nextCursor`. 안은 (처음 본 시각 에포크 마이크로초, 기록 UUID) | 없음 |
+
+- 정렬: 처음 본 시각(`firstSeenAt`) 내림차순, 같으면 내부 id 내림차순. 하나 더 읽어 다음 쪽을 판정한다.
+- 요청 본문: 없음
+- 응답: 200, `{ items: [배포 기록], nextCursor }`. 배포 기록 필드는 아래 [배포 기록 하나](#배포-기록-하나)와 같다.
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 400 | `INVALID_PAGE_REQUEST` | `limit` 범위 밖, `cursor` 형식 오류 |
+| 404 | `ENVIRONMENT_NOT_FOUND` | 환경이 `telos.portal.environments` 대응표에 없다(판정 전) |
+
+### 배포 기록 하나
+
+`GET /api/teams/{team}/apps/{app}/environments/{environment}/deliveries/{commitSha}`
+
+- 인가: 액션 `deploy:Read`, TRN `app`
+- 경로 변수: `commitSha` 소문자 16진수 40자. 판정 전에 검사한다.
+- 요청 본문: 없음
+- 응답: 200. 아직 없는 단계는 null 이다.
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `tenant` | string | 아니오 | |
+| `app` | string | 아니오 | |
+| `environment` | string | 아니오 | CLUSTER_ID |
+| `commitSha` | string | 아니오 | 소스 커밋 SHA |
+| `status` | string | 아니오 | [배포 기록 상태](#배포-기록-상태와-전이) |
+| `build` | object | 예 | CI 빌드 |
+| `build.number` | integer | 아니오 | |
+| `build.result` | string | 예 | `SUCCESS`, `FAILURE`, `ABORTED`. 진행 중이면 null |
+| `build.startedAt` | string(ISO-8601) | 예 | 시작을 관찰하지 못했으면 null |
+| `build.finishedAt` | string(ISO-8601) | 예 | |
+| `image` | object | 예 | 빌드 성공 때 실린 이미지 |
+| `image.digest` | string | 아니오 | `sha256:<64자>` |
+| `image.signed` | boolean | 예 | 서명을 확인하지 못했으면 null |
+| `gitops` | object | 예 | CI 가 GitOps 저장소에 반영한 커밋 |
+| `gitops.revision` | string | 아니오 | GitOps 커밋 SHA |
+| `gitops.appliedAt` | string(ISO-8601) | 아니오 | |
+| `sync` | object | 예 | Argo CD 동기화 관찰 |
+| `sync.revision` | string | 아니오 | 동기화된 GitOps 커밋 |
+| `sync.syncStatus` | string | 아니오 | `SYNCED`, `OUT_OF_SYNC`, `UNKNOWN` |
+| `sync.healthStatus` | string | 아니오 | `HEALTHY`, `PROGRESSING`, `DEGRADED`, `SUSPENDED`, `MISSING`, `UNKNOWN` |
+| `sync.observedAt` | string(ISO-8601) | 아니오 | |
+| `deployedAt` | string(ISO-8601) | 예 | 처음 `DEPLOYED` 가 된 시각. 롤백으로 다시 동기화돼도 바뀌지 않는다. 배포 전이거나 V4 이전 기록이면 null |
+| `firstSeenAt` | string(ISO-8601) | 아니오 | 처음 본 시각(마이크로초 정밀도) |
+| `updatedAt` | string(ISO-8601) | 아니오 | |
+
+```json
+{
+  "tenant": "team-sample",
+  "app": "hello",
+  "environment": "alpha-kr1",
+  "commitSha": "3f2c1a9e8b7d6c5f4a3b2c1d0e9f8a7b6c5d4e3f",
+  "status": "DEPLOYED",
+  "build": { "number": 12, "result": "SUCCESS", "startedAt": "2026-11-28T03:10:00Z", "finishedAt": "2026-11-28T03:14:21Z" },
+  "image": { "digest": "sha256:9b2f4c1d0e8a7f6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b", "signed": true },
+  "gitops": { "revision": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "appliedAt": "2026-11-28T03:14:21Z" },
+  "sync": {
+    "revision": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    "syncStatus": "SYNCED",
+    "healthStatus": "HEALTHY",
+    "observedAt": "2026-11-28T03:16:02Z"
+  },
+  "deployedAt": "2026-11-28T03:16:02Z",
+  "firstSeenAt": "2026-11-28T03:10:05.123456Z",
+  "updatedAt": "2026-11-28T03:16:03Z"
+}
+```
+
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 404 | `DELIVERY_NOT_FOUND` | 그 범위에 그 커밋의 기록이 없다 |
+| 404 | `ENVIRONMENT_NOT_FOUND` | 환경이 대응표에 없다 |
+
+### 배포 기록 상태와 전이
+
+상태 값(`DeliveryStatus`, design.md §3.11.3). 단계(stage)는 앞으로만 간다.
+
+| 상태 | 단계 | 실패 | 뜻 |
+|---|---|---|---|
+| `BUILDING` | 0 | 아니오 | CI 빌드가 시작됐다 |
+| `CI_FAILED` | 1 | 예 | 빌드가 실패(`FAILURE`, `ABORTED`)했다 |
+| `CI_SUCCEEDED` | 1 | 아니오 | 빌드가 성공했다(이미지 digest 를 함께 싣는다) |
+| `GITOPS_APPLIED` | 2 | 아니오 | CI 봇이 GitOps 저장소에 이 커밋의 이미지를 반영했다 |
+| `SYNC_FAILED` | 3 | 예 | Argo CD 동기화 작업 자체가 실패했다 |
+| `DEGRADED` | 3 | 예 | 동기화됐지만 앱이 Degraded 다 |
+| `DEPLOYED` | 3 | 아니오 | Synced + Healthy |
+| `SUPERSEDED` | 3 | 아니오 | GitOps 에 반영됐지만 다른 소스 커밋이 배포돼 끝났다(뒤 커밋이 먼저 배포, GitOps 되돌리기) |
+
+관찰 → 목표 상태:
+
+| 관찰 | 목표 상태 | 비고 |
+|---|---|---|
+| `BuildStarted` | `BUILDING` | 기록을 연다 |
+| `BuildFinished` (SUCCESS) | `CI_SUCCEEDED` | 기록을 연다 |
+| `BuildFinished` (그 밖) | `CI_FAILED` | 기록을 연다 |
+| `GitOpsApplied` | `GITOPS_APPLIED` | 기록을 연다 |
+| `SyncObserved` operationFailed | `SYNC_FAILED` | 기록을 열지 않는다 |
+| `SyncObserved` Synced + Healthy | `DEPLOYED` | 기록을 열지 않는다 |
+| `SyncObserved` Synced + Degraded | `DEGRADED` | 기록을 열지 않는다 |
+| `SyncObserved` 그 밖(Progressing, OutOfSync 등) | 바꾸지 않는다 | |
+| `Superseded(by)` | `SUPERSEDED` | 지금 `GITOPS_APPLIED` 이고 `by` 가 자기 커밋이 아닐 때만 |
+
+전이 규칙(`DeliveryRecord.apply`, `DeliveryStatus.canAdvanceTo`):
+
+- 더 뒤 단계로는 언제나 간다. 이벤트가 빠지면 단계를 건너뛸 수 있다(예: `BUILDING` → `DEPLOYED`).
+- 같은 단계에서는 실패 상태에서 다른 결과로만 간다(`CI_FAILED` → `CI_SUCCEEDED` 재시도 성공, `DEGRADED` → `DEPLOYED`, `SYNC_FAILED` → `DEGRADED` 등). 같은 단계의 CI 재시도는 더 새 빌드 번호여야 한다.
+- 앞 단계로 되돌리는 관찰은 무시한다.
+- `DEPLOYED` 기록이 다른 리비전으로 다시 동기화되면(롤백으로 되돌아옴) 상태는 그대로 두고 `sync` 만 새로 한다. 같은 리비전의 반복 관찰은 무시한다.
+- CI 를 이미 지난 기록에 같은 커밋의 더 새 성공 빌드가 오면 상태는 그대로 두고 `build`, `image` 만 바꾼다(재빌드).
+
+```mermaid
+flowchart LR
+    BUILDING["BUILDING"] --> CI_FAILED["CI_FAILED"]
+    BUILDING --> CI_SUCCEEDED["CI_SUCCEEDED"]
+    CI_FAILED -->|"재빌드 성공"| CI_SUCCEEDED
+    CI_SUCCEEDED --> GITOPS_APPLIED["GITOPS_APPLIED"]
+    GITOPS_APPLIED --> DEPLOYED["DEPLOYED"]
+    GITOPS_APPLIED --> SYNC_FAILED["SYNC_FAILED"]
+    GITOPS_APPLIED --> DEGRADED["DEGRADED"]
+    GITOPS_APPLIED -->|"다른 커밋이 배포됨"| SUPERSEDED["SUPERSEDED"]
+    SYNC_FAILED -->|"같은 단계 다른 결과"| DEPLOYED
+    DEGRADED -->|"같은 단계 다른 결과"| DEPLOYED
+    SYNC_FAILED --> DEGRADED
+    DEGRADED --> SYNC_FAILED
+```
+
+그림은 주요 경로만 그렸다. 뒤 단계로 건너뛰는 전이(예: `CI_SUCCEEDED` → `DEPLOYED`)도 모두 허용된다.
+
+## 배포 기록 갱신 (주기 조회와 이벤트)
+
+사용자 API 가 아니라 배포 기록을 채우는 흐름이다. 두 입구가 같은 `DeliveryReconciler.reconcile(AppSyncState)` 를 쓴다.
+
+- 주기 조회: `DeliveryPollScheduler` 가 `telos.portal.delivery.poll.interval`(기본 60초, 첫 지연 10초) 마다 `PollDeliveriesUseCase.poll()` 을 부른다. Argo CD 의 테넌트 Application 전체를 돌며 앱(팀·앱·환경)마다 맞춘다. 앱 하나가 실패해도 다음 앱은 계속한다. 포털 복제본이 여럿이면 각자 조회하고, 관찰이 멱등이고 저장이 낙관적 잠금이라 결과는 같다.
+- 이벤트: `/hooks/delivery/*` 가 `RefreshDeliveryUseCase.refresh()` 를 부른다. 이벤트 본문의 상태는 쓰지 않고 대상만 다시 계산한다. Jenkins 이벤트는 Job 경로 `<tenant>/<app>/<branch>` 에서 (CI 브랜치가 아니면 무시) 그 팀·앱의 CI 배포 환경(`DeployEnvPolicy.pick`)을, Argo CD 이벤트는 Application 이름으로 Argo CD 를 조회한다. 같은 대상의 조회가 진행 중이면 겹쳐 부르지 않는다(COALESCED).
+- 기록 저장: `DeliveryRecorder` 가 읽기 → `DeliveryRecord.apply` → 버전 조건 저장을 하고, 겹치면 3번까지 다시 시도한다. 그래도 겹치면 `ConcurrentUpdateException`(409 `CONCURRENT_UPDATE`).
+
+```mermaid
+sequenceDiagram
+    participant S as "DeliveryPollScheduler"
+    participant H as "DeliveryEventController (/hooks)"
+    participant P as "PollDeliveriesUseCase"
+    participant RF as "RefreshDeliveryUseCase"
+    participant R as "DeliveryReconciler"
+    participant AC as "Argo CD (gitops-cd)"
+    participant J as "Jenkins (ci-engine)"
+    participant GH as "GitHub (source-control)"
+    participant RC as "DeliveryRecorder"
+    participant DB as "PostgreSQL (delivery_record)"
+
+    alt "주기 조회 (기본 60초)"
+        S->>P: poll()
+        P->>AC: 테넌트 Application 전체 (applications)
+        AC-->>P: AppSyncState 목록
+    else "도구 이벤트"
+        H->>RF: refresh(CiJob 또는 GitOpsApplication)
+        RF->>AC: 대상 Application 다시 조회
+        AC-->>RF: AppSyncState (없으면 IGNORED)
+    end
+    loop "앱(팀, 앱, 환경)마다"
+        P->>R: reconcile(target)
+        opt "CI 배포 환경 (DeployEnvPolicy)"
+            R->>J: 최근 빌드 (buildWindow)
+            J-->>R: 빌드 번호, sourceSha, 결과, 이미지, 배포 결과
+            R->>RC: BuildStarted / BuildFinished / GitOpsApplied
+            RC->>DB: find, insert 또는 update(version)
+        end
+        opt "동기화 리비전이 있다"
+            R->>GH: 리비전의 values-image.yaml (trace.sourceSha)
+            GH-->>R: 배포된 소스 커밋
+            R->>RC: SyncObserved(revision, sync, health)
+            RC->>DB: find, update(version)
+            opt "Synced 이고 동기화 실패 아님"
+                R->>DB: 최근 기록 (supersedeWindow)
+                R->>GH: 동기화 리비전이 GITOPS_APPLIED 기록의 커밋을 포함하나
+                R->>RC: Superseded(by 배포된 커밋)
+                RC->>DB: update(version)
+            end
+        end
+    end
+```
+
+Harbor 는 이 흐름에서 부르지 않는다. 이미지 digest 와 서명 여부는 Jenkins 빌드 결과(`CiBuild.image`)에서 온다(`DeliveryReconciler.observations`).
+
+## 롤백
+
+`POST /api/teams/{team}/apps/{app}/environments/{environment}/rollback`
+
+- 인가: 액션 `deploy:Rollback`, TRN `trn:telos:<논리 환경>:<team>:app/<app>` (`app`). developer 는 Alpha·Beta, Prod 는 release-manager 이상이다(컨트롤러 KDoc, 정책 원본은 authz).
+- 요청 본문(선택, 없어도 된다):
+
+| 필드 | 타입 | 필수 | 규칙 |
+|---|---|---|---|
+| `targetCommitSha` | string | 아니오 | 소문자 16진수 40자. 비우면 바로 이전 배포로 되돌린다 |
+
+```json
+{ "targetCommitSha": "0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d" }
+```
+
+- 대상 고르기(`RollbackPlanner`, 같은 범위의 최근 기록 50개):
+  - 지금 배포 중 = 동기화 관찰이 가장 최근인 `DEPLOYED` 기록
+  - 후보 = 그 밖의 `DEPLOYED` 기록 중 GitOps 반영 리비전(`gitops`)을 아는 것
+  - 지정이 없으면 지금 것보다 먼저 본 후보 중 가장 최근, 지정이 있으면 후보 안에 있어야 한다
+- 동작: 대상 기록이 처음 GitOps 에 반영된 리비전의 `values-image.yaml` 을 그대로 되살린다(digest 와 `trace.sourceSha` 가 함께 맞는다). 되살린 파일에 대상 커밋 SHA 가 없으면 거부한다. 분기는 `DeployEnvPolicy.deployEnv` 다.
+  - CI 배포 환경(Argo CD Application 라벨 `telos.io/deploy-env=true`, 라벨이 없으면 설정 `telos.portal.delivery.ci-environment` 와 같은 환경. 지금 프로필에서는 Alpha): 기본 브랜치에 바로 커밋, `mode: COMMIT`
+  - 그 밖의 환경: 브랜치 `telos/rollback/<env>/<app>-<sha 7자>-<requestId 7자>` 로 PR, `mode: PULL_REQUEST`
+  - 커밋·PR 제목은 `rollback(<app>): <env> <sha 7자>`, 본문에 요청 ID 와 사용자 이름이 들어간다.
+- 응답: 202, 헤더 `Location: <요청 호스트 기준 절대 주소>/api/teams/{team}/apps/{app}/environments/{environment}/deliveries/{targetCommitSha}`. 배포 결과는 그 배포 기록(동기화)으로 본다. 동기화는 주기 조회가 기록에 반영한다.
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `targetCommitSha` | string | 아니오 | 되돌린 대상 소스 커밋 |
+| `mode` | string | 아니오 | `COMMIT`, `PULL_REQUEST` |
+| `gitopsCommit` | string | 예 | `COMMIT` 일 때 GitOps 커밋 SHA |
+| `pullRequestUrl` | string | 예 | `PULL_REQUEST` 일 때 PR 주소 |
+
+```json
+{
+  "targetCommitSha": "0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d",
+  "mode": "COMMIT",
+  "gitopsCommit": "b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8",
+  "pullRequestUrl": null
+}
+```
+
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 400 | `INVALID_IDENTIFIER` | 경로 변수나 `targetCommitSha` 형식 오류(판정 전) |
+| 404 | `ENVIRONMENT_NOT_FOUND` | 환경이 대응표에 없다 |
+| 404 | `APP_NOT_FOUND` | Argo CD 에 그 앱·환경의 Application 이 없다 |
+| 409 | `NO_ROLLBACK_TARGET` | 지금 배포된 기록이 없다, 지정한 커밋이 후보가 아니다, 이전 배포가 없다, 이전 배포의 이미지 값 파일이 없다 |
+| 409 | `ROLLBACK_CONFLICT` | GitHub 가 409·422 로 답했다(값 파일이 그 사이 바뀜) |
+| 502 | `TOOL_API_FAILED` | 도구 호출 실패. detail 의 역할 이름은 늘 `source-control` 이다(Argo CD 조회 실패도 같은 문구) |
+| 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다. 판정 뒤에 검사한다 |
+
+```mermaid
+sequenceDiagram
+    participant B as "Browser(FE)"
+    participant A as "portal-api RollbackController"
+    participant G as "AccessGuard"
+    participant U as "RollbackUseCase"
+    participant AC as "Argo CD (gitops-cd)"
+    participant DB as "PostgreSQL (delivery_record)"
+    participant GH as "GitHub (source-control, 테넌트 GitOps 저장소)"
+
+    B->>A: POST .../environments/{environment}/rollback
+    A->>A: 식별자 검사, 환경 대응표 (400, 404)
+    A->>G: require(deploy:Rollback, trn:telos:env:team:app/app)
+    G-->>A: 허용
+    A->>U: rollback(RollbackCommand)
+    U->>AC: Application 조회 (라벨 tenant, app, cluster)
+    AC-->>U: AppSyncState (없으면 404 APP_NOT_FOUND)
+    U->>DB: 범위의 최근 기록 50개
+    DB-->>U: 기록 목록
+    U->>U: RollbackPlanner.target (없으면 409 NO_ROLLBACK_TARGET)
+    U->>GH: 대상 gitops.revision 의 values-image.yaml
+    GH-->>U: 파일 내용 (대상 SHA 포함 확인)
+    alt "CI 배포 환경 (Alpha)"
+        U->>GH: 기본 브랜치에 values-image.yaml 커밋
+        GH-->>U: GitOps 커밋 SHA
+    else "그 밖의 환경"
+        U->>GH: 브랜치 telos/rollback/... 생성, 파일 커밋, PR 열기
+        GH-->>U: PR 주소
+    end
+    U-->>A: RollbackResult
+    A-->>B: 202 Location .../deliveries/{targetCommitSha}
+    Note over AC,DB: "Argo CD 동기화 결과는 주기 조회가 배포 기록에 반영한다"
+```
+
+## 저장소 연결
+
+팀 GitOps 저장소에 `apps/<app>/` 를 만드는 PR 을 연다(`ConnectAppUseCase`). 팀 GitOps 저장소와 배포할 수 있는 환경은 Argo CD 의 테넌트 AppProject 에서 읽는다(포털은 플랫폼 카탈로그를 읽지 않는다). 상태는 저장하지 않고 PR, 앱 정의, Argo CD Application, Jenkins Job 을 그때 읽는다. 병합 뒤 CI Job, 소스 저장소 키, 앱 네임스페이스는 프로비저너 앱 대조가 만든다. 연결 요청과 상태 조회는 프로비저너 대조 드라이런(`TenantReconcilePreviewOutPort` bridge)을 부르지 않는다. 그 bridge 는 팀 등록 상태의 `RECONCILE` 단계만 쓴다.
+
+### 저장소 연결 요청
+
+`POST /api/teams/{team}/apps`
+
+- 인가: 액션 `repo:Connect`(team-admin), TRN `trn:telos:mgmt:<team>:app/<app>` (`managementApp`, `app` 은 본문 값)
+- 요청 본문:
+
+| 필드 | 타입 | 필수 | 규칙 | 기본값 |
+|---|---|---|---|---|
+| `app` | string | 예 | RFC 1123 라벨(판정 전 검사), 40자 이하, `app-<team>-<app>` 가 63자 이하 | |
+| `sourceRepository` | string | 예 | GitHub SSH(`git@github.com:o/n.git`), HTTPS(`https://github.com/o/n`), `owner/name`. 세그먼트 `^[A-Za-z0-9._-]{1,100}$` | |
+| `environments` | array<string> | 아니오 | RFC 1123 라벨, 겹치지 않음, 팀 AppProject 의 환경 안. 첫 항목이 CI 자동 배포 대상 | 팀의 첫 환경 하나 |
+| `workloadType` | string | 아니오 | `SERVICE`, `WORKER` | `SERVICE` |
+| `containerPort` | integer | 아니오 | 1024~65535 | 8080 |
+| `autoDeploy` | boolean | 아니오 | | true |
+
+```json
+{
+  "app": "hello",
+  "sourceRepository": "git@github.com:example-org/hello.git",
+  "environments": ["alpha-kr1"],
+  "workloadType": "SERVICE",
+  "containerPort": 8080,
+  "autoDeploy": true
+}
+```
+
+- 동작: 연결 브랜치는 앱마다 하나 `telos/connect/<app>` 다. 닫힌 PR 의 브랜치가 남아 있으면 지우고 다시 만든다. PR 파일은 `apps/<app>/app.yaml`, `apps/<app>/values.yaml`, `apps/<app>/envs/<env>/values.yaml` 이다(`values-image.yaml` 은 CI 가 쓰므로 만들지 않는다).
+- 응답: 202, 헤더 `Location: <요청 호스트 기준 절대 주소>/api/teams/{team}/apps/{app}/connection`
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `app` | string | 아니오 | |
+| `branch` | string | 아니오 | `telos/connect/<app>` |
+| `pullRequestUrl` | string | 아니오 | 연결 PR 주소 |
+
+```json
+{
+  "app": "hello",
+  "branch": "telos/connect/hello",
+  "pullRequestUrl": "https://github.com/example-org/telos-gitops-team-sample/pull/7"
+}
+```
+
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 400 | `INVALID_IDENTIFIER` | `app`(판정 전), `sourceRepository`, `environments` 형식 오류(판정 뒤) |
+| 400 | `CONNECT_REQUEST_INVALID` | `workloadType` 값, 앱 이름 길이, 네임스페이스 길이, 환경 비었음·겹침, 팀에 없는 환경, 포트 범위 |
+| 400 | `BAD_REQUEST` | 본문이 없거나 `app`·`sourceRepository` 가 빠졌다(MVC 본문 역직렬화 실패) |
+| 409 | `GITOPS_REPOSITORY_MISSING` | Argo CD 에 팀 AppProject(GitOps 저장소)가 없다 |
+| 409 | `APP_ALREADY_CONNECTED` | 팀 저장소에 그 앱이 이미 있다 |
+| 409 | `CONNECT_IN_PROGRESS` | 같은 앱의 연결 PR 이 열려 있다. 도구가 422 로 답해도 이 코드다 |
+| 502 | `TOOL_API_FAILED` | 도구 호출 실패. detail 의 역할 이름은 늘 `source-control` 이다(Argo CD 조회 실패도 같은 문구) |
+| 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다. 판정 뒤에 검사한다 |
+
+```mermaid
+sequenceDiagram
+    participant B as "Browser(FE)"
+    participant A as "portal-api ConnectController"
+    participant G as "AccessGuard"
+    participant U as "ConnectAppUseCase"
+    participant AC as "Argo CD (gitops-cd)"
+    participant GH as "GitHub (source-control, 테넌트 GitOps 저장소)"
+
+    B->>A: POST /api/teams/{team}/apps
+    A->>A: TenantId, AppName(body.app) 검사
+    A->>G: require(repo:Connect, trn:telos:mgmt:team:app/app)
+    G-->>A: 허용
+    A->>A: GitRepository.parse, EnvironmentId, WorkloadType.parse
+    A->>U: connect(ConnectCommand)
+    U->>AC: 테넌트 AppProject (저장소, 환경)
+    AC-->>U: project (없으면 409 GITOPS_REPOSITORY_MISSING)
+    U->>U: 환경 확인, AppConnectionSpec 검증 (400 CONNECT_REQUEST_INVALID)
+    U->>GH: apps/app 정의 있음? (409 APP_ALREADY_CONNECTED)
+    U->>GH: telos/connect/app PR 목록 (열림이면 409 CONNECT_IN_PROGRESS)
+    U->>GH: 남은 브랜치 삭제
+    U->>GH: 브랜치 생성, 파일 커밋, PR 열기
+    GH-->>U: PR 주소
+    U-->>A: ConnectResult
+    A-->>B: 202 Location .../apps/{app}/connection
+    Note over GH,AC: "병합 뒤 ApplicationSet 이 환경별 Application 을 만들고, 프로비저너 앱 대조가 CI Job 을 만든다"
+```
+
+### 저장소 연결 상태
+
+`GET /api/teams/{team}/apps/{app}/connection`
+
+- 인가: 액션 `repo:Read`, TRN `managementApp`
+- 요청 본문: 없음
+- 응답: 200
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `app` | string | 아니오 | |
+| `state` | string | 아니오 | 아래 상태 표 |
+| `pullRequestUrl` | string | 예 | 가장 최근 연결 PR. 사람이 직접 만든 앱이면 null |
+| `environments` | array<string> | 아니오 | 앱 정의가 있을 때 Argo CD 에 생긴 환경. 그 전에는 빈 배열 |
+| `ciJob` | boolean | 아니오 | Jenkins Job 이 있다 |
+
+```json
+{
+  "app": "hello",
+  "state": "WAITING_RECONCILE",
+  "pullRequestUrl": "https://github.com/example-org/telos-gitops-team-sample/pull/7",
+  "environments": ["alpha-kr1"],
+  "ciJob": false
+}
+```
+
+| state | 판정 |
+|---|---|
+| `PULL_REQUEST_OPEN` | 앱 정의가 없고 최근 연결 PR 이 열려 있다 |
+| `PULL_REQUEST_CLOSED` | 앱 정의가 없고 최근 연결 PR 이 병합되지 않고 닫혔다(다시 요청할 수 있다) |
+| `WAITING_RECONCILE` | 앱 정의가 있고 Jenkins Job 이 아직 없다 |
+| `READY` | 앱 정의와 Jenkins Job 이 있다 |
+
+```mermaid
+flowchart LR
+    OPEN["PULL_REQUEST_OPEN"] -->|"병합"| WAIT["WAITING_RECONCILE"]
+    OPEN -->|"닫힘"| CLOSED["PULL_REQUEST_CLOSED"]
+    CLOSED -->|"다시 연결 요청"| OPEN
+    WAIT -->|"프로비저너 앱 대조가 CI Job 생성"| READY["READY"]
+```
+
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 404 | `CONNECTION_NOT_FOUND` | 팀 AppProject 가 없다, 또는 앱 정의가 없고 연결 PR 도 없다, 또는 앱 정의가 없는데 최근 PR 이 병합됐다 |
+| 502 | `TOOL_API_FAILED` | 도구 호출 실패(역할 이름 `source-control`) |
+| 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다 |
+
+## 운영 > 테넌트
+
+리소스는 모두 `trn:telos:mgmt:*:platform/tenants` 다. 운영자 전용이고 팀 바인딩으로는 열리지 않는다(평가기가 platform 제품을 플랫폼 바인딩에서만 켠다).
+
+### 테넌트 목록
+
+`GET /api/platform/tenants`
+
+- 인가: 액션 `platform:Read`, TRN `platform("tenants")`
+- 동작: Argo CD 테넌트 AppProject 와 테넌트 Application 을 한 번씩 읽고, 플랫폼 카탈로그(GitHub) main 의 테넌트 파일과 열린 등록 PR(브랜치 `portal/register-tenant-<id>`)을 합친다. 팀마다 빌드 영역 Application `build-<id>` 를 한 번 조회한다. 카탈로그를 못 읽으면(포털 App 미설치, GitHub 실패) 목록을 실패시키지 않고 AppProject 행만 준다.
+- 쪽 나누기: 테넌트 수가 적어 한 쪽으로 준다. `nextCursor` 는 늘 null 이고 `limit`·`cursor` 를 받지 않는다. 정렬은 팀 ID 오름차순.
+- 요청 본문: 없음
+- 응답: 200. 카탈로그를 읽지 못하면 헤더 `X-Telos-Catalog: UNAVAILABLE` 를 붙인다.
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `items[].tenant` | string | 아니오 | 팀 ID |
+| `items[].gitopsRepository` | string | 예 | `owner/name`. 저장소를 쓰지 않거나 등록 중이면 null |
+| `items[].environments` | array<string> | 아니오 | AppProject 기준 배포할 수 있는 환경 |
+| `items[].apps` | integer | 아니오 | Argo CD 에 있는 앱 수 |
+| `items[].state` | string | 아니오 | `REGISTERING`(등록 PR 열림, 카탈로그에 아직 없음), `PREPARING`, `READY`(`build-<id>` Healthy 이고 저장소를 쓰면 AppProject 있음) |
+| `items[].pullRequestUrl` | string | 예 | `REGISTERING` 일 때만 값이 있다 |
+| `nextCursor` | string | 예 | 늘 null |
+
+```json
+{
+  "items": [
+    {
+      "tenant": "team-sample",
+      "gitopsRepository": "example-org/telos-gitops-team-sample",
+      "environments": ["alpha-kr1"],
+      "apps": 2,
+      "state": "READY",
+      "pullRequestUrl": null
+    },
+    {
+      "tenant": "team-new",
+      "gitopsRepository": null,
+      "environments": [],
+      "apps": 0,
+      "state": "REGISTERING",
+      "pullRequestUrl": "https://github.com/example-org/telos-gitops/pull/31"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 502 | `TOOL_API_FAILED` | Argo CD 호출 실패(`gitops-cd`) |
+| 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다 |
+
+### 팀 등록 폼 선택지
+
+`GET /api/platform/tenant-registration/options`
+
+- 인가: 액션 `platform:Read`, TRN `platform("tenants")`
+- 요청 본문: 없음
+- 응답: 200. 도구를 부르지 않고 설정만 읽는다.
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `idMaxLength` | integer | 아니오 | 팀 ID 최대 길이(42) |
+| `quotaPresets[].name` | string | 아니오 | 빌드 쿼터 프리셋 이름(`telos.portal.tenant-registration.quota-presets`) |
+| `quotaPresets[].pods` | string | 아니오 | |
+| `quotaPresets[].requestsCpu` | string | 아니오 | |
+| `quotaPresets[].requestsMemory` | string | 아니오 | |
+| `quotaPresets[].limitsMemory` | string | 아니오 | |
+| `targetClusters` | array<string> | 아니오 | 대응표 `telos.portal.environments` 에서 논리 환경이 mgmt 가 아닌 CLUSTER_ID, 이름 오름차순 |
+
+```json
+{
+  "idMaxLength": 42,
+  "quotaPresets": [
+    { "name": "small", "pods": "4", "requestsCpu": "2", "requestsMemory": "4Gi", "limitsMemory": "6Gi" }
+  ],
+  "targetClusters": ["alpha-kr1"]
+}
+```
+
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다(유스케이스 빈이 없다) |
+
+### 팀 등록
+
+`POST /api/platform/tenants`
+
+- 인가: 액션 `platform:RegisterTenant`, TRN `platform("tenants")` (ADR 0032)
+- 요청 본문: 빠진 값도 받아 유스케이스가 필드별로 검사한다.
+
+| 필드 | 타입 | 필수 | 규칙 |
+|---|---|---|---|
+| `id` | string | 예 | `^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$`, 42자 이하. `platform`, `telos-` 접두사는 예약(409) |
+| `displayName` | string | 예 | 공백만은 안 된다, 64자(코드포인트) 이하, 줄바꿈·제어 문자 없음 |
+| `quotaPreset` | string | 예 | 선택지의 프리셋 이름 |
+| `targetClusters` | array<string> | 아니오 | 선택지의 `targetClusters` 안, 겹치지 않음. 비우면 테넌트 파일에 `deploy` 를 쓰지 않는다(프로필의 대상 클러스터 전부) |
+| `gitopsRepository` | boolean | 예 | true 면 저장소는 `<카탈로그 저장소 소유자>/telos-gitops-<id>` 로 고정 |
+| `teamAdmins` | array<string> | 예 | 1~5명, `^[a-z0-9][a-z0-9_.@-]{0,63}$`(Keycloak 사용자 이름), 겹치지 않음 |
+| `reason` | string | 예 | 앞뒤 공백을 뺀 1~500자, 줄바꿈 밖 제어 문자 없음. PR 본문과 감사 기록에 들어간다 |
+
+```json
+{
+  "id": "team-new",
+  "displayName": "신규 팀",
+  "quotaPreset": "small",
+  "targetClusters": ["alpha-kr1"],
+  "gitopsRepository": true,
+  "teamAdmins": ["alice"],
+  "reason": "신규 서비스 개발 팀 온보딩"
+}
+```
+
+- 동작: 검사 순서는 입력 검사 → 예약 ID → 카탈로그 쓰기 가능(포털 App 설치) → 카탈로그 main 에 이미 있음 → 같은 팀 ID 등록 PR 열림 → 접두 충돌(카탈로그 main 과 열린 등록 PR 의 ID 둘 다) → PR 이다. 브랜치는 `portal/register-tenant-<id>`, 파일은 `tenants/<id>.yaml` 과 `iam/bindings/<id>.yaml` 이다. 닫힌 등록 PR 의 브랜치가 남아 있으면 지우고 다시 만든다. Keycloak 그룹, Harbor 프로젝트는 보지 않는다(병합 뒤 프로비저너가 멱등으로 맞춘다).
+- 응답: 201, 헤더 `Location: <요청 호스트 기준 절대 주소>/api/platform/tenants/{tenant}/registration`
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `tenant` | string | 아니오 | 팀 ID |
+| `pullRequest.number` | integer | 아니오 | 카탈로그 PR 번호 |
+| `pullRequest.url` | string | 아니오 | |
+| `pullRequest.state` | string | 아니오 | 등록 직후는 늘 `OPEN` |
+
+```json
+{
+  "tenant": "team-new",
+  "pullRequest": { "number": 31, "url": "https://github.com/example-org/telos-gitops/pull/31", "state": "OPEN" }
+}
+```
+
+- 오류:
+
+| 상태 | code | 언제 | 확장 필드 |
+|---|---|---|---|
+| 400 | `VALIDATION_FAILED` | 입력이 규칙에 맞지 않는다. 위반을 모두 모아 준다 | `errors: [{field, message}]`. `field` 예: `id`, `targetClusters[0]`, `teamAdmins[1]` |
+| 409 | `TENANT_ID_RESERVED` | `platform` 이거나 `telos-` 로 시작한다 | |
+| 409 | `TENANT_EXISTS` | 카탈로그 main 에 그 팀의 테넌트 파일(또는 바인딩 파일)이 있다 | |
+| 409 | `REGISTRATION_IN_PROGRESS` | 같은 팀 ID 의 등록 PR 이 열려 있다 | `pullRequestUrl` |
+| 409 | `TENANT_ID_CONFLICT` | 다른 팀 ID 와 접두가 겹친다(한쪽이 다른 쪽 + `-` 로 시작, ADR 0008) | `conflictingTenant` |
+| 502 | `SCM_API_FAILED` | GitHub 호출 실패. 부분 생성된 브랜치는 지운다 | |
+| 503 | `CATALOG_WRITE_UNAVAILABLE` | 포털 GitHub App 이 플랫폼 카탈로그 저장소에 없다 | |
+| 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다 | |
+
+```json
+{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "입력 값이 규칙에 맞지 않습니다",
+  "instance": "/api/platform/tenants",
+  "code": "VALIDATION_FAILED",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "errors": [
+    { "field": "id", "message": "팀 ID 는 소문자로 시작하고 소문자·숫자·하이픈만 쓰며 영숫자로 끝나야 합니다" },
+    { "field": "teamAdmins", "message": "첫 team-admin 은 1명 이상이어야 합니다" }
+  ]
+}
+```
+
+```mermaid
+sequenceDiagram
+    participant B as "Browser(FE)"
+    participant A as "portal-api PlatformTenantController"
+    participant G as "AccessGuard"
+    participant U as "RegisterTenantUseCase"
+    participant GH as "GitHub (source-control, 플랫폼 카탈로그 저장소)"
+
+    B->>A: POST /api/platform/tenants
+    A->>G: require(platform:RegisterTenant, trn:telos:mgmt:*:platform/tenants)
+    G-->>A: 허용
+    A->>U: register(RegisterTenantCommand)
+    U->>U: TenantRegistration.of (400 VALIDATION_FAILED)
+    U->>U: 예약 ID (409 TENANT_ID_RESERVED)
+    U->>GH: 포털 App 설치 확인 (503 CATALOG_WRITE_UNAVAILABLE)
+    U->>GH: tenants/id.yaml 있음? (409 TENANT_EXISTS)
+    U->>GH: 열린 portal/register-tenant-* PR (409 REGISTRATION_IN_PROGRESS)
+    U->>GH: 카탈로그 테넌트 ID 목록
+    U->>U: 접두 충돌 (409 TENANT_ID_CONFLICT)
+    U->>GH: 남은 브랜치 삭제
+    U->>GH: 브랜치 생성, tenants/id.yaml, iam/bindings/id.yaml 커밋, PR 열기
+    GH-->>U: PR 번호, 주소
+    U-->>A: RegistrationReceipt
+    A-->>B: 201 Location /api/platform/tenants/{tenant}/registration
+```
+
+### 팀 등록 상태
+
+`GET /api/platform/tenants/{tenant}/registration`
+
+- 인가: 액션 `platform:Read`, TRN `platform("tenants")`
+- 경로 변수: `tenant` RFC 1123 라벨(판정 전 검사)
+- 동작(`TenantRegistrationStatusUseCase`): 상태를 저장하지 않고 원본을 그때 읽는다. 단계는 순서대로 판정하고, 앞 단계가 모두 `DONE`·`NOT_APPLICABLE` 일 때만 뒤 단계 원본을 읽는다(아니면 `PENDING`). 결과는 테넌트별로 30초 캐시한다(최대 200개).
+- 요청 본문: 없음
+- 응답: 200
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `tenant` | string | 아니오 | |
+| `state` | string | 아니오 | `REGISTERING`(PR 열림), `PREPARING`, `READY`(`TEAM_ADMINS` 밖 모든 단계가 `DONE`·`NOT_APPLICABLE`), `FAILED`(PR 이 병합되지 않고 닫힘) |
+| `pullRequest` | object | 예 | 등록 PR. 사람이 직접 등록한 팀이면 null |
+| `pullRequest.number` | integer | 아니오 | |
+| `pullRequest.url` | string | 아니오 | |
+| `pullRequest.state` | string | 아니오 | `OPEN`, `MERGED`, `CLOSED` |
+| `steps[].key` | string | 아니오 | 아래 단계 표 |
+| `steps[].status` | string | 아니오 | `DONE`, `WAITING`, `ACTION_REQUIRED`, `FAILED`, `PENDING`, `NOT_APPLICABLE`, `UNKNOWN`, `MANUAL` |
+| `steps[].detail` | string | 예 | 화면 문구. `PENDING` 이면 null |
+| `steps[].actions[].kind` | string | 아니오 | `MANUAL`, `LINK`, `COMMAND`, `RECONCILE` |
+| `steps[].actions[].label` | string | 아니오 | |
+| `steps[].actions[].href` | string | 예 | `LINK` 일 때만 |
+| `steps[].actions[].command` | string | 예 | `COMMAND` 일 때만 |
+
+`RECONCILE` 액션은 화면이 `POST /api/platform/tenants/{tenant}/reconcile?dryRun=false` 를 부르는 버튼이다(provisioner 모듈 API).
+
+| 단계(`key`) | 원본 | 판정 |
+|---|---|---|
+| `CATALOG_PR` | GitHub 카탈로그 PR, main 파일 | main 에 있거나 PR 병합 → `DONE`, PR 열림 → `ACTION_REQUIRED`(PR 링크), PR 닫힘 → `FAILED` |
+| `BUILD_AREA` | Argo CD Application `build-<id>` | READY → `DONE`, 진행 중·없음 → `WAITING` |
+| `DEPLOY_PROJECT` | Argo CD AppProject `tenant-<id>` | 저장소를 쓰지 않음 → `NOT_APPLICABLE`, 있음 → `DONE`, 없음 → `WAITING` |
+| `GITOPS_REPOSITORY` | GitHub 포털 App 의 저장소 설치 | 저장소를 쓰지 않음 → `NOT_APPLICABLE`, 설치됨 → `DONE`, 아니면 `ACTION_REQUIRED`(저장소 생성, 프로비저너 App 설치, 포털 App 설치 안내. `PENDING` 에도 안내가 보인다) |
+| `RECONCILE` | 프로비저너 테넌트 대조 드라이런(`ProvisionerReconcilePreviewAdapter` bridge) | 프로비저너가 없음 → `UNKNOWN`, 변경 없음 → `DONE`, 변경 있음 → `ACTION_REQUIRED`(`RECONCILE` 버튼, 로컬 명령), 단계 실패 → `FAILED`(`<step> <code>: <message>`), 드라이런 예외(원격 프로비저너에 닿지 않음 포함) → `FAILED`(로컬 명령) |
+| `TEAM_ADMINS` | 없음 | 늘 `MANUAL`. 포털은 Keycloak 그룹 소속을 읽지 않는다 |
+
+```json
+{
+  "tenant": "team-new",
+  "state": "PREPARING",
+  "pullRequest": { "number": 31, "url": "https://github.com/example-org/telos-gitops/pull/31", "state": "MERGED" },
+  "steps": [
+    { "key": "CATALOG_PR", "status": "DONE", "detail": "카탈로그 main 에 병합되었습니다", "actions": [] },
+    { "key": "BUILD_AREA", "status": "WAITING", "detail": "Argo CD 동기화 대기 (병합 뒤 최대 3분)", "actions": [] },
+    { "key": "DEPLOY_PROJECT", "status": "PENDING", "detail": null, "actions": [] },
+    {
+      "key": "GITOPS_REPOSITORY",
+      "status": "PENDING",
+      "detail": null,
+      "actions": [
+        { "kind": "MANUAL", "label": "저장소 telos-gitops-team-new 생성 (private, README 로 main 생성)", "href": null, "command": null },
+        { "kind": "LINK", "label": "포털 App 설치", "href": "https://github.com/apps/<slug>/installations/new", "command": null }
+      ]
+    },
+    { "key": "RECONCILE", "status": "PENDING", "detail": null, "actions": [] },
+    {
+      "key": "TEAM_ADMINS",
+      "status": "MANUAL",
+      "detail": "포털은 Keycloak 그룹 소속을 확인하지 못합니다. 운영자가 추가한 뒤 확인합니다",
+      "actions": [{ "kind": "MANUAL", "label": "Keycloak 그룹 tenant-team-new 에 alice 추가", "href": null, "command": null }]
+    }
+  ]
+}
+```
+
+`href` 의 설치 링크는 `TenantRegistrationSettings.installLink` 가 만든다: `https://github.com/apps/<App slug>/installations/new`.
+
+- 오류:
+
+| 상태 | code | 언제 |
+|---|---|---|
+| 404 | `TENANT_NOT_FOUND` | 카탈로그 main 에도 없고 등록 PR 도 없다 |
+| 502 | `SCM_API_FAILED` | GitHub 호출 실패 |
+| 502 | `TOOL_API_FAILED` | Argo CD 호출 실패(`gitops-cd`) |
+| 503 | `CATALOG_WRITE_UNAVAILABLE` | 포털 GitHub App 이 카탈로그 저장소에 없다 |
+| 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다 |
+
+```mermaid
+sequenceDiagram
+    participant B as "Browser(FE)"
+    participant A as "portal-api PlatformTenantController"
+    participant U as "TenantRegistrationStatusUseCase"
+    participant J as "RegistrationJudge"
+    participant GH as "GitHub (source-control)"
+    participant AC as "Argo CD (gitops-cd)"
+    participant PV as "ProvisionerReconcilePreviewAdapter (portal-app bridge)"
+
+    B->>A: GET /api/platform/tenants/{tenant}/registration
+    A->>U: status(tenant)
+    alt "30초 캐시 있음"
+        U-->>A: 캐시된 RegistrationStatus
+    else "캐시 없음"
+        U->>GH: 포털 App 설치 확인 (503 CATALOG_WRITE_UNAVAILABLE)
+        U->>GH: 최근 등록 PR, main 의 tenants/id.yaml
+        GH-->>U: PR, 테넌트 파일 (둘 다 없으면 404 TENANT_NOT_FOUND)
+        U->>GH: 병합 전이면 PR 브랜치의 파일, team-admin
+        U->>J: catalogPr
+        U->>AC: build-id Application (앞 단계 끝났을 때만)
+        U->>AC: AppProject tenant-id (앞 단계 끝났을 때만)
+        U->>GH: 테넌트 저장소에 포털 App 설치 (앞 단계 끝났을 때만)
+        U->>PV: available, preview(tenant) 드라이런 (앞 단계 끝났을 때만)
+        PV-->>U: changed, failure
+        U->>J: teamAdmins, result(proposal)
+        J-->>U: RegistrationStatus
+    end
+    U-->>A: RegistrationStatus
+    A-->>B: 200
+```
+
+```mermaid
+flowchart LR
+    REG["REGISTERING"] -->|"PR 병합"| PREP["PREPARING"]
+    REG -->|"PR 닫힘"| FAIL["FAILED"]
+    PREP -->|"TEAM_ADMINS 밖 모든 단계 DONE 또는 NOT_APPLICABLE"| READY["READY"]
+    FAIL -->|"같은 팀 ID 로 다시 등록"| REG
+```
+
+## 소스
+
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/app/restIn/AppListController.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/app/restIn/AppResponses.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/build/restIn/BuildController.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/build/restIn/BuildLogStreamer.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/build/restIn/BuildResponses.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/image/restIn/ImageController.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/image/restIn/ImageResponses.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/history/restIn/DeliveryHistoryController.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/history/restIn/DeliveryResponses.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/history/restIn/DeliveryCursorCodec.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/rollback/restIn/RollbackController.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/rollback/restIn/RollbackRequest.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/rollback/restIn/RollbackResponse.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/connect/restIn/ConnectController.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/connect/restIn/ConnectRequest.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/connect/restIn/ConnectResponses.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/platform/restIn/PlatformTenantController.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/platform/restIn/RegistrationRequest.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/platform/restIn/RegistrationResponses.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/platform/restIn/TenantResponse.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/common/web/DeliveryExceptionHandler.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/domain/exception/DeliveryErrorCode.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/domain/model/DeliveryRecord.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/application/service/support/DeliveryReconciler.kt`
+- `portal-app/src/main/kotlin/io/telos/portal/bridge/ProvisionerReconcilePreviewAdapter.kt`
