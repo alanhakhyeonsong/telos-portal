@@ -27,7 +27,7 @@
 | `team`, `tenant` | string | provisioner `TenantId`: RFC 1123 라벨 `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`, **42자 이하**(빌드 네임스페이스 `telos-build-<id>`, ADR 0032) | 400 `INVALID_IDENTIFIER` |
 | `app` | string | provisioner `AppName`: 같은 정규식, 63자 이하 | 400 `INVALID_IDENTIFIER` |
 
-authz 의 팀 ID(63자)보다 짧다. 사용자 API 는 이 검사를 인가 판정 앞에서 한다(권한이 없는 사용자도 형식 오류면 400 을 받는다).
+다른 모듈의 팀 ID 와 같은 42자다. 사용자 API 는 이 검사를 인가 판정 앞에서 한다(권한이 없는 사용자도 형식 오류면 400 을 받는다).
 
 ### `dryRun` 쿼리
 

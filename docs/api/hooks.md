@@ -90,7 +90,7 @@
 | 404 | `NOT_FOUND` | delivery 모듈이 꺼져 컨트롤러가 없다(`hooksChain` 은 observe 만 켜도 뜬다) (코드 해석) |
 | 405 | `METHOD_NOT_ALLOWED` | POST 가 아니다 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `Content-Type` 이 JSON 이 아니다 (코드 해석) |
-| 500 | `INTERNAL_ERROR` | 도구(Argo CD·Jenkins·GitHub) 호출 실패. 아래 "CLAUDE.md 와 다른 점" |
+| 502 | `TOOL_API_FAILED` | 도구 호출 실패. 역할 이름은 실패한 도구의 것이다(`gitops-cd`, `ci-engine`, `source-control`) |
 | 503 | `TOOLS_DISABLED` | 주기 조회(`telos.portal.delivery.poll.enabled`)가 꺼져 유스케이스가 없다 |
 
 보내는 쪽: telos-platform `pipeline-library` 의 `PortalEvents.notifyBuild()` 가 Jenkins Controller 에서 보호 브랜치 빌드만 보낸다. 주소는 Controller 환경 `TELOS_PORTAL_HOOK_URL`, 연결 3초·읽기 5초 타임아웃이고 실패해도 빌드를 실패시키지 않는다.
@@ -250,7 +250,6 @@ sequenceDiagram
 ## CLAUDE.md 와 다른 점
 
 - CLAUDE.md §5-1 "기계 API" 는 "다른 출처 토큰은 403" 만 쓴다. 토큰이 없거나 틀리면 401 `UNAUTHENTICATED` 이고, 맞는 토큰이라도 정해지지 않은 `/hooks/**` 경로는 403 이다.
-- 배포 기록 이벤트 처리 중 도구(Argo CD·Jenkins·GitHub) 호출이 실패하면 `core/common-http` 의 `ToolApiException` 이 `RefreshDeliveryUseCase` 에서 도메인 예외(`ToolApiFailedException`, 502 `TOOL_API_FAILED`)로 바뀌지 않는다. 다른 delivery 유스케이스는 바꾸지만 이 유스케이스와 컨트롤러는 바꾸지 않아 `PortalProblemHandler` 가 500 `INTERNAL_ERROR` 로 답한다 (코드 해석, 시험 없음). §5-1 의 "하위 도구 호출 실패는 502" 와 다르다.
 - 알림 웹훅의 413 은 Spring `HttpStatus.CONTENT_TOO_LARGE`(413)다. 표와 같다.
 
 ## 소스

@@ -37,7 +37,7 @@
 
 | 이름 | 타입 | 규칙 | 위반 시 |
 |---|---|---|---|
-| `team` | string | RFC 1123 라벨 `^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$` | 400 `INVALID_IDENTIFIER` |
+| `team` | string | RFC 1123 라벨, 42자 이하 `^[a-z0-9]([-a-z0-9]{0,40}[a-z0-9])?$` (ADR 0032) | 400 `INVALID_IDENTIFIER` |
 | `app` | string | 같은 라벨 규칙 | 400 `INVALID_IDENTIFIER` |
 | `environment` | string | 같은 라벨 규칙. 클러스터 ID(CLUSTER_ID) | 400 `INVALID_IDENTIFIER` |
 | (계산) 네임스페이스 `app-<team>-<app>` | string | 라벨 규칙(63자). 넘으면 거부 | 400 `INVALID_IDENTIFIER` |
