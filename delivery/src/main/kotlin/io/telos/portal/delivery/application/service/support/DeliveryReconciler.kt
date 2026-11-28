@@ -43,13 +43,16 @@ class DeliveryReconciler(
         val scope = target.scope
         if (deployEnvPolicy.deployEnv(target)) {
             // 옛 빌드부터 넣어 같은 커밋의 재빌드가 뒤에 반영되게 한다. 관찰마다 기록을 한 번 읽는다(창이 작다: buildWindow)
-            for (build in builds.recentBuilds(scope.tenant, scope.app, settings.buildWindow).sortedBy { it.number }) {
+            for (build in ToolCalls
+                .call(ToolCalls.CI_ENGINE) {
+                    builds.recentBuilds(scope.tenant, scope.app, settings.buildWindow)
+                }.sortedBy { it.number }) {
                 val key = DeliveryKey(scope, build.sourceSha)
                 changed += observations(build, target).count { recorder.record(key, it) != ObserveOutcome.IGNORED }
             }
         }
         val revision = target.revision ?: return changed
-        val image = gitops.deployedImage(target.repository, scope, revision) ?: return changed
+        val image = ToolCalls.call(ToolCalls.SOURCE_CONTROL) { gitops.deployedImage(target.repository, scope, revision) } ?: return changed
         val deployed = DeliveryKey(scope, image.sourceSha)
         val sync = SyncObserved(revision, target.sync, target.health, target.operationFailed, target.observedAt)
         if (recorder.record(deployed, sync) != ObserveOutcome.IGNORED) changed++
@@ -79,6 +82,8 @@ class DeliveryReconciler(
         records
             .list(deployed.scope, settings.supersedeWindow, null)
             .filter { it.status == DeliveryStatus.GITOPS_APPLIED && it.key != deployed }
-            .filter { r -> r.gitops?.let { gitops.includes(target.repository, revision, it.revision) } ?: false }
-            .count { recorder.record(it.key, Superseded(deployed.commitSha, target.observedAt)) != ObserveOutcome.IGNORED }
+            .filter { r ->
+                r.gitops?.let { ToolCalls.call(ToolCalls.SOURCE_CONTROL) { gitops.includes(target.repository, revision, it.revision) } }
+                    ?: false
+            }.count { recorder.record(it.key, Superseded(deployed.commitSha, target.observedAt)) != ObserveOutcome.IGNORED }
 }

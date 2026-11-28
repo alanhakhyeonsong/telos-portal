@@ -9,6 +9,7 @@ import io.telos.portal.delivery.application.port.outbound.cd.SyncStateOutPort
 import io.telos.portal.delivery.application.service.support.DeliveryReconciler
 import io.telos.portal.delivery.application.service.support.DeployEnvPolicy
 import io.telos.portal.delivery.application.service.support.PollSettings
+import io.telos.portal.delivery.application.service.support.ToolCalls
 import io.telos.portal.delivery.domain.exception.InvalidIdentifierException
 import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.DeliveryScope
@@ -35,7 +36,10 @@ class RefreshDeliveryUseCase(
         val target =
             when (event) {
                 is DeliveryEvent.CiJob -> ciTarget(event.jobPath)
-                is DeliveryEvent.GitOpsApplication -> syncStates.application(event.name.also(::requireName))
+                is DeliveryEvent.GitOpsApplication ->
+                    ToolCalls.call(
+                        ToolCalls.GITOPS_CD,
+                    ) { syncStates.application(event.name.also(::requireName)) }
             } ?: return RefreshOutcome.IGNORED
         return reconcile(target)
     }
@@ -60,7 +64,9 @@ class RefreshDeliveryUseCase(
             throw InvalidIdentifierException("Job 경로 형식이 아닙니다 (길이 ${jobPath.length})")
         }
         if (parts[2] != settings.ciBranch) return null
-        return syncStates.applications(TenantId(parts[0]), AppName(parts[1])).let(deployEnvPolicy::pick)
+        val tenant = TenantId(parts[0])
+        val app = AppName(parts[1])
+        return ToolCalls.call(ToolCalls.GITOPS_CD) { syncStates.applications(tenant, app) }.let(deployEnvPolicy::pick)
     }
 
     private fun requireName(name: String) {

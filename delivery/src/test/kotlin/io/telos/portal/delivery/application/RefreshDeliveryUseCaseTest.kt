@@ -3,6 +3,7 @@ package io.telos.portal.delivery.application
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.shouldBe
+import io.telos.portal.common.http.ToolApiException
 import io.telos.portal.delivery.application.port.inbound.refresh.DeliveryEvent
 import io.telos.portal.delivery.application.port.inbound.refresh.RefreshOutcome
 import io.telos.portal.delivery.application.port.outbound.cd.AppSyncState
@@ -14,6 +15,7 @@ import io.telos.portal.delivery.application.service.support.DeliveryRecorder
 import io.telos.portal.delivery.application.service.support.DeployEnvPolicy
 import io.telos.portal.delivery.application.service.support.PollSettings
 import io.telos.portal.delivery.domain.exception.InvalidIdentifierException
+import io.telos.portal.delivery.domain.exception.ToolApiFailedException
 import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.DeliveryFixtures
@@ -63,8 +65,8 @@ class RefreshDeliveryUseCaseTest :
         fun useCase(
             sync: SyncStateOutPort,
             records: MemoryRecords,
+            builds: FakeBuilds = FakeBuilds { listOf(PollFixtures.build(1, sha)) },
         ): RefreshDeliveryUseCase {
-            val builds = FakeBuilds { listOf(PollFixtures.build(1, sha)) }
             val images = FakeImages { DeployedImage(sha, null) }
             val settings = PollSettings(EnvironmentId("alpha"))
             val recorder = DeliveryRecorder(records, Clock.fixed(DeliveryFixtures.at(2), ZoneOffset.UTC))
@@ -148,6 +150,36 @@ class RefreshDeliveryUseCaseTest :
             When("이름 형식이 틀리면") {
                 Then("InvalidIdentifierException (400)") {
                     shouldThrow<InvalidIdentifierException> { refresh.refresh(DeliveryEvent.GitOpsApplication("../x")) }
+                }
+            }
+        }
+
+        Given("이벤트 처리 중 도구 호출이 실패한다") {
+            When("CI 빌드 조회가 실패하면") {
+                val refresh =
+                    useCase(
+                        FakeSync(),
+                        MemoryRecords(),
+                        FakeBuilds { throw ToolApiException("GET", "/job/team-a/job/web/job/main/api/json", 503) },
+                    )
+                Then("역할 ci-engine 으로 ToolApiFailedException (기계 API 는 502, 500 이 아니다)") {
+                    shouldThrow<ToolApiFailedException> { refresh.refresh(DeliveryEvent.CiJob("team-a/web/main")) }.message shouldBe
+                        "ci-engine 호출에 실패했습니다 (HTTP 503)"
+                }
+            }
+            When("GitOps 도구 조회가 실패하면") {
+                val failing =
+                    object : SyncStateOutPort {
+                        override fun applications(): List<AppSyncState> = emptyList()
+
+                        override fun application(name: String): AppSyncState? = throw ToolApiException("GET", "/api/v1/applications/x", 502)
+
+                        override fun application(scope: DeliveryScope): AppSyncState? = null
+                    }
+                Then("역할 gitops-cd 로 ToolApiFailedException") {
+                    shouldThrow<ToolApiFailedException> {
+                        useCase(failing, MemoryRecords()).refresh(DeliveryEvent.GitOpsApplication("team-a-web-alpha"))
+                    }.message shouldBe "gitops-cd 호출에 실패했습니다 (HTTP 502)"
                 }
             }
         }

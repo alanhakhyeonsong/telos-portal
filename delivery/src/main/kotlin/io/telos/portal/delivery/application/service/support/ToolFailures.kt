@@ -13,10 +13,13 @@ object ToolFailures {
 
     fun summary(e: RuntimeException): String =
         when (e) {
-            is ToolApiException -> "도구 API 실패: ${e.method} ${e.path} → HTTP ${e.status}"
-            is DomainException -> "${e.code}: ${e.message}"
+            is ToolApiException -> tool(e)
+            // ToolCalls 가 바꾼 실패는 원래 호출(메서드·경로·상태)로 요약한다. 주기 조회 로그가 바뀌기 전과 같게 남는다
+            is DomainException -> (e.cause as? ToolApiException)?.let(::tool) ?: "${e.code}: ${e.message}"
             else -> "도구 API 실패: ${e.javaClass.simpleName} (상세는 포털 로그)"
         }.take(MAX_MESSAGE)
+
+    private fun tool(e: ToolApiException) = "도구 API 실패: ${e.method} ${e.path} → HTTP ${e.status}"
 
     /** 원인 체인의 클래스 이름. 메시지는 넣지 않는다 */
     fun causes(e: Throwable): String =

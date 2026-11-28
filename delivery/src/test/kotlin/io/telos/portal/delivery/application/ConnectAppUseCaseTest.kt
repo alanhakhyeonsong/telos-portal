@@ -229,4 +229,16 @@ class ConnectAppUseCaseTest :
                 }
             }
         }
+
+        Given("앱 정의는 있고 CI 도구가 422 로 실패한다") {
+            val defs = FakeDefinitions().apply { defined += AppName("web") }
+            val builds = FakeBuilds { emptyList() }.apply { jobs = { throw ToolApiException("GET", "/job/team-a/job/web/api/json", 422) } }
+            When("연결 상태를 보면") {
+                Then("연결 진행 중(409)이 아니라 역할 ci-engine 의 ToolApiFailedException") {
+                    shouldThrow<ToolApiFailedException> {
+                        ConnectAppUseCase(projects, defs, apps(), builds, ConnectSettings("0.1.0")).connection(team, AppName("web"))
+                    }.message shouldBe "ci-engine 호출에 실패했습니다 (HTTP 422)"
+                }
+            }
+        }
     })
