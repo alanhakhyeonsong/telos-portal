@@ -171,7 +171,14 @@ class GitHubGitOpsRepositoryAdapter(
                 .path("digest")
                 .takeIf { it.isString }
                 ?.asString()
-        return DeployedImage(CommitSha(source), digest?.let(::ImageDigest))
+        val buildId =
+            root
+                .path("trace")
+                .path("buildId")
+                .takeIf { it.isString }
+                ?.asString()
+                ?.takeIf { it.length <= MAX_BUILD_ID }
+        return DeployedImage(CommitSha(source), digest?.let(::ImageDigest), buildId)
     }
 
     private class Cached(
@@ -180,6 +187,7 @@ class GitHubGitOpsRepositoryAdapter(
 
     private companion object {
         const val MAX_CACHE = 2000
+        const val MAX_BUILD_ID = 300
         const val BASE = "main"
         const val NOT_FOUND = 404
         const val AHEAD = "ahead"

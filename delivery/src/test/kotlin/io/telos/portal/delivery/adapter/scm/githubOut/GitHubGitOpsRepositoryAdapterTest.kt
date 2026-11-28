@@ -46,13 +46,14 @@ class GitHubGitOpsRepositoryAdapterTest {
     fun stop() = server.stop()
 
     @Test
-    fun `리비전의 values-image 에서 소스 커밋과 digest 를 읽고 같은 리비전은 다시 읽지 않는다`() {
+    fun `리비전의 values-image 에서 소스 커밋, digest, 빌드 ID 를 읽고 같은 리비전은 다시 읽지 않는다`() {
         server.stubFor(get(urlPathEqualTo(file)).willReturn(aResponse().withBody(VALUES)))
         val adapter = GitHubGitOpsRepositoryAdapter(ToolStubs.clients(server.baseUrl()))
         val expected =
             DeployedImage(
                 CommitSha("027e7fd0fe671f4950cb5720e7895ef4cc6cb03a"),
                 ImageDigest("sha256:ab30c65d2aceb2de52d8a9824e4e3525d9fe79baeaa4b6965fbab1b6d07e68dc"),
+                "jenkins-team-sample-sample-app-main-40",
             )
         adapter.deployedImage(repo, scope, revision) shouldBe expected
         adapter.deployedImage(repo, scope, revision) shouldBe expected

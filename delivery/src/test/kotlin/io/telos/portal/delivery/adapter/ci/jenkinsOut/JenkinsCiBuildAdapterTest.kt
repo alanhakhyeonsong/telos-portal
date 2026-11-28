@@ -59,6 +59,16 @@ class JenkinsCiBuildAdapterTest {
     }
 
     @Test
+    fun `alsoPublish 빌드의 deploy json apps 는 함께 쓴 앱이고, 형식이 틀린 이름은 뺀다`() {
+        server.stubFor(
+            get(urlPathEqualTo("$job/42/artifact/deploy.json"))
+                .willReturn(aResponse().withBody(DEPLOY.replace("}", ",\"apps\":[\"sample-app\",\"sample-worker\",\"Bad_Name\"]}"))),
+        )
+        val ok = adapter.recentBuilds(TenantId("team-sample"), AppName("sample-app"), 3)[0]
+        ok.deployment?.apps shouldBe listOf(AppName("sample-app"), AppName("sample-worker"))
+    }
+
+    @Test
     fun `끝난 빌드의 보관 파일은 한 번만 읽는다`() {
         adapter.recentBuilds(TenantId("team-sample"), AppName("sample-app"), 3)
         adapter.recentBuilds(TenantId("team-sample"), AppName("sample-app"), 3)

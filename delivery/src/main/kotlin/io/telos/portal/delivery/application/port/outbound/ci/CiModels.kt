@@ -1,5 +1,6 @@
 package io.telos.portal.delivery.application.port.outbound.ci
 
+import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.BuildResult
 import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.EnvironmentId
@@ -23,6 +24,11 @@ data class CiBuild(
 data class CiDeployment(
     val environment: EnvironmentId,
     val gitopsCommit: CommitSha,
+    /**
+     * 이 커밋에 이미지를 함께 쓴 같은 팀 앱(주 앱 포함, deploy.json apps). 비면 주 앱 하나다.
+     * 파이프라인 alsoPublish(계획 provisioner-in-cluster PI-D7)가 쓴다
+     */
+    val apps: List<AppName> = emptyList(),
 )
 
 data class CiQueueState(

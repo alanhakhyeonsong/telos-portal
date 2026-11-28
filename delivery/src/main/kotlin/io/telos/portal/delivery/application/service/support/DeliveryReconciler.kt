@@ -5,8 +5,11 @@ import io.telos.portal.delivery.application.port.inbound.observe.ObserveOutcome
 import io.telos.portal.delivery.application.port.outbound.cd.AppSyncState
 import io.telos.portal.delivery.application.port.outbound.ci.CiBuild
 import io.telos.portal.delivery.application.port.outbound.ci.CiBuildOutPort
+import io.telos.portal.delivery.application.port.outbound.ci.CiDeployment
 import io.telos.portal.delivery.application.port.outbound.record.DeliveryRecordOutPort
+import io.telos.portal.delivery.application.port.outbound.scm.DeployedImage
 import io.telos.portal.delivery.application.port.outbound.scm.GitOpsRepositoryOutPort
+import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.BuildFinished
 import io.telos.portal.delivery.domain.model.BuildStarted
 import io.telos.portal.delivery.domain.model.CommitSha
@@ -25,6 +28,8 @@ import org.springframework.stereotype.Component
  * 2. GitOps 도구가 동기화한 리비전의 이미지 값 파일로 배포된 소스 커밋을 찾아 동기화를 관찰한다
  * 3. 동기화가 끝났으면, 동기화된 리비전이 자기 GitOps 커밋을 포함하는데도 배포되지 않은(다른 소스 커밋이 배포된) 기록을 SUPERSEDED 로 끝낸다.
  *    뒤 커밋이 먼저 배포된 경우와 GitOps 되돌리기(revert)를 함께 다룬다. 동기화가 아직 그 커밋에 닿지 않았으면 포함하지 않으므로 끝내지 않는다
+ * 자기 CI Job 이 없고 같은 팀 다른 앱의 빌드가 이미지를 함께 게시하는 앱(alsoPublish)은 1 에서 게시한 앱의 빌드를 본다(BuildPublishers).
+ * GitOps 반영은 그 빌드가 이 앱의 값 파일도 썼을 때(deploy.json apps)만 관찰한다.
  * 배포 전(동기화 리비전 없음)이면 1 만 한다. 첫 빌드의 진행은 기록하고, 동기화 관찰은 첫 리비전이 생긴 뒤에 한다
  * 관찰은 멱등이다(같은 관찰을 다시 넣어도 바뀌지 않는다). 그래서 매번 최근 창 전체를 다시 넣는다. 반환값은 바뀐 기록 수다
  */
@@ -41,18 +46,18 @@ class DeliveryReconciler(
     fun reconcile(target: AppSyncState): Int {
         var changed = 0
         val scope = target.scope
+        val revision = target.revision
+        // 값 파일은 빌드 관찰 앞에서 읽는다. 게시한 앱(trace.buildId)을 알아야 어느 Job 의 빌드를 볼지 정한다
+        val image = revision?.let { deployedImage(target, it) }
         if (deployEnvPolicy.deployEnv(target)) {
+            val builder = BuildPublishers.publisher(scope.tenant, settings.ciBranch, image?.buildId) ?: scope.app
             // 옛 빌드부터 넣어 같은 커밋의 재빌드가 뒤에 반영되게 한다. 관찰마다 기록을 한 번 읽는다(창이 작다: buildWindow)
-            for (build in ToolCalls
-                .call(ToolCalls.CI_ENGINE) {
-                    builds.recentBuilds(scope.tenant, scope.app, settings.buildWindow)
-                }.sortedBy { it.number }) {
+            for (build in recentBuilds(target, builder).sortedBy { it.number }) {
                 val key = DeliveryKey(scope, build.sourceSha)
-                changed += observations(build, target).count { recorder.record(key, it) != ObserveOutcome.IGNORED }
+                changed += observations(build, target, builder).count { recorder.record(key, it) != ObserveOutcome.IGNORED }
             }
         }
-        val revision = target.revision ?: return changed
-        val image = ToolCalls.call(ToolCalls.SOURCE_CONTROL) { gitops.deployedImage(target.repository, scope, revision) } ?: return changed
+        if (revision == null || image == null) return changed
         val deployed = DeliveryKey(scope, image.sourceSha)
         val sync = SyncObserved(revision, target.sync, target.health, target.operationFailed, target.observedAt)
         if (recorder.record(deployed, sync) != ObserveOutcome.IGNORED) changed++
@@ -60,18 +65,36 @@ class DeliveryReconciler(
         return changed
     }
 
+    private fun deployedImage(
+        target: AppSyncState,
+        revision: CommitSha,
+    ): DeployedImage? = ToolCalls.call(ToolCalls.SOURCE_CONTROL) { gitops.deployedImage(target.repository, target.scope, revision) }
+
+    private fun recentBuilds(
+        target: AppSyncState,
+        builder: AppName,
+    ): List<CiBuild> = ToolCalls.call(ToolCalls.CI_ENGINE) { builds.recentBuilds(target.scope.tenant, builder, settings.buildWindow) }
+
     private fun observations(
         build: CiBuild,
         target: AppSyncState,
+        builder: AppName,
     ): List<DeliveryObservation> {
         if (build.result == null || build.finishedAt == null) return listOf(BuildStarted(build.number, build.startedAt))
         val finished = BuildFinished(build.number, build.result, build.image, build.finishedAt, build.startedAt)
         val applied =
             build.deployment
-                ?.takeIf { it.environment == target.scope.environment }
+                ?.takeIf { it.environment == target.scope.environment && published(it, builder, target.scope.app) }
                 ?.let { GitOpsApplied(it.gitopsCommit, build.finishedAt) }
         return listOfNotNull(finished, applied)
     }
+
+    /** 그 배포 커밋이 이 앱의 값 파일을 썼나. apps 가 비면(alsoPublish 아님) 빌드 Job 의 앱 하나만 썼다 */
+    private fun published(
+        deployment: CiDeployment,
+        builder: AppName,
+        app: AppName,
+    ): Boolean = if (deployment.apps.isEmpty()) builder == app else app in deployment.apps
 
     /** 동기화된 리비전에 포함됐지만 배포되지 않은 GitOps 반영 기록을 끝낸다. 기록마다 포함 관계를 한 번 묻는다(결과는 어댑터가 기억한다) */
     private fun supersede(

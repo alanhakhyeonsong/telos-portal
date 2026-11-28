@@ -7,6 +7,7 @@ import io.telos.portal.common.web.PageRequests
 import io.telos.portal.delivery.DeliveryEnabled
 import io.telos.portal.delivery.application.port.inbound.app.AppKey
 import io.telos.portal.delivery.application.port.inbound.build.BuildInPort
+import io.telos.portal.delivery.application.port.inbound.build.BuildSourceInPort
 import io.telos.portal.delivery.domain.exception.InvalidIdentifierException
 import io.telos.portal.delivery.domain.exception.ToolsDisabledException
 import io.telos.portal.delivery.domain.model.AppName
@@ -38,6 +39,7 @@ class BuildController(
     private val guard: AccessGuard,
     private val names: ResourceNames,
     private val builds: ObjectProvider<BuildInPort>,
+    private val sources: ObjectProvider<BuildSourceInPort>,
     private val streamer: BuildLogStreamer,
 ) {
     /** 배포 브랜치의 최근 빌드, 최신 것부터. Jenkins 가 남긴 범위(최근 30개)뿐이라 다음 쪽이 없다(nextCursor 는 늘 null) */
@@ -50,6 +52,21 @@ class BuildController(
     ): CursorPage<BuildResponse> {
         val key = authorized(user, team, app, BUILD_READ)
         return CursorPage(port().recent(key, PageRequests.limit(limit)).map(BuildResponse::from), null)
+    }
+
+    /**
+     * 빌드 출처. 자기 Job 이 없고 같은 팀 다른 앱의 빌드가 이미지를 함께 게시하는 앱이면 ownJob=false 와 게시한 앱을 준다.
+     * 화면은 이것으로 빌드 실행을 막고 게시한 앱의 빌드로 안내한다
+     */
+    @GetMapping("/source")
+    fun source(
+        @AuthenticationPrincipal user: OidcUser,
+        @PathVariable("team") team: String,
+        @PathVariable("app") app: String,
+    ): BuildSourceResponse {
+        val key = authorized(user, team, app, BUILD_READ)
+        val port = sources.ifAvailable ?: throw ToolsDisabledException()
+        return BuildSourceResponse.from(port.source(key))
     }
 
     @PostMapping

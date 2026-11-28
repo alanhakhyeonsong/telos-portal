@@ -17,6 +17,7 @@ import io.telos.portal.delivery.domain.model.ImageInfo
 import io.telos.portal.delivery.domain.model.TenantId
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import tools.jackson.databind.JsonNode
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -95,7 +96,7 @@ class JenkinsCiBuildAdapter(
         val deployment =
             if (DEPLOY_FILE in b.artifacts) {
                 tools.jenkins.artifactJson(job, b.number, DEPLOY_FILE)?.let { j ->
-                    CiDeployment(EnvironmentId(j["env"].asString()), CommitSha(j["gitopsCommit"].asString()))
+                    CiDeployment(EnvironmentId(j["env"].asString()), CommitSha(j["gitopsCommit"].asString()), apps(j["apps"]))
                 }
             } else {
                 null
@@ -103,6 +104,21 @@ class JenkinsCiBuildAdapter(
         if (artifacts.size >= MAX_CACHE) artifacts.clear()
         return Artifacts(image, deployment).also { artifacts[cacheKey] = it }
     }
+
+    /** deploy.json apps (alsoPublish 일 때만 있다). 형식이 틀린 이름은 뺀다 */
+    private fun apps(node: JsonNode?): List<AppName> =
+        node
+            ?.takeIf { it.isArray }
+            ?.mapNotNull { n ->
+                n.takeIf { it.isString }?.asString()?.let { name ->
+                    try {
+                        AppName(name)
+                    } catch (e: InvalidIdentifierException) {
+                        log.warn("deploy.json 앱 이름 형식 오류로 건너뜀 message={}", e.message)
+                        null
+                    }
+                }
+            }.orEmpty()
 
     private fun result(raw: String?): BuildResult =
         when (raw) {
