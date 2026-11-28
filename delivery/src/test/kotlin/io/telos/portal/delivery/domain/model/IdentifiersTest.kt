@@ -8,11 +8,13 @@ import org.junit.jupiter.api.Test
 /** 식별자 경계값 (CLAUDE.md §7: 63·64자, 빈 값, 잘못된 문자) */
 class IdentifiersTest {
     @Test
-    fun `라벨은 63자까지 허용하고 64자, 빈 값, 대문자, 하이픈 시작은 거부한다`() {
-        TenantId("a".repeat(63)).value.length shouldBe 63
+    fun `라벨은 63자(팀 ID 는 42자)까지 허용하고 넘는 길이, 빈 값, 대문자, 하이픈 시작은 거부한다`() {
+        TenantId("a".repeat(42)).value.length shouldBe 42
+        AppName("a".repeat(63)).value.length shouldBe 63
         AppName("web-1").value shouldBe "web-1"
         EnvironmentId("alpha").value shouldBe "alpha"
-        shouldThrow<InvalidIdentifierException> { TenantId("a".repeat(64)) }
+        shouldThrow<InvalidIdentifierException> { TenantId("a".repeat(43)) }
+        shouldThrow<InvalidIdentifierException> { AppName("a".repeat(64)) }
         shouldThrow<InvalidIdentifierException> { AppName("") }
         shouldThrow<InvalidIdentifierException> { AppName("Web") }
         shouldThrow<InvalidIdentifierException> { EnvironmentId("-alpha") }

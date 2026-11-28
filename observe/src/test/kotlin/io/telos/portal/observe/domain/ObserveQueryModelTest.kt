@@ -97,4 +97,11 @@ class ObserveQueryModelTest {
         shouldThrow<InvalidFilterException> { TraceId("0".repeat(32)) }
         shouldThrow<InvalidFilterException> { TraceId("4BF92F3577B34DA6A3CE929D0E0E4736") }
     }
+
+    @Test
+    fun `팀 ID 는 42자까지 허용하고 43자는 거부한다 (ADR 0032)`() {
+        TenantId("a".repeat(42)).value.length shouldBe 42
+        shouldThrow<InvalidIdentifierException> { TenantId("a".repeat(43)) }
+        AppName("a".repeat(63)).value.length shouldBe 63
+    }
 }

@@ -8,6 +8,9 @@ private val RFC1123_LABEL = Regex("^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
 /** Git 커밋 SHA-1 (소문자 16진수 40자). 저장소가 SHA-256 객체 형식이면 바꿔야 한다 */
 private val COMMIT_SHA = Regex("^[0-9a-f]{40}$")
 
+/** 테넌트(팀) ID: RFC 1123 라벨, 42자 이하. 빌드 네임스페이스 telos-build-<id> 차트 제한과 테넌트 파일 스키마에 맞춘다 (ADR 0008, ADR 0032) */
+private val TENANT_ID = Regex("^[a-z0-9]([-a-z0-9]{0,40}[a-z0-9])?$")
+
 /** OCI 이미지 index digest (sha256) */
 private val IMAGE_DIGEST = Regex("^sha256:[0-9a-f]{64}$")
 
@@ -28,7 +31,7 @@ value class TenantId(
     val value: String,
 ) {
     init {
-        requireMatch("테넌트 ID", RFC1123_LABEL, value)
+        requireMatch("테넌트 ID", TENANT_ID, value)
     }
 
     override fun toString(): String = value

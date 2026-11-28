@@ -48,7 +48,8 @@ TRN 은 authz `ResourceNames` 로만 만든다.
 
 | 값 | 규칙 |
 |---|---|
-| 팀(`team`, `tenant`), 앱(`app`), 환경(`environment`) | RFC 1123 라벨 `^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$` |
+| 팀(`team`, `tenant`) | RFC 1123 라벨, 42자 이하 `^[a-z0-9]([-a-z0-9]{0,40}[a-z0-9])?$` (ADR 0032) |
+| 앱(`app`), 환경(`environment`) | RFC 1123 라벨 `^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$` |
 | 커밋 SHA | `^[0-9a-f]{40}$` |
 | 빌드 번호, 큐 ID | 양의 정수. 0 이하면 400 `INVALID_IDENTIFIER`("번호 형식이 아닙니다"), 숫자가 아니면 MVC 400 `BAD_REQUEST` |
 
@@ -108,7 +109,7 @@ TRN 은 authz `ResourceNames` 로만 만든다.
 |---|---|---|
 | 400 | `INVALID_PAGE_REQUEST` | `limit` 범위 밖, `cursor` 형식 오류 |
 | 503 | `TOOLS_DISABLED` | 도구 연결(주기 조회 설정)이 꺼져 있다. 판정보다 먼저 검사한다 |
-| 500 | `INTERNAL_ERROR` | Argo CD 호출 실패. `ListAppsUseCase` 는 `ToolApiException` 을 `TOOL_API_FAILED` 로 바꾸지 않고, portal-app 에도 이 예외 전용 처리기가 없어 `PortalProblemHandler` 의 나머지 처리(`@ExceptionHandler(Exception)`)로 간다. `ToolApiException` 은 `core/common-http` 의 예외라 모듈 처리기가 잡지 않는다 |
+| 502 | `TOOL_API_FAILED` | Argo CD 호출 실패(역할 이름 `gitops-cd`) |
 
 ## 빌드
 
@@ -616,7 +617,7 @@ Harbor 는 이 흐름에서 부르지 않는다. 이미지 digest 와 서명 여
 | 404 | `APP_NOT_FOUND` | Argo CD 에 그 앱·환경의 Application 이 없다 |
 | 409 | `NO_ROLLBACK_TARGET` | 지금 배포된 기록이 없다, 지정한 커밋이 후보가 아니다, 이전 배포가 없다, 이전 배포의 이미지 값 파일이 없다 |
 | 409 | `ROLLBACK_CONFLICT` | GitHub 가 409·422 로 답했다(값 파일이 그 사이 바뀜) |
-| 502 | `TOOL_API_FAILED` | 도구 호출 실패. detail 의 역할 이름은 늘 `source-control` 이다(Argo CD 조회 실패도 같은 문구) |
+| 502 | `TOOL_API_FAILED` | 도구 호출 실패. detail 의 역할 이름은 실패한 도구의 것이다: Argo CD 조회 `gitops-cd`, GitOps 저장소 `source-control` |
 | 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다. 판정 뒤에 검사한다 |
 
 ```mermaid
@@ -710,8 +711,8 @@ sequenceDiagram
 | 400 | `BAD_REQUEST` | 본문이 없거나 `app`·`sourceRepository` 가 빠졌다(MVC 본문 역직렬화 실패) |
 | 409 | `GITOPS_REPOSITORY_MISSING` | Argo CD 에 팀 AppProject(GitOps 저장소)가 없다 |
 | 409 | `APP_ALREADY_CONNECTED` | 팀 저장소에 그 앱이 이미 있다 |
-| 409 | `CONNECT_IN_PROGRESS` | 같은 앱의 연결 PR 이 열려 있다. 도구가 422 로 답해도 이 코드다 |
-| 502 | `TOOL_API_FAILED` | 도구 호출 실패. detail 의 역할 이름은 늘 `source-control` 이다(Argo CD 조회 실패도 같은 문구) |
+| 409 | `CONNECT_IN_PROGRESS` | 같은 앱의 연결 PR 이 열려 있다. GitHub 가 422(연결 브랜치가 이미 있음)로 답해도 이 코드다. 다른 도구의 422 는 502 다 |
+| 502 | `TOOL_API_FAILED` | 도구 호출 실패. detail 의 역할 이름은 실패한 도구의 것이다: 팀 프로젝트·앱 조회 `gitops-cd`, 앱 정의·PR `source-control` |
 | 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다. 판정 뒤에 검사한다 |
 
 ```mermaid
@@ -788,7 +789,7 @@ flowchart LR
 | 상태 | code | 언제 |
 |---|---|---|
 | 404 | `CONNECTION_NOT_FOUND` | 팀 AppProject 가 없다, 또는 앱 정의가 없고 연결 PR 도 없다, 또는 앱 정의가 없는데 최근 PR 이 병합됐다 |
-| 502 | `TOOL_API_FAILED` | 도구 호출 실패(역할 이름 `source-control`) |
+| 502 | `TOOL_API_FAILED` | 도구 호출 실패. 역할 이름은 실패한 도구의 것이다(`gitops-cd`, `source-control`, `ci-engine`) |
 | 503 | `TOOLS_DISABLED` | 도구 연결이 꺼져 있다 |
 
 ## 운영 > 테넌트

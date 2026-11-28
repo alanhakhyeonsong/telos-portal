@@ -1,8 +1,10 @@
 package io.telos.portal.delivery.application
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import io.telos.portal.common.http.ToolApiException
 import io.telos.portal.delivery.application.port.inbound.app.AppKey
 import io.telos.portal.delivery.application.port.inbound.app.ListAppsQuery
 import io.telos.portal.delivery.application.port.outbound.cd.AppSyncState
@@ -10,6 +12,7 @@ import io.telos.portal.delivery.application.port.outbound.cd.SyncStateOutPort
 import io.telos.portal.delivery.application.service.ListAppsUseCase
 import io.telos.portal.delivery.application.service.support.DeployEnvPolicy
 import io.telos.portal.delivery.application.service.support.PollSettings
+import io.telos.portal.delivery.domain.exception.ToolApiFailedException
 import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.DeliveryFixtures
@@ -117,6 +120,25 @@ class ListAppsUseCaseTest :
                 Then("빈 목록이다 (보이는 것은 정책이 정한다)") {
                     page.items shouldBe emptyList()
                     page.next.shouldBeNull()
+                }
+            }
+        }
+
+        Given("GitOps 도구 조회가 실패한다") {
+            val failing =
+                object : SyncStateOutPort {
+                    override fun applications(): List<AppSyncState> = throw ToolApiException("GET", "/api/v1/applications", 503)
+
+                    override fun application(name: String): AppSyncState? = null
+
+                    override fun application(scope: DeliveryScope): AppSyncState? = null
+                }
+            When("앱 목록을 부르면") {
+                Then("역할 gitops-cd 로 ToolApiFailedException (502, 500 이 아니다)") {
+                    shouldThrow<ToolApiFailedException> {
+                        ListAppsUseCase(failing, DeployEnvPolicy(PollSettings(EnvironmentId("alpha"))))
+                            .list(ListAppsQuery(teamA, { true }, 20, null))
+                    }.message shouldBe "gitops-cd 호출에 실패했습니다 (HTTP 503)"
                 }
             }
         }

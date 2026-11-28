@@ -10,7 +10,8 @@ import io.telos.portal.delivery.domain.model.FieldViolation
 sealed class DomainException(
     val code: DeliveryErrorCode,
     message: String,
-) : RuntimeException(message)
+    cause: Throwable? = null,
+) : RuntimeException(message, cause)
 
 /** 식별자 형식이 틀렸다 (API 는 400) */
 class InvalidIdentifierException(
@@ -29,11 +30,15 @@ class ToolsDisabledException : DomainException(DeliveryErrorCode.TOOLS_DISABLED,
 /** 빌드 Job 이나 빌드가 없다 (API 는 404) */
 class BuildNotFoundException : DomainException(DeliveryErrorCode.BUILD_NOT_FOUND, "빌드를 찾을 수 없습니다")
 
-/** 하위 도구 호출 실패 (API 는 502). 메시지는 역할 이름과 HTTP 상태뿐이다 */
+/**
+ * 하위 도구 호출 실패 (API 는 502). 메시지는 역할 이름과 HTTP 상태뿐이다.
+ * cause 는 도구 클라이언트 예외(메서드·경로·상태)를 로그 요약(ToolFailures.summary)에 남기려고 둔다. 응답에는 나가지 않는다
+ */
 class ToolApiFailedException(
     role: String,
     status: Int?,
-) : DomainException(DeliveryErrorCode.TOOL_API_FAILED, "$role 호출에 실패했습니다" + (status?.let { " (HTTP $it)" } ?: ""))
+    cause: Throwable? = null,
+) : DomainException(DeliveryErrorCode.TOOL_API_FAILED, "$role 호출에 실패했습니다" + (status?.let { " (HTTP $it)" } ?: ""), cause)
 
 /** 동시 처리 상한 (API 는 503) */
 class ToolsBusyException : DomainException(DeliveryErrorCode.TOOLS_BUSY, "요청이 많아 지금은 처리할 수 없습니다. 잠시 뒤 다시 시도하세요")

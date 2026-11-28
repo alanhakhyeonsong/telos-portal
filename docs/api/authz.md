@@ -99,7 +99,7 @@ sequenceDiagram
 - 경로 변수·쿼리: 없음
 - 요청 본문: 없음
 - 신원 해석(`ResolvePrincipalUseCase`): Keycloak 클레임 `sub`, `preferred_username`, `groups` 를 쓴다. 그룹 앞의 `/` 를 뗀다.
-  - 팀: `tenant-<id>` 그룹. `<id>` 가 RFC 1123 라벨(63자 이하)이 아니면 버린다. 중복 제거 후 이름순.
+  - 팀: `tenant-<id>` 그룹. `<id>` 가 팀 ID 규칙(RFC 1123 라벨, 42자 이하)에 맞지 않으면 버린다. 중복 제거 후 이름순.
   - 플랫폼 역할: `telos-operators` → `OPERATOR`, `telos-viewers` → `VIEWER`. 이름순.
   - 기계 그룹(`telos-portal-*`)과 그 밖의 그룹은 무시한다.
 
@@ -207,7 +207,7 @@ TRN 검사(`Trn.parse`): 접두사 `trn:telos:`, 콜론으로 나뉜 세 자리�
 
 | 이름 | 타입 | 규칙 | 기본값 |
 |---|---|---|---|
-| `team` | string | authz `TenantId`: `^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$` (63자 이하). 어긋나면 판정 전에 400 `INVALID_RESOURCE` | 없음 |
+| `team` | string | authz `TenantId`: `^[a-z0-9]([-a-z0-9]{0,40}[a-z0-9])?$` (42자 이하, ADR 0032). 어긋나면 판정 전에 400 `INVALID_RESOURCE` | 없음 |
 
 요청 본문: 없음
 

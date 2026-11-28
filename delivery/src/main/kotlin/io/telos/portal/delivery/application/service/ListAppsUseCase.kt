@@ -9,6 +9,7 @@ import io.telos.portal.delivery.application.port.inbound.app.ListAppsInPort
 import io.telos.portal.delivery.application.port.inbound.app.ListAppsQuery
 import io.telos.portal.delivery.application.port.outbound.cd.SyncStateOutPort
 import io.telos.portal.delivery.application.service.support.DeployEnvPolicy
+import io.telos.portal.delivery.application.service.support.ToolCalls
 import org.springframework.stereotype.Service
 
 /**
@@ -23,8 +24,8 @@ class ListAppsUseCase(
 ) : ListAppsInPort {
     override fun list(query: ListAppsQuery): AppPageResult {
         val apps =
-            syncStates
-                .applications()
+            ToolCalls
+                .call(ToolCalls.GITOPS_CD) { syncStates.applications() }
                 .filter { query.tenants == null || it.scope.tenant in query.tenants }
                 .groupBy { AppKey(it.scope.tenant, it.scope.app) }
                 .filterKeys { query.after == null || it > query.after }

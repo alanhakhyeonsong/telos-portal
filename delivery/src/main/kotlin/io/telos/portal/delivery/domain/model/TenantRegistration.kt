@@ -48,7 +48,7 @@ data class QuotaPreset(
 
 /**
  * 새 팀 ID 규칙 (ADR 0008, ADR 0032). 원본은 telos-gitops schemas/tenant.schema.json 과 schemas/check-tenants.py 다.
- * 기존 TenantId(RFC 1123, 63자)보다 좁다: 소문자로 시작, 42자 이하(빌드 네임스페이스 telos-build-<id> 차트 제한, 계획 TR-D6)
+ * 기존 TenantId(RFC 1123, 42자)보다 좁다: 소문자로 시작한다. 길이 상한 42자는 같다(빌드 네임스페이스 telos-build-<id> 차트 제한, 계획 TR-D6)
  */
 object TenantIdRules {
     const val MAX_LENGTH = 42

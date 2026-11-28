@@ -6,6 +6,9 @@ import io.telos.portal.observe.domain.exception.InvalidIdentifierException
 /** RFC 1123 라벨 (63자) */
 private val LABEL = Regex("^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
 
+/** 테넌트(팀) ID: RFC 1123 라벨, 42자 이하. 빌드 네임스페이스 telos-build-<id> 차트 제한과 테넌트 파일 스키마에 맞춘다 (ADR 0008, ADR 0032) */
+private val TENANT_ID = Regex("^[a-z0-9]([-a-z0-9]{0,40}[a-z0-9])?$")
+
 /** RFC 1123 subdomain (Pod 이름, 253자) */
 private val SUBDOMAIN = Regex("^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$")
 
@@ -22,7 +25,7 @@ value class TenantId(
     val value: String,
 ) {
     init {
-        requireMatch("테넌트 ID", LABEL, value)
+        requireMatch("테넌트 ID", TENANT_ID, value)
     }
 
     override fun toString(): String = value

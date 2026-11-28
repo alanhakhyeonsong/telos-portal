@@ -12,6 +12,8 @@ import io.telos.portal.delivery.application.port.outbound.scm.GitOpsRepositoryOu
 import io.telos.portal.delivery.application.service.support.CommitText
 import io.telos.portal.delivery.application.service.support.DeployEnvPolicy
 import io.telos.portal.delivery.application.service.support.RollbackPlanner
+import io.telos.portal.delivery.application.service.support.ToolCalls.GITOPS_CD
+import io.telos.portal.delivery.application.service.support.ToolCalls.SOURCE_CONTROL
 import io.telos.portal.delivery.application.service.support.ToolFailures
 import io.telos.portal.delivery.domain.exception.AppNotFoundException
 import io.telos.portal.delivery.domain.exception.NoRollbackTargetException
@@ -36,11 +38,11 @@ class RollbackUseCase(
 ) : RollbackInPort {
     override fun rollback(command: RollbackCommand): RollbackResult {
         val scope = command.scope
-        val app = tool { syncStates.application(scope) } ?: throw AppNotFoundException()
+        val app = tool(GITOPS_CD) { syncStates.application(scope) } ?: throw AppNotFoundException()
         val target = planner.target(records.list(scope, WINDOW, null), command.target)
         val sha = target.key.commitSha
         val content =
-            tool { gitops.imageFile(app.repository, scope, target.gitops!!.revision) }
+            tool(SOURCE_CONTROL) { gitops.imageFile(app.repository, scope, target.gitops!!.revision) }
                 ?.takeIf { it.contains(sha.value) }
                 ?: throw NoRollbackTargetException("이전 배포의 이미지 값 파일을 찾을 수 없습니다")
         val who = CommitText.safeName(command.requestedBy)
@@ -48,24 +50,28 @@ class RollbackUseCase(
         val body = "요청 ${command.requestId}, 사용자 $who. 이전 배포(소스 ${sha.value})의 이미지 값으로 되돌린다 (Telos 포털)"
         val result =
             if (deployEnvPolicy.deployEnv(app)) {
-                val commit = tool { gitops.commitImageFile(app.repository, scope, content, "$title\n\n$body") }
+                val commit = tool(SOURCE_CONTROL) { gitops.commitImageFile(app.repository, scope, content, "$title\n\n$body") }
                 RollbackResult(sha, RollbackMode.COMMIT, commit, null)
             } else {
                 val branch = "telos/rollback/${scope.environment}/${scope.app}-${sha.value.take(SHORT)}-${command.requestId.take(SHORT)}"
-                val url = tool { gitops.proposeImageFile(app.repository, scope, branch, content, title, body) }
+                val url = tool(SOURCE_CONTROL) { gitops.proposeImageFile(app.repository, scope, branch, content, title, body) }
                 RollbackResult(sha, RollbackMode.PULL_REQUEST, null, url)
             }
         log.info("롤백 요청 scope={} target={} mode={} requestId={}", scope, sha, result.mode, command.requestId)
         return result
     }
 
-    private fun <T> tool(call: () -> T): T =
+    /** 409·422 는 GitOps 저장소 쓰기의 충돌(그사이 값 파일·브랜치가 바뀜)이다. 다른 도구의 같은 상태는 충돌이 아니라 호출 실패다 */
+    private fun <T> tool(
+        role: String,
+        call: () -> T,
+    ): T =
         try {
             call()
         } catch (e: ToolApiException) {
-            log.warn("GitOps 저장소 호출 실패 summary={}", ToolFailures.summary(e))
-            if (e.status == CONFLICT || e.status == UNPROCESSABLE) throw RollbackConflictException()
-            throw ToolApiFailedException(ROLE, e.status)
+            log.warn("롤백 도구 호출 실패 role={} summary={}", role, ToolFailures.summary(e))
+            if (role == SOURCE_CONTROL && (e.status == CONFLICT || e.status == UNPROCESSABLE)) throw RollbackConflictException()
+            throw ToolApiFailedException(role, e.status, e)
         }
 
     private companion object {
@@ -74,6 +80,5 @@ class RollbackUseCase(
         const val SHORT = 7
         const val CONFLICT = 409
         const val UNPROCESSABLE = 422
-        const val ROLE = "source-control"
     }
 }

@@ -4,7 +4,7 @@ package io.telos.portal.delivery.application.port.inbound.app
 interface ListAppsInPort {
     /**
      * 테넌트 앱(팀·앱마다 하나, 환경별 동기화 상태 포함)을 팀·앱 이름 오름차순으로 준다. 보이는 환경이 하나도 없는 앱은 뺀다.
-     * 도구 호출이 실패하면 ToolApiException
+     * GitOps 도구 호출이 실패하면 ToolApiFailedException(502, 역할 gitops-cd)
      */
     fun list(query: ListAppsQuery): AppPageResult
 }

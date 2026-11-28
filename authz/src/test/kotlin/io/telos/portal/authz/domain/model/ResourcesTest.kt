@@ -49,9 +49,9 @@ class ResourcesTest {
     }
 
     @Test
-    fun `팀 ID 는 만들 때 RFC 1123 라벨 63자 이하를 검사한다`() {
-        TenantId("a".repeat(63)).value.length shouldBe 63
-        listOf("", "a".repeat(64), "Team", "team_a", "-team", "team-").forEach {
+    fun `팀 ID 는 만들 때 RFC 1123 라벨 42자 이하를 검사한다`() {
+        TenantId("a".repeat(42)).value.length shouldBe 42
+        listOf("", "a".repeat(43), "Team", "team_a", "-team", "team-").forEach {
             shouldThrow<InvalidResourceException> { TenantId(it) }
             TenantId.parseOrNull(it) shouldBe null
         }

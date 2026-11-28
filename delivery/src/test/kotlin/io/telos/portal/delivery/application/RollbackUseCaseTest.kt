@@ -188,4 +188,25 @@ class RollbackUseCaseTest :
                 }
             }
         }
+
+        Given("GitOps 도구(Argo CD) 조회가 409 로 실패한다") {
+            val (_, gitops, scope) = setup("alpha")
+            val failing =
+                object : SyncStateOutPort {
+                    override fun applications() = emptyList<AppSyncState>()
+
+                    override fun application(name: String): AppSyncState? = null
+
+                    override fun application(scope: DeliveryScope): AppSyncState? =
+                        throw ToolApiException("GET", "/api/v1/applications", 409)
+                }
+            val useCase =
+                RollbackUseCase(failing, MemoryRecords(), gitops, RollbackPlanner(), DeployEnvPolicy(PollSettings(EnvironmentId("alpha"))))
+            When("롤백하면") {
+                Then("값 파일 충돌(409)이 아니라 역할 gitops-cd 의 ToolApiFailedException") {
+                    shouldThrow<ToolApiFailedException> { useCase.rollback(RollbackCommand(scope, null, "dev", "r")) }.message shouldBe
+                        "gitops-cd 호출에 실패했습니다 (HTTP 409)"
+                }
+            }
+        }
     })
