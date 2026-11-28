@@ -1,5 +1,6 @@
 import { Check, GitCommitHorizontal, RotateCcw, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router'
 import type { Schemas } from '@/api/client'
 import { errorMessage } from '@/api/errors'
 import { useDeliveries, useDeliveryComparison, useMe, useRollback } from '@/api/queries'
@@ -12,6 +13,11 @@ import styles from './DeliveriesTab.module.css'
 
 type Delivery = Schemas['DeliveryResponse']
 type Scope = { team: string; app: string }
+
+/** 빌드 번호 표기. 다른 앱 빌드가 함께 배포하는 앱이면 번호가 그 앱 Job 의 것이라 앱 이름을 붙인다 (예: portal-api 빌드 #19) */
+function buildNumberLabel(n: number, publishedBy: string | null): string {
+  return publishedBy ? `${publishedBy} 빌드 #${n}` : `빌드 #${n}`
+}
 
 /** 지금 배포 중인 커밋: 동기화 관찰이 가장 최근인 DEPLOYED (design.md §3.11.3) */
 function currentDeployment(items: Delivery[]): Delivery | undefined {
@@ -29,7 +35,8 @@ function rollbackCandidates(items: Delivery[], current: Delivery | undefined): D
 
 /**
  * deployEnv: 테넌트의 CI 배포 환경(DEPLOY_ENV)이면 롤백이 즉시 커밋이고, 아니면 PR 이다. 앱 목록 응답 값이고 버튼 문구에만 쓴다(실제 방식은 BE 가 정한다).
- * awaitingFirstDeploy: GitOps 도구가 아직 한 번도 동기화하지 못했다(첫 빌드 전). 첫 빌드는 빌드 탭(onOpenBuilds)에서 건다
+ * awaitingFirstDeploy: GitOps 도구가 아직 한 번도 동기화하지 못했다(첫 빌드 전). 첫 빌드는 빌드 탭(onOpenBuilds)에서 건다.
+ * publishedBy: 자기 빌드가 없고 같은 팀 다른 앱의 빌드가 함께 배포하는 앱이면 그 앱 이름. 빌드 번호는 그 앱의 것이라 앱 이름을 붙여 보이고, 첫 빌드는 그 앱으로 안내한다
  */
 export function DeliveriesTab({
   scope,
@@ -38,6 +45,7 @@ export function DeliveriesTab({
   awaitingFirstDeploy,
   permissions,
   onOpenBuilds,
+  publishedBy = null,
 }: {
   scope: Scope
   environment: string
@@ -45,7 +53,11 @@ export function DeliveriesTab({
   awaitingFirstDeploy: boolean
   permissions: Permissions | undefined
   onOpenBuilds?: () => void
+  publishedBy?: string | null
 }) {
+  const navigate = useNavigate()
+  const buildLabel = (n: number) => buildNumberLabel(n, publishedBy)
+  const openPublisher = publishedBy ? () => navigate(`/apps/${scope.team}/${publishedBy}?tab=builds`) : undefined
   const deliveries = useDeliveries(scope, environment)
   const items = useMemo(() => deliveries.data?.pages.flatMap((p) => p.items) ?? [], [deliveries.data])
   const current = currentDeployment(items)
@@ -68,10 +80,18 @@ export function DeliveriesTab({
         compact
         emoji="🚀"
         title={`${environment} 에 아직 배포 전이에요`}
-        description="첫 빌드가 이미지를 만들고 GitOps 저장소에 올리면 배포가 시작돼요. 빌드 탭에서 첫 빌드를 실행하세요."
+        description={
+          publishedBy
+            ? `이 앱은 ${publishedBy} 빌드가 같은 이미지를 함께 배포해요. ${publishedBy} 에서 빌드하면 배포가 시작돼요.`
+            : '첫 빌드가 이미지를 만들고 GitOps 저장소에 올리면 배포가 시작돼요. 빌드 탭에서 첫 빌드를 실행하세요.'
+        }
         action={
           <>
-            {onOpenBuilds && <Button onClick={onOpenBuilds}>빌드 탭에서 첫 빌드</Button>}
+            {openPublisher ? (
+              <Button onClick={openPublisher}>{publishedBy} 빌드로 가기</Button>
+            ) : (
+              onOpenBuilds && <Button onClick={onOpenBuilds}>빌드 탭에서 첫 빌드</Button>
+            )}
             <GuardedButton variant="weak" icon={<RotateCcw size={15} aria-hidden="true" />} access={rollbackAccess} blockedReason="아직 배포된 버전이 없어요">
               {rollbackLabel}
             </GuardedButton>
@@ -80,7 +100,17 @@ export function DeliveriesTab({
       />
     )
   if (items.length === 0)
-    return <StateView compact emoji="📦" title={`${environment} 에 배포 기록이 없어요`} description="빌드 탭에서 빌드를 실행하면 빌드부터 배포까지 여기서 따라갈 수 있어요." />
+    return publishedBy ? (
+      <StateView
+        compact
+        emoji="📦"
+        title={`${environment} 에 배포 기록이 없어요`}
+        description={`이 앱은 ${publishedBy} 빌드가 같은 이미지를 함께 배포해요. ${publishedBy} 에서 빌드하면 빌드부터 배포까지 여기서 따라갈 수 있어요.`}
+        action={<Button onClick={openPublisher}>{publishedBy} 빌드로 가기</Button>}
+      />
+    ) : (
+      <StateView compact emoji="📦" title={`${environment} 에 배포 기록이 없어요`} description="빌드 탭에서 빌드를 실행하면 빌드부터 배포까지 여기서 따라갈 수 있어요." />
+    )
 
   return (
     <div className={styles.stack}>
@@ -95,7 +125,7 @@ export function DeliveriesTab({
               </h3>
               <p className={styles.heroMeta}>
                 {relativeTime(current.sync?.observedAt ?? current.updatedAt)} 확인
-                {current.build && ` · 빌드 #${current.build.number}`}
+                {current.build && ` · ${buildLabel(current.build.number)}`}
               </p>
             </div>
             {current.sync && <HealthBadge health={current.sync.healthStatus} sync={current.sync.syncStatus} />}
@@ -139,7 +169,7 @@ export function DeliveriesTab({
                 onClick={() => setSelected(d)}
                 leading={<StepDots status={d.status} />}
                 title={<span className="mono">{shortSha(d.commitSha)}</span>}
-                description={[d.build ? `빌드 #${d.build.number}` : null, d.image ? shortDigest(d.image.digest) : null, relativeTime(d.firstSeenAt)]
+                description={[d.build ? buildLabel(d.build.number) : null, d.image ? shortDigest(d.image.digest) : null, relativeTime(d.firstSeenAt)]
                   .filter(Boolean)
                   .join(' · ')}
                 trailing={
@@ -162,6 +192,7 @@ export function DeliveriesTab({
 
       <DeliverySheet
         delivery={selected}
+        publishedBy={publishedBy}
         current={current}
         compare={compareAllowed ? { ...scope, environment } : undefined}
         onClose={() => setSelected(null)}
@@ -203,12 +234,14 @@ function StepDots({ status }: { status: string }) {
 
 function DeliverySheet({
   delivery,
+  publishedBy,
   current,
   compare,
   onClose,
   rollback,
 }: {
   delivery: Delivery | null
+  publishedBy: string | null
   current: Delivery | undefined
   /** 배포 전후 비교 범위 (observe:ReadMetrics 가 있을 때만) */
   compare?: { team: string; app: string; environment: string }
@@ -257,7 +290,7 @@ function DeliverySheet({
               </span>
               <div className={styles.timelineBody}>
                 <strong>{name}</strong>
-                <TimelineDetail delivery={delivery} index={i} />
+                <TimelineDetail delivery={delivery} index={i} publishedBy={publishedBy} />
               </div>
             </li>
           )
@@ -273,12 +306,12 @@ function DeliverySheet({
   )
 }
 
-function TimelineDetail({ delivery, index }: { delivery: Delivery; index: number }) {
+function TimelineDetail({ delivery, index, publishedBy }: { delivery: Delivery; index: number; publishedBy: string | null }) {
   if (index === 0)
     return delivery.build ? (
       <DescriptionList
         items={[
-          { label: '빌드', value: `#${delivery.build.number} · ${buildResult(delivery.build.result).label}` },
+          { label: '빌드', value: `${publishedBy ? `${publishedBy} ` : ''}#${delivery.build.number} · ${buildResult(delivery.build.result).label}` },
           { label: '시작', value: absoluteTime(delivery.build.startedAt) },
         ]}
       />

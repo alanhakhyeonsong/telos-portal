@@ -1,5 +1,6 @@
 package io.telos.portal.delivery.application.port.inbound.build
 
+import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.BuildResult
 import io.telos.portal.delivery.domain.model.CommitSha
 import java.time.Instant
@@ -24,4 +25,11 @@ class LogChunkResult(
     val text: String,
     val next: Long,
     val more: Boolean,
+)
+
+data class BuildSourceResult(
+    /** 앱의 배포 브랜치 CI Job 이 있다 */
+    val ownJob: Boolean,
+    /** 자기 Job 이 없을 때 이미지를 게시한 같은 팀 앱. 모르면 null */
+    val publishedBy: AppName?,
 )

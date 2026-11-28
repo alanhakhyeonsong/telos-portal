@@ -31,6 +31,7 @@
 | GET | `/api/teams/{team}/apps/{app}/connection` | delivery | 200 |
 | GET | `/api/teams/{team}/apps/{app}/builds` | delivery | 200 |
 | POST | `/api/teams/{team}/apps/{app}/builds` | delivery | [delivery](delivery.md) 참고 |
+| GET | `/api/teams/{team}/apps/{app}/builds/source` | delivery | 200 |
 | GET | `/api/teams/{team}/apps/{app}/builds/queue/{queueId}` | delivery | 200 |
 | POST | `/api/teams/{team}/apps/{app}/builds/{number}/stop` | delivery | [delivery](delivery.md) 참고 |
 | GET | `/api/teams/{team}/apps/{app}/builds/{number}/log` | delivery | 200 |
