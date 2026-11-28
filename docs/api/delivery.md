@@ -543,7 +543,7 @@ flowchart LR
 
 - 주기 조회: `DeliveryPollScheduler` 가 `telos.portal.delivery.poll.interval`(기본 60초, 첫 지연 10초) 마다 `PollDeliveriesUseCase.poll()` 을 부른다. Argo CD 의 테넌트 Application 전체를 돌며 앱(팀·앱·환경)마다 맞춘다. 앱 하나가 실패해도 다음 앱은 계속한다. 포털 복제본이 여럿이면 각자 조회하고, 관찰이 멱등이고 저장이 낙관적 잠금이라 결과는 같다.
 - 이벤트: `/hooks/delivery/*` 가 `RefreshDeliveryUseCase.refresh()` 를 부른다. 이벤트 본문의 상태는 쓰지 않고 대상만 다시 계산한다. Jenkins 이벤트는 Job 경로 `<tenant>/<app>/<branch>` 에서 (CI 브랜치가 아니면 무시) 그 팀·앱의 CI 배포 환경(`DeployEnvPolicy.pick`)을, Argo CD 이벤트는 Application 이름으로 Argo CD 를 조회한다. 같은 대상의 조회가 진행 중이면 겹쳐 부르지 않는다(COALESCED).
-- 함께 게시되는 앱(`alsoPublish`): 자기 Job 이 없어 빌드 관찰을 할 수 없다. 그래서 동기화된 리비전의 값 파일 `trace.buildId` 로 게시한 앱을 찾고(`BuildPublishers`, 빌드 출처 API 와 같은 규칙) 그 앱 Job 의 최근 빌드로 기록을 연다. 빌드 시작·끝은 게시한 앱의 빌드를 그대로 기록하고, GitOps 반영은 그 빌드의 `deploy.json` 의 `apps` 에 이 앱이 있을 때만 기록한다(같은 GitOps 커밋에 이 앱 값 파일도 썼다는 뜻). 그래서 기록의 빌드 번호는 게시한 앱 Job 의 번호다. Jenkins 이벤트는 Job 의 앱만 바로 갱신하고, 함께 게시된 앱은 다음 주기 조회(60초 안)가 맞춘다.
+- 함께 게시되는 앱(`alsoPublish`): 자기 Job 이 없어 빌드 관찰을 할 수 없다. 그래서 동기화된 리비전의 값 파일 `trace.buildId` 로 게시한 앱을 찾고(`BuildPublishers`, 빌드 출처 API 와 같은 규칙) 그 앱 Job 의 최근 빌드로 기록을 연다. 기록에 넣는 빌드는 끝났고 이 환경에 반영했으며 `deploy.json` 의 `apps` 에 이 앱이 있는 빌드뿐이다(같은 GitOps 커밋에 이 앱 값 파일도 썼다는 뜻). 진행 중·실패·다른 앱에만 쓴 빌드는 넣지 않는다. 진행 중에 기록을 열면 그 빌드가 이 앱을 쓰지 않았을 때 `BUILDING`·`BUILD_SUCCEEDED` 로 영영 남기 때문이다. 진행 상황은 게시한 앱의 빌드 탭에서 본다. 기록의 빌드 번호는 게시한 앱 Job 의 번호다. Jenkins 이벤트는 Job 의 앱만 바로 갱신하고, 함께 게시된 앱은 다음 주기 조회(60초 안)가 맞춘다.
 - 기록 저장: `DeliveryRecorder` 가 읽기 → `DeliveryRecord.apply` → 버전 조건 저장을 하고, 겹치면 3번까지 다시 시도한다. 그래도 겹치면 `ConcurrentUpdateException`(409 `CONCURRENT_UPDATE`).
 
 ```mermaid

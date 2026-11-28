@@ -113,14 +113,20 @@ class AlsoPublishedDeliveryTest {
     }
 
     @Test
-    fun `게시한 빌드가 이 앱을 쓰지 않았으면 빌드만 기록하고 GitOps 반영은 남기지 않는다`() {
+    fun `이 앱을 쓰지 않은 빌드, 진행 중, 실패, 배포하지 않은 빌드는 이 앱의 기록이 아니다`() {
+        val others =
+            listOf(
+                build(listOf(api)).copy(number = 17, sourceSha = CommitSha("5".repeat(40))),
+                build(emptyList()).copy(number = 16, sourceSha = CommitSha("6".repeat(40))),
+                build(listOf(api, provisioner)).copy(number = 21, sourceSha = CommitSha("7".repeat(40)), finishedAt = null, result = null),
+                build(
+                    listOf(api, provisioner),
+                ).copy(number = 20, sourceSha = CommitSha("8".repeat(40)), result = BuildResult.FAILURE, deployment = null),
+            )
         val records = MemoryRecords()
-        reconciler(AppBuilds(mapOf(api to listOf(build(listOf(api))))), records, "jenkins-platform-portal-api-main-19")
-            .reconcile(state(provisioner))
+        reconciler(AppBuilds(mapOf(api to others)), records, "jenkins-platform-portal-api-main-19").reconcile(state(provisioner))
 
-        val record = records.find(DeliveryKey(DeliveryScope(tenant, provisioner, env), sha))!!
-        record.build?.number shouldBe 19
-        record.gitops shouldBe null
+        records.size() shouldBe 0
     }
 
     @Test
