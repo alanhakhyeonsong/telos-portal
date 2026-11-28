@@ -29,7 +29,8 @@ import org.springframework.stereotype.Component
  * 3. 동기화가 끝났으면, 동기화된 리비전이 자기 GitOps 커밋을 포함하는데도 배포되지 않은(다른 소스 커밋이 배포된) 기록을 SUPERSEDED 로 끝낸다.
  *    뒤 커밋이 먼저 배포된 경우와 GitOps 되돌리기(revert)를 함께 다룬다. 동기화가 아직 그 커밋에 닿지 않았으면 포함하지 않으므로 끝내지 않는다
  * 자기 CI Job 이 없고 같은 팀 다른 앱의 빌드가 이미지를 함께 게시하는 앱(alsoPublish)은 1 에서 게시한 앱의 빌드를 본다(BuildPublishers).
- * GitOps 반영은 그 빌드가 이 앱의 값 파일도 썼을 때(deploy.json apps)만 관찰한다.
+ * 그 빌드 중 이 앱의 값 파일도 쓴(deploy.json apps) 끝난 빌드만 이 앱의 기록이다. 진행 중·실패·다른 앱에만 쓴 빌드는 넣지 않는다
+ *    (진행 중에 연 기록은 끝난 뒤 이 앱 것이 아니면 BUILDING·BUILD_SUCCEEDED 로 영영 남는다. 진행은 게시한 앱의 빌드 탭에서 본다).
  * 배포 전(동기화 리비전 없음)이면 1 만 한다. 첫 빌드의 진행은 기록하고, 동기화 관찰은 첫 리비전이 생긴 뒤에 한다
  * 관찰은 멱등이다(같은 관찰을 다시 넣어도 바뀌지 않는다). 그래서 매번 최근 창 전체를 다시 넣는다. 반환값은 바뀐 기록 수다
  */
@@ -80,6 +81,7 @@ class DeliveryReconciler(
         target: AppSyncState,
         builder: AppName,
     ): List<DeliveryObservation> {
+        if (builder != target.scope.app && !publishedHere(build, target)) return emptyList()
         if (build.result == null || build.finishedAt == null) return listOf(BuildStarted(build.number, build.startedAt))
         val finished = BuildFinished(build.number, build.result, build.image, build.finishedAt, build.startedAt)
         val applied =
@@ -87,6 +89,15 @@ class DeliveryReconciler(
                 ?.takeIf { it.environment == target.scope.environment && published(it, builder, target.scope.app) }
                 ?.let { GitOpsApplied(it.gitopsCommit, build.finishedAt) }
         return listOfNotNull(finished, applied)
+    }
+
+    /** 끝난 빌드가 이 환경에서 이 앱의 값 파일을 썼나 (함께 게시되는 앱의 기록 대상 판정) */
+    private fun publishedHere(
+        build: CiBuild,
+        target: AppSyncState,
+    ): Boolean {
+        val deployment = build.deployment ?: return false
+        return build.finishedAt != null && deployment.environment == target.scope.environment && target.scope.app in deployment.apps
     }
 
     /** 그 배포 커밋이 이 앱의 값 파일을 썼나. apps 가 비면(alsoPublish 아님) 빌드 Job 의 앱 하나만 썼다 */
