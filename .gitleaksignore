@@ -1,0 +1,12 @@
+# gitleaks 오탐 예외. 실제 비밀값이 아닌 항목만 둔다.
+# delivery/src/test/kotlin/io/telos/portal/delivery/adapter/support/ToolStubs.kt: 시험 실행 중 KeyPairGenerator 로 만든 키를 PEM 으로 감싸는 코드
+# core/common-web/src/test/kotlin/io/telos/portal/common/web/ApiProblemsTest.kt: 버전 문자열·시험용 고정값
+# core/common-github/src/test/kotlin/io/telos/portal/common/github/GitHubAppClientTest.kt: 시험 실행 중 KeyPairGenerator 로 만든 키를 PEM 으로 감싸는 코드
+c5a17368cd90fa378fb185b8102755ab6f46ca46:delivery/src/test/kotlin/io/telos/portal/delivery/adapter/support/ToolStubs.kt:private-key:23
+60a0b22da1f96a9ab27694a4f737d862dab8ff51:core/common-web/src/test/kotlin/io/telos/portal/common/web/ApiProblemsTest.kt:generic-api-key:16
+931651b78f71283bef15added56c2726c16458b6:core/common-github/src/test/kotlin/io/telos/portal/common/github/GitHubAppClientTest.kt:private-key:64
+931651b78f71283bef15added56c2726c16458b6:core/common-github/src/test/kotlin/io/telos/portal/common/github/GitHubAppClientTest.kt:private-key:147
+core/common-github/src/test/kotlin/io/telos/portal/common/github/GitHubAppClientTest.kt:private-key:147
+core/common-github/src/test/kotlin/io/telos/portal/common/github/GitHubAppClientTest.kt:private-key:64
+core/common-web/src/test/kotlin/io/telos/portal/common/web/ApiProblemsTest.kt:generic-api-key:16
+delivery/src/test/kotlin/io/telos/portal/delivery/adapter/support/ToolStubs.kt:private-key:23

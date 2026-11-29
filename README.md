@@ -95,3 +95,7 @@ flowchart LR
 
 - 흐름: main push → Jenkins Job 실행(포털 빌드 화면 또는 Jenkins, 자동 빌드 없음) → 서명·SBOM → `telos-gitops-platform` 의 `apps/<app>/envs/<CLUSTER_ID>/values-image.yaml` 커밋 → Argo CD 배포.
 - 앱 values 는 `telos-gitops-platform`, 실행 바탕(네임스페이스, 인가 정책 ConfigMap, 비밀값 스토어, 서명 검증)은 `telos-gitops/clusters/mgmt/portal` 이다. 설계는 `telos-platform/docs/design.md` §3.11.5.
+
+## 라이선스
+
+[Apache License 2.0](LICENSE). Copyright 2026 HakHyeon Song.
