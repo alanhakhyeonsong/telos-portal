@@ -1,6 +1,8 @@
 package io.telos.portal.common.argocd
 
+import io.telos.portal.common.http.HttpResult
 import io.telos.portal.common.http.JsonHttp
+import io.telos.portal.common.http.ToolApiException
 import tools.jackson.databind.JsonNode
 import java.time.Instant
 
@@ -74,8 +76,9 @@ class ArgoCdClient(
         application: String,
         ref: ArgoResourceRef,
     ): JsonNode? {
-        val r = http.send("GET", resourcePath(application, ref, ""), accept = setOf(FORBIDDEN, NOT_FOUND))
-        if (r.status == FORBIDDEN || r.status == NOT_FOUND) return null
+        val path = resourcePath(application, ref, "")
+        val r = http.send("GET", path, accept = setOf(FORBIDDEN, NOT_FOUND, BAD_REQUEST))
+        if (missing(r, "GET", path)) return null
         val manifest = r.json().text("manifest") ?: return null
         return http.mapper.readTree(manifest)
     }
@@ -91,15 +94,32 @@ class ArgoCdClient(
         action: String,
     ): Boolean {
         require(ACTION.matches(action)) { "액션 이름 형식이 아니다" }
+        val path = resourcePath(application, ref, "/actions")
         val r =
             http.send(
                 "POST",
-                resourcePath(application, ref, "/actions"),
+                path,
                 http.mapper.writeValueAsString(action),
-                accept = setOf(FORBIDDEN, NOT_FOUND),
+                accept = setOf(FORBIDDEN, NOT_FOUND, BAD_REQUEST),
             )
-        return r.status != FORBIDDEN && r.status != NOT_FOUND
+        return !missing(r, "POST", path)
     }
+
+    /**
+     * 없음·권한 밖 판정. Argo CD 는 Application 이 아직 만들지 않은 리소스(원하는 상태에만 있음)를
+     * 404 가 아니라 400 InvalidArgument "... not found as part of application ..." 로 답한다
+     * (2026-11-30 실측: 롤링 → 블루그린 커밋 직후 Rollout 생성 전). 그 밖의 400 은 그대로 실패다
+     */
+    private fun missing(
+        r: HttpResult,
+        method: String,
+        path: String,
+    ): Boolean =
+        when (r.status) {
+            FORBIDDEN, NOT_FOUND -> true
+            BAD_REQUEST -> r.body.contains(NOT_PART_OF_APPLICATION) || throw ToolApiException(method, path.substringBefore('?'), r.status)
+            else -> false
+        }
 
     private fun resourcePath(
         application: String,
@@ -170,6 +190,8 @@ class ArgoCdClient(
     private companion object {
         const val FORBIDDEN = 403
         const val NOT_FOUND = 404
+        const val BAD_REQUEST = 400
+        const val NOT_PART_OF_APPLICATION = "not found as part of application"
         val ACTION = Regex("^[a-z][a-z-]{0,62}$")
     }
 }
