@@ -16,8 +16,21 @@ const OBSERVE = ['observe:ReadMetrics', 'observe:ReadLogs', 'observe:ReadTraces'
 const ROLE_ACTIONS: Record<Exclude<Role, 'operator'>, string[]> = {
   // 관측은 지표만 (D7)
   viewer: [...READ, 'observe:ReadMetrics'],
-  developer: [...READ, 'build:Run', 'build:Cancel', 'deploy:Rollback', 'runtime:ReadLogs', ...OBSERVE],
-  'team-admin': [...READ, 'build:Run', 'build:Cancel', 'deploy:Rollback', 'deploy:Promote', 'runtime:ReadLogs', 'repo:Connect', 'iam:ManageBinding', ...OBSERVE],
+  developer: [...READ, 'build:Run', 'build:Cancel', 'deploy:Rollback', 'deploy:Advance', 'deploy:Abort', 'app:Configure', 'runtime:ReadLogs', ...OBSERVE],
+  'team-admin': [
+    ...READ,
+    'build:Run',
+    'build:Cancel',
+    'deploy:Rollback',
+    'deploy:Promote',
+    'deploy:Advance',
+    'deploy:Abort',
+    'app:Configure',
+    'runtime:ReadLogs',
+    'repo:Connect',
+    'iam:ManageBinding',
+    ...OBSERVE,
+  ],
 }
 
 function allowed(role: Role, resource: string): string[] {
@@ -27,8 +40,9 @@ function allowed(role: Role, resource: string): string[] {
   if (type === 'platform') return role === 'operator' ? ['platform:Read', 'platform:Reconcile', 'platform:RegisterTenant'] : []
   if (role === 'operator' || team !== TEAM) return []
   const actions = ROLE_ACTIONS[role]
-  // developer 는 prod 롤백이 없다 (§3.13.5)
-  return role === 'developer' && cluster === 'prod' ? actions.filter((a) => a !== 'deploy:Rollback') : actions
+  // developer 는 prod 롤백·점진 배포 진행·전략 변경이 없다 (§3.13.5, 점진 배포 계획 권한표). 중단은 모든 환경
+  const prodDenied = ['deploy:Rollback', 'deploy:Advance', 'app:Configure']
+  return role === 'developer' && cluster === 'prod' ? actions.filter((a) => !prodDenied.includes(a)) : actions
 }
 
 const apps = [
@@ -45,6 +59,11 @@ const apps = [
   { tenant: TEAM, app: 'gopher-api', environments: [{ environment: 'alpha', syncStatus: 'UNKNOWN', healthStatus: 'HEALTHY', deployEnv: true, awaitingFirstDeploy: true }] },
   // 자기 빌드가 없고 web 빌드가 같은 이미지를 함께 게시하는 앱 (파이프라인 alsoPublish, 예: portal-api → portal-provisioner)
   { tenant: TEAM, app: 'web-sidecar', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'HEALTHY', deployEnv: true, awaitingFirstDeploy: false }] },
+  // 점진 배포 중인 앱 (ADR 0035): 카나리 20% 정지, 블루그린 전환 대기
+  { tenant: TEAM, app: 'canary-web', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'SUSPENDED', deployEnv: true, awaitingFirstDeploy: false }] },
+  // 카나리 정지 중 라우트 규칙이 바뀌어 HTTPRoute weight 가 Git 값(100)으로 돌아간 앱 (ADR 0035 실측 함정, trafficMismatch)
+  { tenant: TEAM, app: 'canary-drift', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'SUSPENDED', deployEnv: true, awaitingFirstDeploy: false }] },
+  { tenant: TEAM, app: 'bg-web', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'SUSPENDED', deployEnv: true, awaitingFirstDeploy: false }] },
 ]
 
 function delivery(commit: string, status: string, minutes: number, build: number) {
@@ -124,6 +143,58 @@ function observe(rest: string): unknown {
 }
 
 const deliveries = [delivery('d', 'BUILDING', 1, 42), delivery('c', 'DEPLOYED', 20, 41), delivery('b', 'CI_FAILED', 90, 40), delivery('a', 'DEPLOYED', 300, 39)]
+/** 점진 배포 앱: 새 커밋 d 가 Git 에 반영돼 Rollout 이 정지했다. 지금 배포는 c 라 롤백 기본 대상은 c 다(RollbackPlanner Git 앞섬 규칙) */
+const progressiveDeliveries = [delivery('d', 'GITOPS_APPLIED', 2, 44), delivery('c', 'DEPLOYED', 20, 43), delivery('a', 'DEPLOYED', 300, 39)]
+
+const IMAGE = 'harbor.telos.internal/team-a/web@sha256:'
+type RolloutState = Record<string, unknown> & { strategy: string; phase: string | null; aborted: boolean }
+
+/** Rollout 상태 흉내 (GET .../rollout). 앱마다 처음 상태이고 동작(POST .../rollout/actions)이 바꾼다 */
+function initialRollout(app: string): RolloutState {
+  const base = {
+    detached: false,
+    aborted: false,
+    currentStep: null,
+    totalSteps: null,
+    canaryWeight: null,
+    routeCanaryWeight: null,
+    trafficMismatch: false,
+    activeRevision: null,
+    previewRevision: null,
+    previewUrl: null,
+    stableImage: null,
+    canaryImage: null,
+    pausedSince: null,
+    strategySwitch: null,
+  }
+  if (app === 'canary-web')
+    return { ...base, strategy: 'CANARY', phase: 'PAUSED', currentStep: 1, totalSteps: 5, canaryWeight: 20, routeCanaryWeight: 20, stableImage: `${IMAGE}${sha('c')}`, canaryImage: `${IMAGE}${sha('d')}`, pausedSince: ago(2) }
+  if (app === 'canary-drift') return { ...initialRollout('canary-web'), routeCanaryWeight: 100, trafficMismatch: true }
+  if (app === 'bg-web')
+    return {
+      ...base,
+      strategy: 'BLUE_GREEN',
+      phase: 'PAUSED',
+      activeRevision: '7d9c5b',
+      previewRevision: '84f1aa',
+      previewUrl: 'https://bg-web-preview.team-a.apps.telos.internal',
+      stableImage: `${IMAGE}${sha('c')}`,
+      canaryImage: `${IMAGE}${sha('d')}`,
+      pausedSince: ago(3),
+    }
+  return { ...base, strategy: 'ROLLING', phase: null }
+}
+
+/** BE RolloutActionUseCase 와 같은 허용 상태. 맞지 않으면 null (409) */
+function applyAction(r: RolloutState, action: string): RolloutState | null {
+  const settled = { phase: 'HEALTHY', currentStep: r.totalSteps, canaryWeight: r.strategy === 'CANARY' ? 100 : null, routeCanaryWeight: r.strategy === 'CANARY' ? 100 : null, pausedSince: null }
+  if (action === 'ADVANCE' && r.strategy === 'CANARY' && r.phase === 'PAUSED') return { ...r, currentStep: 3, canaryWeight: 50, routeCanaryWeight: 50, pausedSince: ago(0) }
+  if (action === 'PROMOTE_FULL' && (r.phase === 'PAUSED' || (r.strategy === 'CANARY' && r.phase === 'PROGRESSING')))
+    return { ...r, ...settled, stableImage: r.canaryImage, canaryImage: null, activeRevision: r.previewRevision }
+  if (action === 'ABORT' && (r.phase === 'PAUSED' || r.phase === 'PROGRESSING'))
+    return { ...r, phase: 'DEGRADED', aborted: true, canaryWeight: r.strategy === 'CANARY' ? 0 : null, routeCanaryWeight: r.strategy === 'CANARY' ? 0 : null, pausedSince: null }
+  return null
+}
 
 const CATALOG_PR = 'https://github.com/o/telos-gitops/pull'
 
@@ -238,6 +309,8 @@ export interface Recorded {
 /** 역할로 API 를 흉내 내고 상태를 바꾸는 요청을 기록한다. role 이 null 이면 로그인 전(401) */
 export async function mockApi(page: Page, role: Role | null, options: MockOptions = {}): Promise<Recorded[]> {
   const recorded: Recorded[] = []
+  const rollouts = new Map<string, RolloutState>()
+  const rolloutOf = (app: string) => rollouts.get(app) ?? initialRollout(app)
   await page.context().addCookies([{ name: 'XSRF-TOKEN', value: 'csrf-test', url: 'http://127.0.0.1:5179' }])
   // 경로가 /api/ 로 시작하는 요청만 (개발 서버의 /src/api/*.ts 모듈은 건드리지 않는다)
   await page.route((u) => u.pathname.startsWith('/api/'), async (route: Route) => {
@@ -357,7 +430,38 @@ export async function mockApi(page: Page, role: Role | null, options: MockOption
       const body = observe(rest)
       return body ? json(body) : problem(404, 'NOT_FOUND', '없음')
     }
-    if (rest.startsWith('/environments/alpha/deliveries')) return json({ items: app === 'gopher-api' ? [] : deliveries, nextCursor: null })
+    if (rest === '/strategy' && req.method() === 'PUT') {
+      const body = req.postDataJSON() as { strategy: string }
+      if (app === 'worker') return problem(422, 'STRATEGY_NOT_SUPPORTED', '블루그린·카나리는 service 워크로드만 쓸 수 있습니다 (지금 worker)')
+      if (body.strategy === 'BLUE_GREEN')
+        return json(
+          {
+            strategy: 'BLUE_GREEN',
+            twoStep: false,
+            mode: 'COMMIT',
+            gitopsCommit: sha('7'),
+            pullRequestUrl: null,
+            warnings: [
+              { environment: 'alpha', kind: 'INSUFFICIENT', resource: 'pods', required: '2', available: '1', reason: null },
+              { environment: 'prod', kind: 'UNVERIFIED', resource: null, required: null, available: null, reason: '런타임 조회가 꺼져 있습니다' },
+            ],
+          },
+          202,
+        )
+      return json({ strategy: body.strategy, twoStep: body.strategy === 'ROLLING', mode: 'PULL_REQUEST', gitopsCommit: null, pullRequestUrl: 'https://github.com/o/telos-gitops-team-a/pull/8', warnings: [] }, 202)
+    }
+    const rolloutPath = /^\/environments\/([^/]+)\/rollout(\/actions)?$/.exec(rest)
+    if (rolloutPath && app) {
+      if (!rolloutPath[2]) return json(rolloutOf(app))
+      const action = (req.postDataJSON() as { action: string }).action
+      const before = rolloutOf(app)
+      const after = applyAction(before, action)
+      if (!after) return problem(409, 'ROLLOUT_STATE_CONFLICT', `지금 Rollout 상태(${before.phase ?? '없음'})에서는 할 수 없는 동작입니다`)
+      rollouts.set(app, after)
+      return json({ action, phaseBefore: before.phase, phaseAfter: after.phase, rollbackSuggested: action === 'ABORT', rollbackTargetCommitSha: action === 'ABORT' ? sha('c') : null })
+    }
+    if (rest.startsWith('/environments/alpha/deliveries'))
+      return json({ items: app === 'gopher-api' ? [] : ['canary-web', 'canary-drift', 'bg-web'].includes(app ?? '') ? progressiveDeliveries : deliveries, nextCursor: null })
     if (rest.startsWith('/environments/prod/deliveries')) return json({ items: [], nextCursor: null })
     if (rest.endsWith('/rollback')) return json({ targetCommitSha: sha('a'), mode: 'COMMIT', gitopsCommit: sha('9'), pullRequestUrl: null }, 202)
     if (rest === '/builds/source') return json(app === 'web-sidecar' ? { ownJob: false, publishedBy: 'web' } : { ownJob: true, publishedBy: null })
