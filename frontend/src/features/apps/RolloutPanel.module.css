@@ -1,0 +1,125 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.eyebrow {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-sub);
+}
+.title {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.step {
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.meta {
+  font-size: var(--text-sm);
+  color: var(--text-faint);
+}
+.weight {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bar {
+  display: flex;
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface-muted);
+}
+.stablePart {
+  background: var(--border-strong);
+  transition: width var(--dur) var(--ease-out);
+}
+.canaryPart {
+  background: var(--accent);
+  transition: width var(--dur) var(--ease-out);
+}
+.legend {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-sm);
+  color: var(--text-sub);
+}
+.legend strong {
+  color: var(--accent);
+}
+.warning,
+.info,
+.suggest {
+  display: flex;
+  gap: var(--space-2);
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+.warning {
+  background: var(--tone-warning-soft);
+  color: var(--tone-warning);
+  align-items: flex-start;
+}
+.warning svg {
+  flex: none;
+  margin-top: 2px;
+}
+.info {
+  flex-direction: column;
+  gap: 2px;
+  background: var(--tone-info-soft);
+  color: var(--tone-info);
+}
+.warning strong,
+.info strong {
+  display: block;
+}
+.suggest {
+  flex-direction: column;
+  align-items: flex-start;
+  background: var(--tone-danger-soft);
+  color: var(--text);
+}
+.preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-weight: 600;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.preview :global(.mono) {
+  font-weight: 400;
+  color: var(--text-sub);
+}
+.image {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.error {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--tone-danger-soft);
+  color: var(--tone-danger);
+  font-size: var(--text-sm);
+}

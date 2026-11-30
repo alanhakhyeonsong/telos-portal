@@ -145,7 +145,7 @@ test('팀 사용자는 운영 화면도, 다른 팀 앱도 존재를 알 수 없
 
 test('좁은 화면에서도 가로로 넘치지 않는다 @mobile', async ({ page }) => {
   await mockApi(page, 'developer')
-  for (const path of ['/apps', '/apps/team-a/web', '/apps/team-a/web?tab=runtime', '/apps/team-a/web?env=alpha&tab=observe']) {
+  for (const path of ['/apps', '/apps/team-a/web', '/apps/team-a/web?tab=runtime', '/apps/team-a/web?env=alpha&tab=observe', '/apps/team-a/canary-web', '/apps/team-a/bg-web?tab=settings']) {
     await page.goto(path)
     await page.waitForLoadState('networkidle')
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

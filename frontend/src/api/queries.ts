@@ -1,4 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { rolloutPollInterval, type RolloutAction } from '@/lib/rollout'
 import { api, call, mutate, reconcileReport, type Schemas } from './client'
 
 /** 조회 키. 같은 키를 무효화하면 해당 화면이 다시 읽는다 */
@@ -17,6 +18,7 @@ export const keys = {
   registration: (tenant: string) => ['registration', tenant] as const,
   members: (team: string) => ['members', team] as const,
   observe: (team: string, app: string, env: string) => ['observe', team, app, env] as const,
+  rollout: (team: string, app: string, env?: string) => (env === undefined ? (['rollout', team, app] as const) : (['rollout', team, app, env] as const)),
 }
 
 type AppPath = { team: string; app: string }
@@ -225,6 +227,53 @@ export function useRollback({ team, app }: AppPath, environment: string) {
         }),
       ),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.deliveries(team, app, environment) }),
+  })
+}
+
+/**
+ * 점진 배포 Rollout 상태 (deploy:Read). 진행 중이면 빠르게, 정지(사람 확인 대기)면 느리게, 끝나면 멈춘다.
+ * watch: 끝나지 않은 배포 기록이 있어 곧 Rollout 이 시작될 수 있으면 끝난 상태에서도 천천히 다시 읽는다
+ */
+export function useRollout({ team, app }: AppPath, environment: string | undefined, { enabled = true, watch = false } = {}) {
+  return useQuery({
+    queryKey: keys.rollout(team, app, environment ?? ''),
+    enabled: enabled && Boolean(environment),
+    queryFn: () =>
+      call(() =>
+        api.GET('/api/teams/{team}/apps/{app}/environments/{environment}/rollout', {
+          params: { path: { team, app, environment: environment ?? '' } },
+        }),
+      ),
+    refetchInterval: (q) => rolloutPollInterval(q.state.data, watch),
+    retry: false,
+  })
+}
+
+/** 진행(ADVANCE)·끝까지(PROMOTE_FULL)·중단(ABORT). 중단은 트래픽만 되돌리고 Git 은 그대로라 응답의 롤백 제안을 화면이 보인다 */
+export function useRolloutAction({ team, app }: AppPath, environment: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (action: RolloutAction) =>
+      mutate(() =>
+        api.POST('/api/teams/{team}/apps/{app}/environments/{environment}/rollout/actions', {
+          params: { path: { team, app, environment } },
+          body: { action },
+        }),
+      ),
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: keys.rollout(team, app, environment) }),
+        client.invalidateQueries({ queryKey: keys.deliveries(team, app, environment) }),
+      ]),
+  })
+}
+
+/** 배포 전략 변경 (app:Configure). 202 와 커밋·PR, 블루그린 쿼터 경고. 모든 환경의 Rollout 상태를 다시 읽는다 */
+export function useChangeStrategy({ team, app }: AppPath) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Schemas['StrategyRequest']) => mutate(() => api.PUT('/api/teams/{team}/apps/{app}/strategy', { params: { path: { team, app } }, body })),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.rollout(team, app) }),
   })
 }
 

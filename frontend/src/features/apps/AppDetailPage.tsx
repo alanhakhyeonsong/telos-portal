@@ -3,12 +3,13 @@ import { useParams, useSearchParams } from 'react-router'
 import { useApps, useBuildSource, useMe, usePermissions } from '@/api/queries'
 import { NotFoundPage } from '@/app/NotFoundPage'
 import { Avatar, Badge, ErrorView, ListSkeleton, PageHeader, Segmented, StateView, StatusDot, TabPanel, Tabs, type TabItem } from '@/design/components'
-import { any, trn } from '@/lib/authz'
+import { any, check, trn } from '@/lib/authz'
 import { environmentView } from '@/lib/status'
 import { BuildsTab } from './BuildsTab'
 import { DeliveriesTab } from './DeliveriesTab'
 import { ImagesTab } from './ImagesTab'
 import { RuntimeTab } from './RuntimeTab'
+import { SettingsTab } from './SettingsTab'
 import styles from './AppDetailPage.module.css'
 
 // 관측 탭은 차트 라이브러리(Recharts)를 쓰므로 탭을 열 때 받는다 (앱 상세 첫 화면을 가볍게)
@@ -20,6 +21,7 @@ const READ = {
   images: ['image:Read'],
   runtime: ['runtime:Read'],
   observe: ['observe:ReadMetrics', 'observe:ReadLogs', 'observe:ReadTraces'],
+  settings: ['deploy:Read', 'app:Configure'],
 }
 
 /**
@@ -42,6 +44,9 @@ export function AppDetailPage() {
   const deployEnv = entry?.environments.find((e) => e.environment === env)?.deployEnv ?? false
   const awaitingFirstDeploy = entry?.environments.find((e) => e.environment === env)?.awaitingFirstDeploy ?? false
   const p = permissions.data
+  // 배포 전략은 앱 공통이고 BE 는 CI 자동 배포 환경 TRN 으로 판정한다. 없으면 첫 환경
+  const strategyEnv = entry?.environments.find((e) => e.deployEnv)?.environment ?? environments[0]
+  const strategyTrn = strategyEnv ? trn.envApp(stages, strategyEnv, team, app) : ''
   // 다른 앱 빌드가 함께 게시하는 앱(alsoPublish)이면 빌드·배포 탭이 게시한 앱으로 안내한다. 빌드 조회 권한이 있을 때만 묻는다
   const buildSource = useBuildSource({ team, app }, any(p, READ.builds, mgmt))
   const publishedBy = buildSource.data?.ownJob === false ? buildSource.data.publishedBy : null
@@ -51,6 +56,7 @@ export function AppDetailPage() {
     ...(any(p, READ.images, mgmt) ? [{ value: 'images', label: '이미지' }] : []),
     ...(env && any(p, READ.runtime, envTrn) ? [{ value: 'runtime', label: '런타임' }] : []),
     ...(env && any(p, READ.observe, envTrn) ? [{ value: 'observe', label: '관측' }] : []),
+    ...(strategyEnv && any(p, READ.settings, strategyTrn) ? [{ value: 'settings', label: '설정' }] : []),
   ]
   const tab = tabs.some((t) => t.value === params.get('tab')) ? (params.get('tab') as string) : tabs[0]?.value
 
@@ -115,6 +121,7 @@ export function AppDetailPage() {
           {env && (
             <TabPanel value="deliveries">
               <DeliveriesTab
+                key={env}
                 scope={scope}
                 environment={env}
                 deployEnv={deployEnv}
@@ -134,6 +141,11 @@ export function AppDetailPage() {
           {env && (
             <TabPanel value="runtime">
               <RuntimeTab scope={scope} environment={env} permissions={p} />
+            </TabPanel>
+          )}
+          {strategyEnv && (
+            <TabPanel value="settings">
+              <SettingsTab scope={scope} environment={strategyEnv} configure={check(p, 'app:Configure', strategyTrn)} />
             </TabPanel>
           )}
           {env && (

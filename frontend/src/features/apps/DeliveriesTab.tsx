@@ -3,34 +3,24 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { Schemas } from '@/api/client'
 import { errorMessage } from '@/api/errors'
-import { useDeliveries, useDeliveryComparison, useMe, useRollback } from '@/api/queries'
+import { useDeliveries, useDeliveryComparison, useMe, useRollback, useRollout } from '@/api/queries'
 import { Badge, Button, Card, DescriptionList, ErrorView, GuardedButton, List, ListRow, ListSkeleton, Section, Sheet, StateView, StatusDot, cx, useToast } from '@/design/components'
 import { check, trn, type Permissions } from '@/lib/authz'
 import { absoluteTime, relativeTime, shortDigest, shortSha } from '@/lib/format'
+import { rollbackPlan } from '@/lib/rollback'
+import { progressive, type Rollout } from '@/lib/rollout'
 import { buildResult, DELIVERY_STEPS, deliveryStatus, deliveryStep, healthStatus, syncStatus } from '@/lib/status'
 import { DeliveryComparison, comparisonRegressed } from './DeliveryComparison'
+import { RolloutPanel } from './RolloutPanel'
 import styles from './DeliveriesTab.module.css'
 
 type Delivery = Schemas['DeliveryResponse']
+type ActionResult = Schemas['RolloutActionResponse']
 type Scope = { team: string; app: string }
 
 /** 빌드 번호 표기. 다른 앱 빌드가 함께 배포하는 앱이면 번호가 그 앱 Job 의 것이라 앱 이름을 붙인다 (예: portal-api 빌드 #19) */
 function buildNumberLabel(n: number, publishedBy: string | null): string {
   return publishedBy ? `${publishedBy} 빌드 #${n}` : `빌드 #${n}`
-}
-
-/** 지금 배포 중인 커밋: 동기화 관찰이 가장 최근인 DEPLOYED (design.md §3.11.3) */
-function currentDeployment(items: Delivery[]): Delivery | undefined {
-  return items
-    .filter((d) => d.status === 'DEPLOYED')
-    .sort((a, b) => (b.sync?.observedAt ?? b.updatedAt).localeCompare(a.sync?.observedAt ?? a.updatedAt))[0]
-}
-
-/** 되돌릴 수 있는 기록: 지금 것이 아닌 DEPLOYED 이고 GitOps 반영 리비전이 있다 (BE RollbackPlanner 와 같은 규칙, 최근 것부터) */
-function rollbackCandidates(items: Delivery[], current: Delivery | undefined): Delivery[] {
-  return items
-    .filter((d) => d.status === 'DEPLOYED' && d.commitSha !== current?.commitSha && d.gitops !== null)
-    .sort((a, b) => b.firstSeenAt.localeCompare(a.firstSeenAt))
 }
 
 /**
@@ -60,17 +50,24 @@ export function DeliveriesTab({
   const openPublisher = publishedBy ? () => navigate(`/apps/${scope.team}/${publishedBy}?tab=builds`) : undefined
   const deliveries = useDeliveries(scope, environment)
   const items = useMemo(() => deliveries.data?.pages.flatMap((p) => p.items) ?? [], [deliveries.data])
-  const current = currentDeployment(items)
-  const candidates = rollbackCandidates(items, current)
-  const previous = candidates.find((d) => current && d.firstSeenAt < current.firstSeenAt)
+  // 롤백 대상은 BE RollbackPlanner 와 같은 규칙이다. 점진 배포 정지·중단으로 Git 이 앞서 있으면 지금 배포가 기본 대상이다
+  const { current, candidates, defaultTarget: previous, gitAhead } = rollbackPlan(items)
   const [selected, setSelected] = useState<Delivery | null>(null)
   const [rollbackTarget, setRollbackTarget] = useState<Delivery | null>(null)
+  const [abortResult, setAbortResult] = useState<ActionResult | null>(null)
+  // 끝나지 않은 배포 기록이 있으면 곧 Rollout 이 시작될 수 있어 끝난 상태에서도 천천히 다시 읽는다
+  const rollout = useRollout(scope, environment, { watch: items.some((d) => d.status === 'GITOPS_APPLIED') })
+  const live = rollout.data && progressive(rollout.data) ? rollout.data : null
   const stages = useMe().data?.environments
   const envResource = trn.envApp(stages, environment, scope.team, scope.app)
   const rollbackAccess = check(permissions, 'deploy:Rollback', envResource)
   const compareAllowed = check(permissions, 'observe:ReadMetrics', envResource).allowed
   const auto = deployEnv
-  const rollbackLabel = auto ? '이전 정상 버전으로 되돌리기' : '롤백 PR 만들기'
+  const rollbackLabel = gitAhead ? (auto ? 'Git 을 지금 버전으로 되돌리기' : '지금 버전으로 롤백 PR 만들기') : auto ? '이전 정상 버전으로 되돌리기' : '롤백 PR 만들기'
+  // 중단 뒤 Git 되돌리기 대상: 중단 응답의 대상(BE RollbackPlanner)을 먼저, 없으면 같은 규칙의 화면 계산
+  const abortTarget = items.find((d) => d.commitSha === (abortResult?.rollbackTargetCommitSha ?? previous?.commitSha))
+  const latest = items[0]
+  const sheetRollout = (d: Delivery): Rollout | null => d.rollout ?? (live && d.commitSha === latest?.commitSha && d.status === 'GITOPS_APPLIED' ? live : null)
 
   if (deliveries.isPending) return <ListSkeleton rows={4} />
   if (deliveries.isError) return <ErrorView error={deliveries.error} onRetry={() => deliveries.refetch()} compact />
@@ -158,6 +155,24 @@ export function DeliveriesTab({
         </Card>
       )}
 
+      {live && (
+        <RolloutPanel
+          scope={scope}
+          environment={environment}
+          rollout={live}
+          actions={{
+            advance: check(permissions, 'deploy:Advance', envResource),
+            abort: check(permissions, 'deploy:Abort', envResource),
+            onAborted: setAbortResult,
+          }}
+          rollback={
+            live.aborted || abortResult
+              ? { access: rollbackAccess, targetSha: abortTarget?.commitSha, onClick: () => abortTarget && setRollbackTarget(abortTarget) }
+              : undefined
+          }
+        />
+      )}
+
       <Section title="배포 기록" description="커밋 하나가 환경에 닿기까지의 단계">
         <List inset>
           {items.map((d) => {
@@ -192,6 +207,8 @@ export function DeliveriesTab({
 
       <DeliverySheet
         delivery={selected}
+        rollout={selected ? sheetRollout(selected) : null}
+        scope={scope}
         publishedBy={publishedBy}
         current={current}
         compare={compareAllowed ? { ...scope, environment } : undefined}
@@ -234,6 +251,8 @@ function StepDots({ status }: { status: string }) {
 
 function DeliverySheet({
   delivery,
+  rollout,
+  scope,
   publishedBy,
   current,
   compare,
@@ -241,6 +260,9 @@ function DeliverySheet({
   rollback,
 }: {
   delivery: Delivery | null
+  /** 이 기록이 환경의 최신 진행 중 기록이면 Rollout 상태 (읽기 전용으로 보인다) */
+  rollout: Rollout | null
+  scope: Scope
   publishedBy: string | null
   current: Delivery | undefined
   /** 배포 전후 비교 범위 (observe:ReadMetrics 가 있을 때만) */
@@ -296,6 +318,12 @@ function DeliverySheet({
           )
         })}
       </ol>
+      {rollout && progressive(rollout) && (
+        <section className={styles.comparisonSection} aria-label="점진 배포 진행">
+          <h3>점진 배포 진행</h3>
+          <RolloutPanel scope={scope} environment={delivery.environment} rollout={rollout} />
+        </section>
+      )}
       {compare && delivery.deployedAt && (
         <section className={styles.comparisonSection} aria-label="배포 전후 비교">
           <h3>배포 전후 비교</h3>
