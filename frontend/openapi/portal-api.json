@@ -13,6 +13,49 @@
     "session" : [ ]
   } ],
   "paths" : {
+    "/api/teams/{team}/apps/{app}/strategy" : {
+      "put" : {
+        "tags" : [ "strategy-controller" ],
+        "operationId" : "change",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StrategyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StrategyChangeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/teams/{team}/apps" : {
       "post" : {
         "tags" : [ "connect-controller" ],
@@ -75,6 +118,56 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ReconcileResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/rollout/actions" : {
+      "post" : {
+        "tags" : [ "rollout-controller" ],
+        "operationId" : "act",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RolloutActionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RolloutActionResponse"
                 }
               }
             }
@@ -559,6 +652,46 @@
               "text/event-stream" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/SseEmitter"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/{team}/apps/{app}/environments/{environment}/rollout" : {
+      "get" : {
+        "tags" : [ "rollout-controller" ],
+        "operationId" : "get",
+        "parameters" : [ {
+          "name" : "team",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "app",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "environment",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RolloutResponse"
                 }
               }
             }
@@ -1084,7 +1217,7 @@
     "/api/teams/{team}/apps/{app}/environments/{environment}/deliveries/{commitSha}" : {
       "get" : {
         "tags" : [ "delivery-history-controller" ],
-        "operationId" : "get",
+        "operationId" : "get_1",
         "parameters" : [ {
           "name" : "team",
           "in" : "path",
@@ -1459,6 +1592,69 @@
   },
   "components" : {
     "schemas" : {
+      "StrategyRequest" : {
+        "type" : "object",
+        "properties" : {
+          "strategy" : {
+            "type" : "string"
+          },
+          "preset" : {
+            "type" : [ "string", "null" ]
+          },
+          "manualGate" : {
+            "type" : [ "boolean", "null" ]
+          }
+        }
+      },
+      "QuotaWarningResponse" : {
+        "type" : "object",
+        "properties" : {
+          "environment" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "resource" : {
+            "type" : [ "string", "null" ]
+          },
+          "required" : {
+            "type" : [ "string", "null" ]
+          },
+          "available" : {
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "StrategyChangeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "strategy" : {
+            "type" : "string"
+          },
+          "twoStep" : {
+            "type" : "boolean"
+          },
+          "mode" : {
+            "type" : "string"
+          },
+          "gitopsCommit" : {
+            "type" : [ "string", "null" ]
+          },
+          "pullRequestUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/QuotaWarningResponse"
+            }
+          }
+        }
+      },
       "ConnectRequest" : {
         "type" : "object",
         "properties" : {
@@ -1551,6 +1747,34 @@
             "type" : "string"
           },
           "detail" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "RolloutActionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RolloutActionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "phaseBefore" : {
+            "type" : [ "string", "null" ]
+          },
+          "phaseAfter" : {
+            "type" : [ "string", "null" ]
+          },
+          "rollbackSuggested" : {
+            "type" : "boolean"
+          },
+          "rollbackTargetCommitSha" : {
             "type" : [ "string", "null" ]
           }
         }
@@ -2014,6 +2238,80 @@
           }
         }
       },
+      "RolloutResponse" : {
+        "type" : "object",
+        "properties" : {
+          "strategy" : {
+            "type" : "string"
+          },
+          "detached" : {
+            "type" : "boolean"
+          },
+          "phase" : {
+            "type" : [ "string", "null" ]
+          },
+          "aborted" : {
+            "type" : "boolean"
+          },
+          "currentStep" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "totalSteps" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "canaryWeight" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "routeCanaryWeight" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "trafficMismatch" : {
+            "type" : "boolean"
+          },
+          "activeRevision" : {
+            "type" : [ "string", "null" ]
+          },
+          "previewRevision" : {
+            "type" : [ "string", "null" ]
+          },
+          "previewUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "stableImage" : {
+            "type" : [ "string", "null" ]
+          },
+          "canaryImage" : {
+            "type" : [ "string", "null" ]
+          },
+          "pausedSince" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "strategySwitch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/StrategySwitchResponse"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        }
+      },
+      "StrategySwitchResponse" : {
+        "type" : "object",
+        "properties" : {
+          "stage" : {
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          }
+        }
+      },
       "TraceListResponse" : {
         "type" : "object",
         "properties" : {
@@ -2407,6 +2705,13 @@
           "updatedAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "rollout" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RolloutResponse"
+            }, {
+              "type" : "null"
+            } ]
           }
         }
       },

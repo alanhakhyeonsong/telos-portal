@@ -37,4 +37,6 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     // BFF 원격 어댑터가 부르는 클러스터 안 프로비저너 흉내 (계획 provisioner-in-cluster)
     testImplementation(libs.wiremock)
+    // 블루그린 쿼터 브리지(RuntimeQuotaAdapter)가 읽는 대상 클러스터 흉내
+    testImplementation(libs.fabric8.server.mock)
 }

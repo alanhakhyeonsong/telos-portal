@@ -1,6 +1,10 @@
 package io.telos.portal.delivery.domain.exception
 
+import io.telos.portal.delivery.domain.model.ChartVersion
+import io.telos.portal.delivery.domain.model.DeliveryStrategy
 import io.telos.portal.delivery.domain.model.FieldViolation
+import io.telos.portal.delivery.domain.model.RolloutAction
+import io.telos.portal.delivery.domain.model.RolloutPhase
 
 /**
  * 도메인 예외의 바탕. sealed 라 하위 예외는 같은 패키지에만 둘 수 있고(관례로 이 파일에 둔다), 모듈 예외 처리기(DeliveryExceptionHandler)가
@@ -110,3 +114,40 @@ class ScmApiFailedException(
 
 /** 카탈로그에도 등록 PR 에도 없는 팀이다 (API 는 404) */
 class TenantNotFoundException : DomainException(DeliveryErrorCode.TENANT_NOT_FOUND, "등록되지 않은 팀입니다")
+
+/** 점진 배포 요청 값이 허용 값이 아니다 (API 는 400) */
+class RolloutRequestInvalidException(
+    message: String,
+) : DomainException(DeliveryErrorCode.ROLLOUT_REQUEST_INVALID, message)
+
+/** 지금 Rollout 상태에서 그 동작을 할 수 없다 (API 는 409). 메시지에 전략과 현재 phase 를 넣는다(우리가 만든 열거 값뿐이다) */
+class RolloutStateConflictException(
+    action: RolloutAction,
+    strategy: DeliveryStrategy,
+    phase: RolloutPhase?,
+) : DomainException(
+        DeliveryErrorCode.ROLLOUT_STATE_CONFLICT,
+        "지금 상태에서는 ${action.name} 을 할 수 없습니다 (전략 ${strategy.name}, 상태 ${phase?.name ?: "Rollout 없음"})",
+    )
+
+/** Rollout 이 진행 중이라 전략을 바꿀 수 없다 (API 는 409) */
+class RolloutInProgressException : DomainException(DeliveryErrorCode.ROLLOUT_IN_PROGRESS, "배포가 진행 중입니다. 끝까지 진행하거나 중단한 뒤 전략을 바꾸세요")
+
+/** 워크로드 종류가 그 전략을 지원하지 않는다 (API 는 422) */
+class StrategyNotSupportedException :
+    DomainException(DeliveryErrorCode.STRATEGY_NOT_SUPPORTED, "블루그린·카나리는 service 워크로드만 지원합니다. worker·cronjob 은 롤링만 쓸 수 있습니다")
+
+/**
+ * 앱 차트 버전이 점진 배포를 지원하지 않는다 (API 는 422). current 는 app.yaml 의 chart.version 이고 형식을 검사한 값만 싣는다
+ * (semver 가 아니거나 없으면 "알 수 없음")
+ */
+class ChartVersionUnsupportedException(
+    current: String?,
+) : DomainException(
+        DeliveryErrorCode.CHART_VERSION_UNSUPPORTED,
+        "블루그린·카나리는 표준 앱 차트 ${ChartVersion.PROGRESSIVE_MIN} 이상이 필요합니다 (현재 ${current?.takeIf {
+            ChartVersion.parse(
+                it,
+            ) != null
+        } ?: "알 수 없음"})",
+    )

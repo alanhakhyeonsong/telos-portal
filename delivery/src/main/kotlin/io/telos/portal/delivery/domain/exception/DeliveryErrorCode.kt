@@ -70,4 +70,19 @@ enum class DeliveryErrorCode {
 
     /** 카탈로그에도 없고 등록 PR 도 없는 팀이다 */
     TENANT_NOT_FOUND,
+
+    /** 점진 배포 요청 값(동작, 전략, 프리셋)이 허용 값이 아니다 */
+    ROLLOUT_REQUEST_INVALID,
+
+    /** 지금 Rollout 상태에서는 그 동작을 할 수 없다(현재 phase 를 메시지에, ADR 0035) */
+    ROLLOUT_STATE_CONFLICT,
+
+    /** Rollout 이 진행 중(Paused·Progressing)이라 배포 전략을 바꿀 수 없다 */
+    ROLLOUT_IN_PROGRESS,
+
+    /** 앱 워크로드 종류가 그 전략을 지원하지 않는다(블루그린·카나리는 service 만) */
+    STRATEGY_NOT_SUPPORTED,
+
+    /** 앱의 표준 앱 차트 버전이 점진 배포를 지원하지 않는다(telos-app 0.5.0 미만, app.yaml chart.version) */
+    CHART_VERSION_UNSUPPORTED,
 }

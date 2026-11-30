@@ -7,12 +7,14 @@ import io.telos.portal.common.web.PageRequests
 import io.telos.portal.delivery.DeliveryEnabled
 import io.telos.portal.delivery.application.port.inbound.history.DeliveryHistoryInPort
 import io.telos.portal.delivery.application.port.inbound.history.ListDeliveriesQuery
+import io.telos.portal.delivery.application.port.inbound.rollout.GetRolloutInPort
 import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.DeliveryKey
 import io.telos.portal.delivery.domain.model.DeliveryScope
 import io.telos.portal.delivery.domain.model.EnvironmentId
 import io.telos.portal.delivery.domain.model.TenantId
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.core.oidc.user.OidcUser
 import org.springframework.web.bind.annotation.GetMapping
@@ -32,6 +34,7 @@ class DeliveryHistoryController(
     private val guard: AccessGuard,
     private val names: ResourceNames,
     private val history: DeliveryHistoryInPort,
+    private val rollouts: ObjectProvider<GetRolloutInPort>,
 ) {
     /** 최근 것부터(처음 본 시각 내림차순, 같으면 내부 id 내림차순). limit 기본 20·최대 100, cursor 는 앞 쪽의 nextCursor */
     @GetMapping
@@ -49,7 +52,10 @@ class DeliveryHistoryController(
         return CursorPage(page.items.map(DeliveryResponse::from), page.next?.let(DeliveryCursorCodec::encode))
     }
 
-    /** 커밋 하나의 기록. 없으면 404 DELIVERY_NOT_FOUND */
+    /**
+     * 커밋 하나의 기록. 없으면 404 DELIVERY_NOT_FOUND. 그 환경의 진행 중 최신 기록이면 점진 배포 상태(rollout)를 붙인다.
+     * 도구 연결이 꺼져 있거나 조회에 실패하면 rollout 은 null 이다(기록은 DB 만으로 답한다)
+     */
     @GetMapping("/{commitSha}")
     fun get(
         @AuthenticationPrincipal user: OidcUser,
@@ -61,7 +67,8 @@ class DeliveryHistoryController(
         val sha = CommitSha(commitSha)
         val scope = DeliveryScope(TenantId(team), AppName(app), EnvironmentId(environment))
         guard.require(user, DEPLOY_READ, trn(scope))
-        return DeliveryResponse.from(history.get(DeliveryKey(scope, sha)))
+        val record = history.get(DeliveryKey(scope, sha))
+        return DeliveryResponse.from(record, rollouts.ifAvailable?.forDelivery(record))
     }
 
     /** 앱 상세 > 배포 추적의 리소스. 환경마다 판정한다 (design.md §3.13.5) */

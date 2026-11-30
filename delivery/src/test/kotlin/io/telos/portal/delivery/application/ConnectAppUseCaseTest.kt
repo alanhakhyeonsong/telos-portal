@@ -16,6 +16,7 @@ import io.telos.portal.delivery.application.port.outbound.cd.TenantProject
 import io.telos.portal.delivery.application.port.outbound.cd.TenantProjectOutPort
 import io.telos.portal.delivery.application.port.outbound.scm.AppDefinitionOutPort
 import io.telos.portal.delivery.application.port.outbound.scm.Proposal
+import io.telos.portal.delivery.application.port.outbound.scm.StrategyFile
 import io.telos.portal.delivery.application.service.ConnectAppUseCase
 import io.telos.portal.delivery.application.service.support.ConnectSettings
 import io.telos.portal.delivery.domain.exception.AppAlreadyConnectedException
@@ -77,6 +78,30 @@ class ConnectAppUseCaseTest :
                 proposed += Triple(branch, files, body)
                 return "https://github.com/o/r/pull/${proposed.size}"
             }
+
+            // 저장소 연결은 전략 파일을 쓰지 않는다
+            override fun chartVersion(
+                repository: GitRepository,
+                app: AppName,
+            ): String? = null
+
+            override fun workloadType(
+                repository: GitRepository,
+                app: AppName,
+            ): String? = null
+
+            override fun strategyFile(
+                repository: GitRepository,
+                app: AppName,
+                ref: String,
+            ): StrategyFile? = null
+
+            override fun commitStrategyFile(
+                repository: GitRepository,
+                app: AppName,
+                content: String,
+                message: String,
+            ): CommitSha = error("저장소 연결은 전략 파일을 커밋하지 않는다")
         }
 
         val projects =

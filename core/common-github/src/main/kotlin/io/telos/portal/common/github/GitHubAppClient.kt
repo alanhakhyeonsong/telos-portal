@@ -133,6 +133,7 @@ class GitHubAppClient(
 
     /**
      * 파일 내용을 바꾸는 커밋을 브랜치에 만든다(contents API). sha 는 바꾸기 전 blob sha 다(그사이 바뀌었으면 GitHub 가 409).
+     * 새 파일이면 sha 를 null 로 준다(본문에서 뺀다. 그사이 같은 경로가 생겼으면 GitHub 가 422, 문서 기준).
      * 만든 커밋 SHA 를 준다. 모양은 GitHub REST 문서 기준이다(라이브 미검증: 실제 저장소에 커밋이 생겨 실측하지 않았다, 2026-11-24)
      */
     fun putFile(
@@ -143,7 +144,7 @@ class GitHubAppClient(
         branch: String,
         content: String,
         message: String,
-        sha: String,
+        sha: String?,
     ): String {
         val segments = path.split('/').joinToString("/") { enc(it) }
         val body =
@@ -155,7 +156,7 @@ class GitHubAppClient(
                         .encodeToString(content.toByteArray()),
                 "sha" to sha,
                 "branch" to branch,
-            )
+            ).filterValues { it != null }
         return api {
             token(installationId)
         }.send("PUT", "/repos/${enc(owner)}/${enc(repo)}/contents/$segments", body).json()["commit"]["sha"].asString()

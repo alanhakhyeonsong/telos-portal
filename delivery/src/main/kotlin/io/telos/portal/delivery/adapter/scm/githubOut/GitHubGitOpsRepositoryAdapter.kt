@@ -8,13 +8,19 @@ import io.telos.portal.delivery.application.port.outbound.scm.DeployedImage
 import io.telos.portal.delivery.application.port.outbound.scm.GitOpsRepositoryOutPort
 import io.telos.portal.delivery.application.port.outbound.scm.Proposal
 import io.telos.portal.delivery.application.port.outbound.scm.RepositoryAccessOutPort
+import io.telos.portal.delivery.application.port.outbound.scm.StrategyFile
+import io.telos.portal.delivery.application.service.support.StrategyFiles
 import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.DeliveryScope
 import io.telos.portal.delivery.domain.model.GitRepository
 import io.telos.portal.delivery.domain.model.ImageDigest
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import tools.jackson.core.JacksonException
 import tools.jackson.dataformat.yaml.YAMLMapper
+import java.time.Instant
+import java.time.format.DateTimeParseException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -145,6 +151,90 @@ class GitHubGitOpsRepositoryAdapter(
         return gh.createPullRequest(installation, repository.owner, repository.name, branch, BASE, title, body)
     }
 
+    override fun chartVersion(
+        repository: GitRepository,
+        app: AppName,
+    ): String? {
+        val installation = requireInstallation(repository)
+        val text = tools.gitHub.rawFile(installation, repository.owner, repository.name, "apps/$app/app.yaml", BASE) ?: return null
+        val version =
+            readYaml(text, repository, app)
+                ?.path("chart")
+                ?.path("version") ?: return null
+        // YAML 에서 따옴표 없는 0.5 같은 값은 수로 읽힌다. 문자열로 받아 semver 검사는 도메인이 한다
+        return version.takeIf { it.isString || it.isNumber }?.asString()
+    }
+
+    override fun workloadType(
+        repository: GitRepository,
+        app: AppName,
+    ): String? {
+        val installation = requireInstallation(repository)
+        val text = tools.gitHub.rawFile(installation, repository.owner, repository.name, "apps/$app/values.yaml", BASE) ?: return null
+        return readYaml(text, repository, app)
+            ?.path("workload")
+            ?.path("type")
+            ?.takeIf { it.isString }
+            ?.asString()
+    }
+
+    /** 배포 주기 조회가 앱마다 부른다(점진 → 롤링 2단계 확인). 커밋 리비전이면 내용이 바뀌지 않지만 브랜치(main)도 받아 캐시하지 않는다 */
+    override fun strategyFile(
+        repository: GitRepository,
+        app: AppName,
+        ref: String,
+    ): StrategyFile? {
+        val installation = requireInstallation(repository)
+        val text = tools.gitHub.rawFile(installation, repository.owner, repository.name, strategyPath(app), ref) ?: return null
+        val root = readYaml(text, repository, app) ?: return null
+        val workload = root.path("workload")
+        val progressive = workload.path("progressive")
+        return StrategyFile(
+            strategy = workload.path("strategy").takeIf { it.isString }?.asString(),
+            preset = progressive.path("preset").takeIf { it.isString }?.asString(),
+            manualGate = progressive.path("manualGate").takeIf { it.isBoolean }?.asBoolean(),
+            detach = progressive.path("detach").takeIf { it.isBoolean }?.asBoolean() ?: false,
+            requestedAt = requestedAt(text),
+        )
+    }
+
+    override fun commitStrategyFile(
+        repository: GitRepository,
+        app: AppName,
+        content: String,
+        message: String,
+    ): CommitSha {
+        val installation = requireInstallation(repository)
+        // 없는 파일이면 sha 없이 만든다(첫 전략 변경)
+        val sha = tools.gitHub.fileSha(installation, repository.owner, repository.name, strategyPath(app), BASE)
+        return CommitSha(
+            tools.gitHub.putFile(installation, repository.owner, repository.name, strategyPath(app), BASE, content, message, sha),
+        )
+    }
+
+    private fun readYaml(
+        text: String,
+        repository: GitRepository,
+        app: AppName,
+    ) = try {
+        yaml.readTree(text)
+    } catch (e: JacksonException) {
+        log.warn("앱 값 파일 형식 오류 repository={} app={} error={}", repository, app, e.javaClass.simpleName)
+        null
+    }
+
+    /** 1단계 시각 주석 (StrategyFiles 가 쓴다). 형식이 틀리면 null */
+    private fun requestedAt(text: String): Instant? =
+        REQUESTED_AT.find(text)?.groupValues?.get(1)?.let {
+            try {
+                Instant.parse(it)
+            } catch (_: DateTimeParseException) {
+                null
+            }
+        }
+
+    private fun strategyPath(app: AppName) = "apps/$app/values-strategy.yaml"
+
     /** 팀 등록 상태의 GitOps 저장소 단계. 저장소가 없어도 미설치와 같은 404 라 둘을 나누지 않는다 (2026-11-23 실측) */
     override fun portalAppInstalled(repository: GitRepository): Boolean = installation(repository) != null
 
@@ -186,6 +276,8 @@ class GitHubGitOpsRepositoryAdapter(
     )
 
     private companion object {
+        val log = LoggerFactory.getLogger(GitHubGitOpsRepositoryAdapter::class.java)
+        val REQUESTED_AT = Regex("(?m)^" + Regex.escape(StrategyFiles.REQUESTED_AT_PREFIX) + "(\\S+)$")
         const val MAX_CACHE = 2000
         const val MAX_BUILD_ID = 300
         const val BASE = "main"

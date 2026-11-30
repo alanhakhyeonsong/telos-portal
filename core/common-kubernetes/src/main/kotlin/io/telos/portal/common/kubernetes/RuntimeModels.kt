@@ -72,3 +72,20 @@ class KubeLogStream(
 ) : AutoCloseable {
     override fun close() = onClose()
 }
+
+/** ResourceQuota 하나의 hard·used. 값은 수량을 수로 바꾼 것이다(cpu 는 코어, memory 는 바이트, pods 는 개수) */
+data class KubeResourceQuota(
+    val name: String,
+    val hard: Map<String, java.math.BigDecimal>,
+    val used: Map<String, java.math.BigDecimal>,
+)
+
+/** 앱 워크로드(Deployment 또는 Rollout)의 지금 레플리카 수와 Pod 하나의 requests·limits 합(컨테이너 합, cpu 코어, memory 바이트) */
+data class KubeWorkload(
+    val kind: String,
+    val replicas: Int,
+    val cpuRequest: java.math.BigDecimal,
+    val memoryRequest: java.math.BigDecimal,
+    val cpuLimit: java.math.BigDecimal,
+    val memoryLimit: java.math.BigDecimal,
+)

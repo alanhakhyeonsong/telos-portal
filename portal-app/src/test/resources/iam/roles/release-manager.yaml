@@ -10,3 +10,7 @@ statements:
   - effect: Allow
     actions: ["deploy:Rollback"]
     resources: ["trn:telos:prod:*:app/*"]
+  # 점진 배포 (ADR 0035): 전략 변경·진행은 모든 대상 환경
+  - effect: Allow
+    actions: ["app:Configure", "deploy:Advance"]
+    resources: ["trn:telos:alpha:*:app/*", "trn:telos:beta:*:app/*", "trn:telos:prod:*:app/*"]

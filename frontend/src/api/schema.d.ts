@@ -1,5 +1,21 @@
 // 생성 파일 (npm run api:sync). 손으로 고치지 않는다
 export interface paths {
+    "/api/teams/{team}/apps/{app}/strategy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["change"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/teams/{team}/apps": {
         parameters: {
             query?: never;
@@ -26,6 +42,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["reconcile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teams/{team}/apps/{app}/environments/{environment}/rollout/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["act"];
         delete?: never;
         options?: never;
         head?: never;
@@ -208,6 +240,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/teams/{team}/apps/{app}/environments/{environment}/rollout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/teams/{team}/apps/{app}/environments/{environment}/observe/traces": {
         parameters: {
             query?: never;
@@ -343,7 +391,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get"];
+        get: operations["get_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -516,6 +564,27 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        StrategyRequest: {
+            strategy: string;
+            preset: string | null;
+            manualGate: boolean | null;
+        };
+        QuotaWarningResponse: {
+            environment: string;
+            kind: string;
+            resource: string | null;
+            required: string | null;
+            available: string | null;
+            reason: string | null;
+        };
+        StrategyChangeResponse: {
+            strategy: string;
+            twoStep: boolean;
+            mode: string;
+            gitopsCommit: string | null;
+            pullRequestUrl: string | null;
+            warnings: components["schemas"]["QuotaWarningResponse"][];
+        };
         ConnectRequest: {
             app: string;
             sourceRepository: string;
@@ -546,6 +615,16 @@ export interface components {
             step: string;
             outcome: string;
             detail: string | null;
+        };
+        RolloutActionRequest: {
+            action: string;
+        };
+        RolloutActionResponse: {
+            action: string;
+            phaseBefore: string | null;
+            phaseAfter: string | null;
+            rollbackSuggested: boolean;
+            rollbackTargetCommitSha: string | null;
         };
         RollbackRequest: {
             targetCommitSha: string | null;
@@ -704,6 +783,34 @@ export interface components {
             /** Format: int64 */
             timeout: number;
         };
+        RolloutResponse: {
+            strategy: string;
+            detached: boolean;
+            phase: string | null;
+            aborted: boolean;
+            /** Format: int32 */
+            currentStep: number | null;
+            /** Format: int32 */
+            totalSteps: number | null;
+            /** Format: int32 */
+            canaryWeight: number | null;
+            /** Format: int32 */
+            routeCanaryWeight: number | null;
+            trafficMismatch: boolean;
+            activeRevision: string | null;
+            previewRevision: string | null;
+            previewUrl: string | null;
+            stableImage: string | null;
+            canaryImage: string | null;
+            /** Format: date-time */
+            pausedSince: string | null;
+            strategySwitch: components["schemas"]["StrategySwitchResponse"] | null;
+        };
+        StrategySwitchResponse: {
+            stage: string;
+            /** Format: date-time */
+            requestedAt: string | null;
+        };
         TraceListResponse: {
             items: components["schemas"]["TraceSummaryResponse"][];
         };
@@ -838,6 +945,7 @@ export interface components {
             firstSeenAt: string;
             /** Format: date-time */
             updatedAt: string;
+            rollout: components["schemas"]["RolloutResponse"] | null;
         };
         GitOpsResponse: {
             revision: string;
@@ -975,6 +1083,33 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+                app: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyChangeResponse"];
+                };
+            };
+        };
+    };
     connect: {
         parameters: {
             query?: never;
@@ -1020,6 +1155,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReconcileResponse"];
+                };
+            };
+        };
+    };
+    act: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+                app: string;
+                environment: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RolloutActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolloutActionResponse"];
                 };
             };
         };
@@ -1338,6 +1501,30 @@ export interface operations {
             };
         };
     };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+                app: string;
+                environment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolloutResponse"];
+                };
+            };
+        };
+    };
     traces: {
         parameters: {
             query?: {
@@ -1562,7 +1749,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    get_1: {
         parameters: {
             query?: never;
             header?: never;

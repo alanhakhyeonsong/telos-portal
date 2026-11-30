@@ -3,17 +3,25 @@ package io.telos.portal.delivery.adapter.common.web
 import io.kotest.matchers.shouldBe
 import io.telos.portal.common.web.FieldProblem
 import io.telos.portal.delivery.domain.exception.CatalogWriteUnavailableException
+import io.telos.portal.delivery.domain.exception.ChartVersionUnsupportedException
 import io.telos.portal.delivery.domain.exception.ConcurrentUpdateException
 import io.telos.portal.delivery.domain.exception.DeliveryNotFoundException
 import io.telos.portal.delivery.domain.exception.InvalidIdentifierException
 import io.telos.portal.delivery.domain.exception.RegistrationInProgressException
+import io.telos.portal.delivery.domain.exception.RolloutInProgressException
+import io.telos.portal.delivery.domain.exception.RolloutRequestInvalidException
+import io.telos.portal.delivery.domain.exception.RolloutStateConflictException
 import io.telos.portal.delivery.domain.exception.ScmApiFailedException
+import io.telos.portal.delivery.domain.exception.StrategyNotSupportedException
 import io.telos.portal.delivery.domain.exception.TenantExistsException
 import io.telos.portal.delivery.domain.exception.TenantIdConflictException
 import io.telos.portal.delivery.domain.exception.TenantIdReservedException
 import io.telos.portal.delivery.domain.exception.TenantNotFoundException
 import io.telos.portal.delivery.domain.exception.TenantRegistrationInvalidException
+import io.telos.portal.delivery.domain.model.DeliveryStrategy
 import io.telos.portal.delivery.domain.model.FieldViolation
+import io.telos.portal.delivery.domain.model.RolloutAction
+import io.telos.portal.delivery.domain.model.RolloutPhase
 import org.junit.jupiter.api.Test
 
 /** 오류 코드 → HTTP 상태 표 (CLAUDE.md §5-1) */
@@ -63,6 +71,23 @@ class DeliveryExceptionHandlerTest {
         ).forEach { (e, expected) ->
             val p = handler.domain(e)
             (p.status to p.properties!!["code"]) shouldBe expected
+        }
+    }
+
+    @Test
+    fun `점진 배포 오류 코드 (ADR 0035)`() {
+        mapOf(
+            RolloutRequestInvalidException("action 은 ...") to (400 to "ROLLOUT_REQUEST_INVALID"),
+            RolloutStateConflictException(RolloutAction.ADVANCE, DeliveryStrategy.BLUE_GREEN, RolloutPhase.PAUSED) to
+                (409 to "ROLLOUT_STATE_CONFLICT"),
+            RolloutInProgressException() to (409 to "ROLLOUT_IN_PROGRESS"),
+            StrategyNotSupportedException() to (422 to "STRATEGY_NOT_SUPPORTED"),
+            ChartVersionUnsupportedException("0.4.0") to (422 to "CHART_VERSION_UNSUPPORTED"),
+        ).forEach { (e, expected) ->
+            handler.domain(e).let {
+                it.status shouldBe expected.first
+                it.properties!!["code"] shouldBe expected.second
+            }
         }
     }
 }

@@ -11,9 +11,12 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.telos.portal.delivery.adapter.support.ToolStubs
 import io.telos.portal.delivery.application.port.outbound.scm.DeployedImage
+import io.telos.portal.delivery.application.port.outbound.scm.StrategyFile
+import io.telos.portal.delivery.application.service.support.StrategyFiles
 import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.DeliveryScope
+import io.telos.portal.delivery.domain.model.DeliveryStrategy
 import io.telos.portal.delivery.domain.model.EnvironmentId
 import io.telos.portal.delivery.domain.model.GitRepository
 import io.telos.portal.delivery.domain.model.ImageDigest
@@ -194,6 +197,69 @@ class GitHubGitOpsRepositoryAdapterTest {
         head: CommitSha,
         body: String,
     ) = server.stubFor(get(urlPathEqualTo(comparePath(base, head))).willReturn(aResponse().withBody(body)))
+
+    private val strategyPath = "/repos/o/telos-gitops-team-sample/contents/apps/sample-app/values-strategy.yaml"
+
+    @Test
+    fun `전략 파일을 읽고 1단계 시각 주석을 함께 읽는다 (StrategyFiles 가 쓴 모양 그대로), 없으면 null`() {
+        val written =
+            StrategyFiles.render(StrategyFiles.detach(DeliveryStrategy.CANARY, java.time.Instant.parse("2026-11-30T03:00:00Z")))
+        server.stubFor(
+            get(urlPathEqualTo(strategyPath))
+                .withQueryParam(
+                    "ref",
+                    com.github.tomakehurst.wiremock.client.WireMock
+                        .equalTo("main"),
+                ).willReturn(aResponse().withBody(written)),
+        )
+        val adapter = GitHubGitOpsRepositoryAdapter(ToolStubs.clients(server.baseUrl()))
+        adapter.strategyFile(repo, scope.app, "main") shouldBe
+            StrategyFile("Canary", null, null, true, java.time.Instant.parse("2026-11-30T03:00:00Z"))
+        server.stubFor(
+            get(urlPathEqualTo(strategyPath))
+                .withQueryParam(
+                    "ref",
+                    com.github.tomakehurst.wiremock.client.WireMock
+                        .equalTo("abc"),
+                ).willReturn(aResponse().withStatus(404)),
+        )
+        adapter.strategyFile(repo, scope.app, "abc").shouldBeNull()
+    }
+
+    @Test
+    fun `app yaml 의 chart version 을 읽는다, 파일이 없으면 null`() {
+        val path = "/repos/o/telos-gitops-team-sample/contents/apps/sample-app/app.yaml"
+        server.stubFor(get(urlPathEqualTo(path)).willReturn(aResponse().withBody("chart:\n  version: 0.10.0\nautoDeploy: true\n")))
+        val adapter = GitHubGitOpsRepositoryAdapter(ToolStubs.clients(server.baseUrl()))
+        adapter.chartVersion(repo, scope.app) shouldBe "0.10.0"
+        server.stubFor(get(urlPathEqualTo(path)).willReturn(aResponse().withStatus(404)))
+        adapter.chartVersion(repo, scope.app).shouldBeNull()
+    }
+
+    @Test
+    fun `values yaml 의 workload type 을 읽는다, 키가 없으면 null`() {
+        val path = "/repos/o/telos-gitops-team-sample/contents/apps/sample-app/values.yaml"
+        server.stubFor(get(urlPathEqualTo(path)).willReturn(aResponse().withBody("workload:\n  type: worker\n")))
+        val adapter = GitHubGitOpsRepositoryAdapter(ToolStubs.clients(server.baseUrl()))
+        adapter.workloadType(repo, scope.app) shouldBe "worker"
+        server.stubFor(get(urlPathEqualTo(path)).willReturn(aResponse().withBody("containerPort: 8080\n")))
+        adapter.workloadType(repo, scope.app).shouldBeNull()
+    }
+
+    @Test
+    fun `전략 파일이 없으면 sha 없이 새로 만들고 커밋 SHA 를 준다`() {
+        server.stubFor(get(urlPathEqualTo(strategyPath)).willReturn(aResponse().withStatus(404)))
+        server.stubFor(
+            com.github.tomakehurst.wiremock.client.WireMock
+                .put(urlPathEqualTo(strategyPath))
+                .withRequestBody(
+                    com.github.tomakehurst.wiremock.client.WireMock
+                        .notContaining("\"sha\""),
+                ).willReturn(aResponse().withStatus(201).withBody("""{"commit":{"sha":"${"c".repeat(40)}"}}""")),
+        )
+        GitHubGitOpsRepositoryAdapter(ToolStubs.clients(server.baseUrl()))
+            .commitStrategyFile(repo, scope.app, "workload:\n  strategy: Canary\n", "m") shouldBe CommitSha("c".repeat(40))
+    }
 
     private companion object {
         val VALUES =

@@ -2,17 +2,22 @@ package io.telos.portal.common.kubernetes
 
 import io.fabric8.kubernetes.api.model.ContainerStatus
 import io.fabric8.kubernetes.api.model.Pod
+import io.fabric8.kubernetes.api.model.PodTemplateSpec
+import io.fabric8.kubernetes.api.model.Quantity
 import io.fabric8.kubernetes.client.Config
 import io.fabric8.kubernetes.client.KubernetesClient
 import io.fabric8.kubernetes.client.KubernetesClientBuilder
 import io.fabric8.kubernetes.client.KubernetesClientException
+import io.fabric8.kubernetes.client.dsl.base.ResourceDefinitionContext
 import java.io.File
+import java.math.BigDecimal
 import java.nio.file.Path
 import java.time.Instant
 
 /**
  * 클러스터 하나의 조회 전용 클라이언트 (포털 런타임 조회 SA telos-portal/telos-portal-runtime, design.md §3.13.6).
- * 그 SA 는 팀 앱 네임스페이스의 pods, pods/log, events, deployments, replicasets 만 읽는다. 쓰기 메서드를 두지 않는다.
+ * 그 SA 는 팀 앱 네임스페이스의 pods, pods/log, events, deployments, replicasets 를 읽는다(점진 배포 쿼터 확인의 resourcequotas,
+ * argoproj.io rollouts 는 telos-platform 이 따로 더한다, ADR 0035). 쓰기 메서드를 두지 않는다.
  * fabric8 타입을 밖으로 내보내지 않고 화면에 필요한 값만 담은 모델로 바꾼다
  */
 class ClusterReader(
@@ -122,6 +127,83 @@ class ClusterReader(
         }
     }
 
+    /** 네임스페이스의 ResourceQuota 전부(hard·used 를 수로). 없으면 빈 목록 */
+    fun resourceQuotas(namespace: String): List<KubeResourceQuota> =
+        client
+            .resourceQuotas()
+            .inNamespace(namespace)
+            .list()
+            .items
+            .map { q ->
+                KubeResourceQuota(
+                    name = q.metadata.name,
+                    hard =
+                        q.status
+                            ?.hard
+                            .orEmpty()
+                            .mapValues { (_, v) -> Quantity.getAmountInBytes(v) },
+                    used =
+                        q.status
+                            ?.used
+                            .orEmpty()
+                            .mapValues { (_, v) -> Quantity.getAmountInBytes(v) },
+                )
+            }
+
+    /**
+     * 이름이 name 인 Deployment, 없으면 Argo Rollouts Rollout 의 지금 레플리카 수(status.replicas, 없으면 spec.replicas. HPA 가 바꾼 값이다)와
+     * Pod 하나의 requests·limits 합(컨테이너 합). 둘 다 없으면 null
+     */
+    fun workload(
+        namespace: String,
+        name: String,
+    ): KubeWorkload? {
+        client
+            .apps()
+            .deployments()
+            .inNamespace(namespace)
+            .withName(name)
+            .get()
+            ?.let { d -> return footprint(DEPLOYMENT, d.status?.replicas ?: d.spec?.replicas ?: 0, d.spec?.template) }
+        val rollout =
+            client
+                .genericKubernetesResources(ROLLOUTS)
+                .inNamespace(namespace)
+                .withName(name)
+                .get() ?: return null
+        val props = rollout.additionalProperties
+        val replicas =
+            ((props["status"] as? Map<*, *>)?.get("replicas") as? Number ?: (props["spec"] as? Map<*, *>)?.get("replicas") as? Number)
+                ?.toInt() ?: 0
+        val template =
+            client.kubernetesSerialization.convertValue(
+                (props["spec"] as? Map<*, *>)?.get("template"),
+                PodTemplateSpec::class.java,
+            )
+        return footprint(ROLLOUT, replicas, template)
+    }
+
+    private fun footprint(
+        kind: String,
+        replicas: Int,
+        template: PodTemplateSpec?,
+    ): KubeWorkload {
+        val resources =
+            template
+                ?.spec
+                ?.containers
+                .orEmpty()
+                .map { it.resources }
+        val requests = resources.map { it?.requests.orEmpty() }
+        val limits = resources.map { it?.limits.orEmpty() }
+
+        fun sum(
+            values: List<Map<String, Quantity>>,
+            key: String,
+        ) = values.fold(BigDecimal.ZERO) { acc, r -> acc + (r[key]?.let(Quantity::getAmountInBytes) ?: BigDecimal.ZERO) }
+        return KubeWorkload(kind, replicas, sum(requests, CPU), sum(requests, MEMORY), sum(limits, CPU), sum(limits, MEMORY))
+    }
+
     private fun toPod(p: Pod): KubePod {
         val statuses = p.status?.containerStatuses.orEmpty()
         return KubePod(
@@ -168,6 +250,21 @@ class ClusterReader(
     companion object {
         private const val REVISION = "deployment.kubernetes.io/revision"
         private const val NOT_FOUND = 404
+        private const val DEPLOYMENT = "Deployment"
+        private const val ROLLOUT = "Rollout"
+
+        /** 탐색(discovery) 호출 없이 고정한다. 조회 SA 에 API 탐색 권한을 넓히지 않는다 */
+        private val ROLLOUTS: ResourceDefinitionContext =
+            ResourceDefinitionContext
+                .Builder()
+                .withGroup("argoproj.io")
+                .withVersion("v1alpha1")
+                .withKind(ROLLOUT)
+                .withPlural("rollouts")
+                .withNamespaced(true)
+                .build()
+        private const val CPU = "cpu"
+        private const val MEMORY = "memory"
 
         fun fromKubeconfig(
             path: String,

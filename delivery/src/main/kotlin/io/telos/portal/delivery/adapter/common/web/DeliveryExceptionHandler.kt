@@ -65,6 +65,11 @@ class DeliveryExceptionHandler {
             DeliveryErrorCode.CATALOG_WRITE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE
             DeliveryErrorCode.SCM_API_FAILED -> HttpStatus.BAD_GATEWAY
             DeliveryErrorCode.TENANT_NOT_FOUND -> HttpStatus.NOT_FOUND
+            DeliveryErrorCode.ROLLOUT_REQUEST_INVALID -> HttpStatus.BAD_REQUEST
+            DeliveryErrorCode.ROLLOUT_STATE_CONFLICT -> HttpStatus.CONFLICT
+            DeliveryErrorCode.ROLLOUT_IN_PROGRESS -> HttpStatus.CONFLICT
+            DeliveryErrorCode.STRATEGY_NOT_SUPPORTED -> HttpStatus.UNPROCESSABLE_CONTENT
+            DeliveryErrorCode.CHART_VERSION_UNSUPPORTED -> HttpStatus.UNPROCESSABLE_CONTENT
         }
 
     private companion object {

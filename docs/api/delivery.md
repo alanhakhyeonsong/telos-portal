@@ -1,6 +1,6 @@
 # delivery API
 
-앱 목록, 빌드, 이미지, 배포 기록, 롤백, 저장소 연결, 운영 > 테넌트(팀 등록)를 맡는 도메인 모듈이다. 컨트롤러는 `telos.portal.delivery.enabled=true` 일 때 켜진다(`@DeliveryEnabled`). 도구(Jenkins, Argo CD, Harbor, GitHub)를 부르는 유스케이스는 `telos.portal.delivery.poll.enabled=true` 일 때만 빈이 생긴다(`@DeliveryPollEnabled`). 이 설정이 꺼져 있으면 컨트롤러가 `ObjectProvider.ifAvailable` 로 포트를 찾지 못해 503 `TOOLS_DISABLED` 로 답한다. 배포 기록 조회(`/deliveries`)만 예외로, DB 만 읽어 `@DeliveryEnabled` 로 동작한다. 소스는 `delivery/src/main/kotlin/io/telos/portal/delivery/` 다.
+앱 목록, 빌드, 이미지, 배포 기록, 롤백, 점진 배포(블루그린·카나리), 저장소 연결, 운영 > 테넌트(팀 등록)를 맡는 도메인 모듈이다. 컨트롤러는 `telos.portal.delivery.enabled=true` 일 때 켜진다(`@DeliveryEnabled`). 도구(Jenkins, Argo CD, Harbor, GitHub)를 부르는 유스케이스는 `telos.portal.delivery.poll.enabled=true` 일 때만 빈이 생긴다(`@DeliveryPollEnabled`). 이 설정이 꺼져 있으면 컨트롤러가 `ObjectProvider.ifAvailable` 로 포트를 찾지 못해 503 `TOOLS_DISABLED` 로 답한다. 배포 기록 조회(`/deliveries`)만 예외로, DB 만 읽어 `@DeliveryEnabled` 로 동작한다. 소스는 `delivery/src/main/kotlin/io/telos/portal/delivery/` 다.
 
 도구 이벤트 수신(`/hooks/delivery/ci-engine`, `/hooks/delivery/gitops-cd`)은 이 문서에서 다루지 않는다: [도구 이벤트 수신](hooks.md).
 
@@ -29,6 +29,9 @@
 | GET | `/api/teams/{team}/apps/{app}/environments/{environment}/deliveries` | `deploy:Read` (`app`) | 200 | 배포 기록 목록 |
 | GET | `/api/teams/{team}/apps/{app}/environments/{environment}/deliveries/{commitSha}` | `deploy:Read` (`app`) | 200 | 배포 기록 하나 |
 | POST | `/api/teams/{team}/apps/{app}/environments/{environment}/rollback` | `deploy:Rollback` (`app`) | 202 | 롤백 |
+| GET | `/api/teams/{team}/apps/{app}/environments/{environment}/rollout` | `deploy:Read` (`app`) | 200 | 점진 배포 상태 |
+| POST | `/api/teams/{team}/apps/{app}/environments/{environment}/rollout/actions` | `deploy:Advance`·`deploy:Abort` (`app`) | 200 | 진행·전환·중단 |
+| PUT | `/api/teams/{team}/apps/{app}/strategy` | `app:Configure` (`app`, 자동 배포 환경) | 202 | 배포 전략 변경 |
 | POST | `/api/teams/{team}/apps` | `repo:Connect` (`managementApp`) | 202 | 저장소 연결 요청 |
 | GET | `/api/teams/{team}/apps/{app}/connection` | `repo:Read` (`managementApp`) | 200 | 저장소 연결 상태 |
 | GET | `/api/platform/tenants` | `platform:Read` (`platform("tenants")`) | 200 | 테넌트 목록 |
@@ -40,7 +43,7 @@ TRN 은 authz `ResourceNames` 로만 만든다.
 
 | 함수 | TRN | 쓰는 곳 |
 |---|---|---|
-| `app(environment, team, app)` | `trn:telos:<논리 환경>:<team>:app/<app>` | 배포 기록, 롤백. 경로의 CLUSTER_ID 를 `telos.portal.environments` 대응표로 논리 환경(alpha, beta, prod)으로 바꾼다. 대응표에 없으면 404 `ENVIRONMENT_NOT_FOUND` |
+| `app(environment, team, app)` | `trn:telos:<논리 환경>:<team>:app/<app>` | 배포 기록, 롤백, 점진 배포(전략 변경은 앱의 CI 자동 배포 환경). 경로의 CLUSTER_ID 를 `telos.portal.environments` 대응표로 논리 환경(alpha, beta, prod)으로 바꾼다. 대응표에 없으면 404 `ENVIRONMENT_NOT_FOUND` |
 | `appOrNull(...)` | 위와 같다 | 앱 목록. 대응표에 없는 환경은 null 이라 목록에서 빠진다 |
 | `managementApp(team, app)` | `trn:telos:mgmt:<team>:app/<app>` | 빌드, 이미지, 저장소 연결 |
 | `platform("tenants")` | `trn:telos:mgmt:*:platform/tenants` | 운영 > 테넌트. 플랫폼 바인딩에서만 열린다 |
@@ -682,6 +685,139 @@ sequenceDiagram
     Note over AC,DB: "Argo CD 동기화 결과는 주기 조회가 배포 기록에 반영한다"
 ```
 
+## 점진 배포 (블루그린·카나리)
+
+설계는 `telos-platform/docs/design.md` §4.5 와 ADR 0035 다. 포털은 전략 값을 테넌트 GitOps 저장소에 쓰고(`apps/<app>/values-strategy.yaml`), Rollout 상태는 Argo CD 조회 계정으로 읽고, 진행·전환·중단만 Argo CD 액션 계정(`telos.portal.delivery.gitops-cd-action.*`, Keycloak 서비스 계정 `telos-portal-cd-action`)으로 resource action 을 부른다. 액션은 트래픽만 옮기고 원하는 상태(이미지)는 Git 이다. 배포 기록 상태 기계는 바꾸지 않는다(PD-D6): 카나리 정지(Argo CD health `Suspended`)는 `GITOPS_APPLIED`, 중단(`Degraded`)은 `DEGRADED` 로 떨어진다.
+
+### Rollout 상태
+
+`GET /api/teams/{team}/apps/{app}/environments/{environment}/rollout`
+
+- 인가: `deploy:Read`, TRN `app(environment, team, app)` (롤백과 같다).
+- 동작(`GetRolloutUseCase`): 범위의 Argo CD Application 의 `status.resources` 에서 `argoproj.io/Rollout`(이름 = 앱)을 찾아 리소스 API(`GET /api/v1/applications/{name}/resource`)로 live 객체를 읽는다. 없으면 `strategy: ROLLING`. 카나리는 Gateway API 플러그인 설정의 HTTPRoute 를, 블루그린은 `<app>-preview` HTTPRoute 를, 진행 중이면 안정 ReplicaSet(`<rollout>-<status.stableRS>`)을 더 읽는다. 전략 전환 진행은 기본 브랜치의 `values-strategy.yaml` 에서 읽는다.
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `strategy` | string | 아니오 | `ROLLING`, `BLUE_GREEN`, `CANARY` |
+| `detached` | boolean | 아니오 | 점진 → 롤링 1단계(Service·라우트를 놓은 Rollout) |
+| `phase` | string | 예 | `HEALTHY`, `PROGRESSING`, `PAUSED`, `DEGRADED`, `UNKNOWN`. Rollout 이 없으면 null |
+| `aborted` | boolean | 아니오 | Rollout `status.abort` |
+| `currentStep`, `totalSteps` | number | 예 | 카나리 단계(0부터)와 전체 단계 수 |
+| `canaryWeight` | number | 예 | Rollout `status.canary.weights.canary.weight` |
+| `routeCanaryWeight` | number | 예 | HTTPRoute 의 `<app>-canary` backendRef weight |
+| `trafficMismatch` | boolean | 아니오 | 카나리이고 두 weight 가 다르다(ADR 0035 실측 함정 1·2) |
+| `activeRevision`, `previewRevision` | string | 예 | 블루그린 active·preview Pod 템플릿 해시 |
+| `previewUrl` | string | 예 | 블루그린 미리보기 주소 `https://<미리보기 HTTPRoute 첫 호스트>` |
+| `stableImage`, `canaryImage` | string | 예 | 이미지 참조(digest 포함). 진행 중이 아니면 `canaryImage` 는 null |
+| `pausedSince` | string(ISO-8601) | 예 | `status.pauseConditions[].startTime` 의 가장 이른 값 |
+| `strategySwitch` | object | 예 | 점진 → 롤링 전환 중일 때만. `stage`(`SWITCHING_TO_ROLLING`, `STRATEGY_SWITCH_STALLED`), `requestedAt` |
+
+```json
+{
+  "strategy": "CANARY", "detached": false, "phase": "PAUSED", "aborted": false,
+  "currentStep": 1, "totalSteps": 5, "canaryWeight": 20, "routeCanaryWeight": 20, "trafficMismatch": false,
+  "activeRevision": null, "previewRevision": null, "previewUrl": null,
+  "stableImage": "harbor.example/team-sample/web@sha256:<...>", "canaryImage": "harbor.example/team-sample/web@sha256:<...>",
+  "pausedSince": "2026-11-30T01:02:03Z", "strategySwitch": null
+}
+```
+
+- 오류: 400 `INVALID_IDENTIFIER`, 404 `ENVIRONMENT_NOT_FOUND`·`APP_NOT_FOUND`, 502 `TOOL_API_FAILED`(`gitops-cd`, `source-control`), 503 `TOOLS_DISABLED`.
+- 배포 기록 하나(`GET .../deliveries/{commitSha}`)의 `rollout` 필드는 같은 모양이다(`strategySwitch` 는 늘 null). 그 기록이 환경의 최신 기록이고 `GITOPS_APPLIED` 일 때만 채우고, 조회가 실패하면 null 이다(기록은 DB 만으로 답한다). 목록의 `rollout` 은 늘 null 이다.
+
+### 진행·전환·중단
+
+`POST /api/teams/{team}/apps/{app}/environments/{environment}/rollout/actions`
+
+- 인가: `ADVANCE`·`PROMOTE_FULL` 은 `deploy:Advance`, `ABORT` 는 `deploy:Abort`. TRN 은 롤백과 같다. 시험 정책 기준 developer 는 진행 Alpha·Beta, 중단 모든 대상 환경, release-manager 는 모든 환경이다(정책 원본은 telos-gitops `iam/`).
+- 요청: `{ "action": "ADVANCE" | "PROMOTE_FULL" | "ABORT" }`
+- 동작(`RolloutActionUseCase`): 액션 계정이 없으면 503. 상태를 다시 읽어 허용 여부를 본다.
+
+| action | Argo CD 액션 | 허용 상태 |
+|---|---|---|
+| `ADVANCE` | `resume` | 카나리 `PAUSED` |
+| `PROMOTE_FULL` | `promote-full` | 카나리 `PAUSED`·`PROGRESSING`, 블루그린 `PAUSED` |
+| `ABORT` | `abort` | 블루그린·카나리 `PAUSED`·`PROGRESSING` |
+
+  Rollout 이름·네임스페이스·버전은 조회 결과에서만 얻어 `POST /api/v1/applications/{name}/resource/actions?namespace=&resourceName=&version=&kind=Rollout&group=argoproj.io`(본문 `"resume"` 같은 JSON 문자열)로 보낸다. 감사는 인가 판정 기록(`AccessGuard`)과 실행 로그(`Rollout 액션 실행 scope= action= before= after= requestedBy= requestId=`)다.
+- 응답 200:
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `action` | string | 아니오 | 요청한 동작 |
+| `phaseBefore`, `phaseAfter` | string | 예 | 실행 전·직후 상태. 직후 값은 아직 반영 전일 수 있다 |
+| `rollbackSuggested` | boolean | 아니오 | `ABORT` 면 true. Git 은 그대로라 화면은 롤백 API 로 Git 을 맞추게 안내한다(자동 revert 하지 않는다, PD-D8) |
+| `rollbackTargetCommitSha` | string | 예 | 롤백 대상(`RollbackPlanner`). 없으면 null |
+
+- `RollbackPlanner` 규칙 추가: 지금 배포보다 나중에 관찰된 `GITOPS_APPLIED`·`DEGRADED` 기록이 있으면(Git 이 앞선 커밋을 가리킴, 정지·중단 직후) 지금 배포도 롤백 후보이고 지정이 없을 때의 대상이다. 그 롤백이 다시 동기화되면 규칙이 끝난다.
+- 오류: 400 `ROLLOUT_REQUEST_INVALID`(모르는 action), 403 `ACCESS_DENIED`, 404 `APP_NOT_FOUND`, 409 `ROLLOUT_STATE_CONFLICT`(지금 상태에서 할 수 없음, Rollout 없음, 액션이 403·404 로 거부됨), 502 `TOOL_API_FAILED`, 503 `TOOLS_DISABLED`(도구 연결이나 액션 계정이 없음).
+
+### 배포 전략 변경
+
+`PUT /api/teams/{team}/apps/{app}/strategy`
+
+- 인가: `app:Configure`, TRN `app(<앱의 CI 자동 배포 환경>, team, app)`. 환경은 Application 라벨 `telos.io/deploy-env`(`DeployEnvPolicy`)이고, 앱이 없으면 설정 `ci-environment` 로 판정한 뒤 404 를 준다(다른 팀은 `NOT_FOUND`).
+- 요청:
+
+| 필드 | 타입 | 필수 | 규칙 |
+|---|---|---|---|
+| `strategy` | string | 예 | `ROLLING`, `BLUE_GREEN`, `CANARY` |
+| `preset` | string | 아니오 | 카나리 단계 `STANDARD`(기본, 20% → 정지 → 50% → 정지 → 100%), `FAST`(50% → 정지 → 100%) |
+| `manualGate` | boolean | 아니오 | 기본 true. 정지마다 포털 진행을 기다린다 |
+
+- 동작(`ChangeDeliveryStrategyUseCase`): `apps/<app>/values-strategy.yaml` 을 통째로 쓴다(사람 파일 `values.yaml` 은 건드리지 않는다). 파일은 앱 공통이라 모든 환경에 걸린다.
+  - 블루그린·카나리는 `values.yaml` 의 `workload.type` 이 `service`(없으면 차트 기본 service)일 때만.
+  - 블루그린·카나리와 점진 → 롤링 1단계(detach)는 `app.yaml` 의 `chart.version` 이 0.5.0 이상(semver 숫자 비교, 0.10.0 > 0.5.0)일 때만. 버전이 없거나 semver 가 아니면 거부한다. `RollingUpdate` 를 바로 쓰는 요청은 검사하지 않는다.
+  - 어느 환경이든 Rollout 이 `PAUSED`·`PROGRESSING` 이면 거부한다.
+  - 점진 → 롤링은 1단계만 쓴다: `workload.strategy: <지금 점진 전략>`, `workload.progressive.detach: true`, 주석 `# telos-portal detach-requested-at: <시각>`. 2단계(`RollingUpdate`)는 배포 주기 조회 스케줄러(`ContinueStrategySwitchUseCase`)가 모든 환경이 1단계 리비전으로 Synced·Healthy 이고 앱 Service selector 에 `rollouts-pod-template-hash` 가 없을 때 쓴다. 10분 넘게 못 가면 로그 `code=STRATEGY_SWITCH_STALLED` 와 Rollout 상태의 `strategySwitch.stage` 로 남긴다.
+  - 모든 환경이 CI 자동 배포 환경이면 기본 브랜치에 커밋, 아니면 브랜치 `telos/strategy/<app>-<strategy>-<requestId 7자>` 로 PR(2단계는 `telos/strategy/<app>-rolling`). 같은 값이면 쓰지 않는다(`UNCHANGED`).
+  - 블루그린이면 환경마다 앱 네임스페이스 `app-<tenant>-<app>` 의 ResourceQuota 여유(hard - used)를 본다. 필요량은 지금 레플리카 × Pod 당 requests·limits(cpu·memory, 컨테이너 합), pods 는 레플리카 수다. 쿼터 hard 에 있는 키(`pods`, `requests.cpu`, `requests.memory`, `limits.cpu`, `limits.memory`, `cpu`, `memory`)만 계산한다. 부족하거나 확인하지 못하면 경고만 주고 진행한다(PD-D7). 조회는 런타임 조회 SA(조립 모듈 `bridge/RuntimeQuotaAdapter`)로 하고, 런타임 조회가 꺼졌거나 권한이 없으면(403) `UNVERIFIED` 다.
+- 응답: 202, `Location: .../environments/{자동 배포 환경}/rollout`
+
+| 필드 | 타입 | null 가능 | 설명 |
+|---|---|---|---|
+| `strategy` | string | 아니오 | 요청한 전략 |
+| `twoStep` | boolean | 아니오 | 점진 → 롤링 1단계를 썼다 |
+| `mode` | string | 아니오 | `COMMIT`, `PULL_REQUEST`, `UNCHANGED` |
+| `gitopsCommit`, `pullRequestUrl` | string | 예 | 커밋 SHA 또는 PR 주소 |
+| `warnings[]` | array | 아니오 | 블루그린 쿼터 경고. `environment`, `kind`(`INSUFFICIENT`, `UNVERIFIED`), `resource`, `required`, `available`, `reason` |
+
+```json
+{
+  "strategy": "BLUE_GREEN", "twoStep": false, "mode": "COMMIT",
+  "gitopsCommit": "b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8", "pullRequestUrl": null,
+  "warnings": [{ "environment": "alpha-kr1", "kind": "INSUFFICIENT", "resource": "pods", "required": "2", "available": "1", "reason": null }]
+}
+```
+
+- 오류: 400 `ROLLOUT_REQUEST_INVALID`·`INVALID_IDENTIFIER`, 403 `ACCESS_DENIED`, 404 `APP_NOT_FOUND`·`ENVIRONMENT_NOT_FOUND`, 409 `ROLLOUT_IN_PROGRESS`, 422 `STRATEGY_NOT_SUPPORTED`·`CHART_VERSION_UNSUPPORTED`(detail 에 현재 버전과 필요 버전), 502 `TOOL_API_FAILED`(`app.yaml` 읽기 실패 포함, `source-control`), 503 `TOOLS_DISABLED`.
+
+```mermaid
+sequenceDiagram
+    participant B as "Browser(FE)"
+    participant A as "portal-api"
+    participant AC as "Argo CD (조회 계정)"
+    participant AX as "Argo CD (액션 계정)"
+    participant GH as "GitHub (테넌트 GitOps 저장소)"
+    participant S as "DeliveryPollScheduler"
+
+    B->>A: PUT .../strategy (CANARY)
+    A->>AC: Application·Rollout 조회 (진행 중이면 409)
+    A->>GH: values-strategy.yaml 커밋 또는 PR
+    A-->>B: 202
+    B->>A: GET .../rollout
+    A->>AC: Rollout, HTTPRoute, ReplicaSet live
+    A-->>B: phase PAUSED, canaryWeight 20
+    B->>A: POST .../rollout/actions (ADVANCE)
+    A->>AC: 상태 다시 읽기
+    A->>AX: resource action resume
+    A-->>B: 200
+    B->>A: PUT .../strategy (ROLLING)
+    A->>GH: 1단계 detach: true
+    S->>AC: 1단계 리비전 Synced·Healthy, Service 해시 없음
+    S->>GH: 2단계 RollingUpdate
+```
+
 ## 저장소 연결
 
 팀 GitOps 저장소에 `apps/<app>/` 를 만드는 PR 을 연다(`ConnectAppUseCase`). 팀 GitOps 저장소와 배포할 수 있는 환경은 Argo CD 의 테넌트 AppProject 에서 읽는다(포털은 플랫폼 카탈로그를 읽지 않는다). 상태는 저장하지 않고 PR, 앱 정의, Argo CD Application, Jenkins Job 을 그때 읽는다. 병합 뒤 CI Job, 소스 저장소 키, 앱 네임스페이스는 프로비저너 앱 대조가 만든다. 연결 요청과 상태 조회는 프로비저너 대조 드라이런(`TenantReconcilePreviewOutPort` bridge)을 부르지 않는다. 그 bridge 는 팀 등록 상태의 `RECONCILE` 단계만 쓴다.
@@ -1143,6 +1279,16 @@ flowchart LR
 - `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/rollback/restIn/RollbackController.kt`
 - `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/rollback/restIn/RollbackRequest.kt`
 - `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/rollback/restIn/RollbackResponse.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/rollout/restIn/RolloutController.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/rollout/restIn/RolloutActionRequest.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/rollout/restIn/RolloutResponses.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/strategy/restIn/StrategyController.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/strategy/restIn/StrategyRequest.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/strategy/restIn/StrategyResponses.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/domain/model/Rollout.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/domain/model/BlueGreenQuota.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/domain/model/ChartVersion.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/application/service/support/RollbackPlanner.kt`
 - `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/connect/restIn/ConnectController.kt`
 - `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/connect/restIn/ConnectRequest.kt`
 - `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/connect/restIn/ConnectResponses.kt`
@@ -1155,3 +1301,4 @@ flowchart LR
 - `delivery/src/main/kotlin/io/telos/portal/delivery/domain/model/DeliveryRecord.kt`
 - `delivery/src/main/kotlin/io/telos/portal/delivery/application/service/support/DeliveryReconciler.kt`
 - `portal-app/src/main/kotlin/io/telos/portal/bridge/ProvisionerReconcilePreviewAdapter.kt`
+- `portal-app/src/main/kotlin/io/telos/portal/bridge/RuntimeQuotaAdapter.kt`
