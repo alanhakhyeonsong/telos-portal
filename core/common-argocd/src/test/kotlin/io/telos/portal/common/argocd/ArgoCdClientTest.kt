@@ -208,6 +208,27 @@ class ArgoCdClientTest {
     }
 
     @Test
+    fun `아직 만들지 않은 리소스(400 not found as part of application)는 없음으로 보고, 그 밖의 400 은 실패다`() {
+        // 2026-11-30 실측: 롤링 → 블루그린 커밋 직후 Rollout 이 원하는 상태에만 있을 때 Argo CD 응답
+        val notPart =
+            """{"error":"Rollout argoproj.io sample-app not found as part of application team-sample-sample-app-alpha-kr1",""" +
+                """"code":3,"message":"Rollout argoproj.io sample-app not found as part of application team-sample-sample-app-alpha-kr1"}"""
+        server.stubFor(
+            get(urlPathEqualTo("/api/v1/applications/pending/resource")).willReturn(aResponse().withStatus(400).withBody(notPart)),
+        )
+        server.stubFor(
+            post(urlPathEqualTo("/api/v1/applications/pending/resource/actions")).willReturn(aResponse().withStatus(400).withBody(notPart)),
+        )
+        server.stubFor(
+            get(urlPathEqualTo("/api/v1/applications/bad/resource"))
+                .willReturn(aResponse().withStatus(400).withBody("""{"error":"invalid group","code":3}""")),
+        )
+        client.resource("pending", rollout).shouldBeNull()
+        client.runResourceAction("pending", rollout, "resume").shouldBeFalse()
+        shouldThrow<ToolApiException> { client.resource("bad", rollout) }.status shouldBe 400
+    }
+
+    @Test
     fun `refresh 는 refresh 쿼리로 Application 을 읽고, 권한 밖(403)과 없음(404)은 false 다`() {
         server.stubFor(get(urlPathEqualTo("/api/v1/applications/team-sample-web-alpha")).willReturn(aResponse().withBody(ONE)))
         server.stubFor(get(urlPathEqualTo("/api/v1/applications/denied")).willReturn(aResponse().withStatus(403)))
