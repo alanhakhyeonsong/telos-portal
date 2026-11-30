@@ -25,6 +25,11 @@ data class RolloutResponse(
     /** HTTPRoute 의 카나리 weight. canaryWeight 와 다르면 trafficMismatch */
     val routeCanaryWeight: Int?,
     val trafficMismatch: Boolean,
+    /**
+     * 카나리인데 HTTPRoute 에 canary backendRef 가 없다. Git 의 라우트 변경이 동기화에서 빠져 Rollout 이 비율을 바꾸지 못하고 멈췄다
+     * (2026-11-30 실측). 동기화를 끝내고 다시 시작해야 풀린다
+     */
+    val routeNotReady: Boolean,
     /** 블루그린 active·preview Pod 템플릿 해시 */
     val activeRevision: String?,
     val previewRevision: String?,
@@ -50,6 +55,7 @@ data class RolloutResponse(
             canaryWeight = v.canaryWeight,
             routeCanaryWeight = v.routeCanaryWeight,
             trafficMismatch = v.trafficMismatch,
+            routeNotReady = v.routeNotReady,
             activeRevision = v.activeRevision,
             previewRevision = v.previewRevision,
             previewUrl = v.previewUrl,

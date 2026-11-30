@@ -34,6 +34,20 @@ class ArgoCdClient(
     }
 
     /**
+     * Application 을 다시 비교하게 한다(GET ?refresh=hard|normal). hard 는 매니페스트 캐시를 버리고 소스를 다시 렌더링한다.
+     * Argo CD 서버는 applications get 권한으로 refresh 를 받는다(조회 계정으로 충분하다). 요청했으면 true, 없거나 권한 밖이면 false (application 과 같은 관례).
+     * 점진 배포 전략 커밋 뒤 오래된 매니페스트·diff 캐시로 HTTPRoute 를 건너뛴 동기화를 막는다 (ADR 0035, 2026-11-30 실측)
+     */
+    fun refresh(
+        name: String,
+        hard: Boolean,
+    ): Boolean {
+        val mode = if (hard) "hard" else "normal"
+        val r = http.send("GET", "/api/v1/applications/${JsonHttp.encode(name)}?refresh=$mode", accept = setOf(FORBIDDEN, NOT_FOUND))
+        return r.status != FORBIDDEN && r.status != NOT_FOUND
+    }
+
+    /**
      * AppProject 하나(조회 역할 projects get). 없거나 권한 밖이면 null.
      * 응답 모양은 AppProject 리소스(spec.sourceRepos, spec.destinations[].name) 그대로다
      */

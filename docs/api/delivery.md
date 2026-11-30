@@ -706,6 +706,7 @@ sequenceDiagram
 | `canaryWeight` | number | 예 | Rollout `status.canary.weights.canary.weight` |
 | `routeCanaryWeight` | number | 예 | HTTPRoute 의 `<app>-canary` backendRef weight |
 | `trafficMismatch` | boolean | 아니오 | 카나리이고 두 weight 가 다르다(ADR 0035 실측 함정 1·2) |
+| `routeNotReady` | boolean | 아니오 | 카나리(detach 아님)이고 트래픽 라우팅 HTTPRoute(live)를 읽었는데 `<app>-canary` backendRef 가 없다. 전략 커밋 뒤 Argo CD 가 오래된 diff 로 Rollout·canary Service 만 적용하고 HTTPRoute 를 건너뛰면 Rollout 이 `TrafficRoutingError` 로 Healthy 가 되지 못하고 동기화 작업이 끝나지 않는다(2026-11-30 nhncloud alpha 실측). 운영자가 동기화 작업을 끝내고 다시 동기화해야 풀린다. 라우트를 읽지 못했으면 false |
 | `activeRevision`, `previewRevision` | string | 예 | 블루그린 active·preview Pod 템플릿 해시 |
 | `previewUrl` | string | 예 | 블루그린 미리보기 주소 `https://<미리보기 HTTPRoute 첫 호스트>` |
 | `stableImage`, `canaryImage` | string | 예 | 이미지 참조(digest 포함). 진행 중이 아니면 `canaryImage` 는 null |
@@ -715,7 +716,7 @@ sequenceDiagram
 ```json
 {
   "strategy": "CANARY", "detached": false, "phase": "PAUSED", "aborted": false,
-  "currentStep": 1, "totalSteps": 5, "canaryWeight": 20, "routeCanaryWeight": 20, "trafficMismatch": false,
+  "currentStep": 1, "totalSteps": 5, "canaryWeight": 20, "routeCanaryWeight": 20, "trafficMismatch": false, "routeNotReady": false,
   "activeRevision": null, "previewRevision": null, "previewUrl": null,
   "stableImage": "harbor.example/team-sample/web@sha256:<...>", "canaryImage": "harbor.example/team-sample/web@sha256:<...>",
   "pausedSince": "2026-11-30T01:02:03Z", "strategySwitch": null
@@ -771,6 +772,7 @@ sequenceDiagram
   - 어느 환경이든 Rollout 이 `PAUSED`·`PROGRESSING` 이면 거부한다.
   - 점진 → 롤링은 1단계만 쓴다: `workload.strategy: <지금 점진 전략>`, `workload.progressive.detach: true`, 주석 `# telos-portal detach-requested-at: <시각>`. 2단계(`RollingUpdate`)는 배포 주기 조회 스케줄러(`ContinueStrategySwitchUseCase`)가 모든 환경이 1단계 리비전으로 Synced·Healthy 이고 앱 Service selector 에 `rollouts-pod-template-hash` 가 없을 때 쓴다. 10분 넘게 못 가면 로그 `code=STRATEGY_SWITCH_STALLED` 와 Rollout 상태의 `strategySwitch.stage` 로 남긴다.
   - 모든 환경이 CI 자동 배포 환경이면 기본 브랜치에 커밋, 아니면 브랜치 `telos/strategy/<app>-<strategy>-<requestId 7자>` 로 PR(2단계는 `telos/strategy/<app>-rolling`). 같은 값이면 쓰지 않는다(`UNCHANGED`).
+  - 커밋했으면(전략 변경과 2단계 모두) 환경마다 Argo CD Application 을 hard refresh 한다: 라벨 선택자로 이름을 찾아 조회 계정으로 `GET /api/v1/applications/{name}?refresh=hard`(applications get 권한으로 충분하다, `AppRefreshOutPort`). 오래된 매니페스트·diff 캐시로 동기화가 HTTPRoute 를 건너뛰는 일을 막는다(2026-11-30 실측, `routeNotReady`). 최선 노력이라 실패는 경고 로그(`hard refresh 실패 scope=... summary=...`)만 남기고 응답은 그대로다. PR 은 병합 전이라 부르지 않는다.
   - 블루그린이면 환경마다 앱 네임스페이스 `app-<tenant>-<app>` 의 ResourceQuota 여유(hard - used)를 본다. 필요량은 지금 레플리카 × Pod 당 requests·limits(cpu·memory, 컨테이너 합), pods 는 레플리카 수다. 쿼터 hard 에 있는 키(`pods`, `requests.cpu`, `requests.memory`, `limits.cpu`, `limits.memory`, `cpu`, `memory`)만 계산한다. 부족하거나 확인하지 못하면 경고만 주고 진행한다(PD-D7). 조회는 런타임 조회 SA(조립 모듈 `bridge/RuntimeQuotaAdapter`)로 하고, 런타임 조회가 꺼졌거나 권한이 없으면(403) `UNVERIFIED` 다.
 - 응답: 202, `Location: .../environments/{자동 배포 환경}/rollout`
 
@@ -804,6 +806,7 @@ sequenceDiagram
     B->>A: PUT .../strategy (CANARY)
     A->>AC: Application·Rollout 조회 (진행 중이면 409)
     A->>GH: values-strategy.yaml 커밋 또는 PR
+    A->>AC: 커밋이면 GET Application ?refresh=hard (최선 노력)
     A-->>B: 202
     B->>A: GET .../rollout
     A->>AC: Rollout, HTTPRoute, ReplicaSet live
@@ -816,6 +819,7 @@ sequenceDiagram
     A->>GH: 1단계 detach: true
     S->>AC: 1단계 리비전 Synced·Healthy, Service 해시 없음
     S->>GH: 2단계 RollingUpdate
+    S->>AC: 커밋이면 GET Application ?refresh=hard (최선 노력)
 ```
 
 ## 저장소 연결

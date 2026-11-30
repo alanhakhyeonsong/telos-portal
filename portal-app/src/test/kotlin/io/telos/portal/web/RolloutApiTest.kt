@@ -89,6 +89,7 @@ class RolloutApiTest {
                             "img@sha256:old",
                             "img@sha256:new",
                             Instant.parse("2026-11-30T01:00:00Z"),
+                            true,
                         ),
                         StrategySwitch(StrategySwitchStage.STRATEGY_SWITCH_STALLED, Instant.parse("2026-11-30T00:00:00Z")),
                     )
@@ -155,6 +156,7 @@ class RolloutApiTest {
             jsonPath("$.strategy") { value("CANARY") }
             jsonPath("$.phase") { value("PAUSED") }
             jsonPath("$.trafficMismatch") { value(true) }
+            jsonPath("$.routeNotReady") { value(false) }
             jsonPath("$.strategySwitch.stage") { value("STRATEGY_SWITCH_STALLED") }
         }
         mvc.get(path("alpha", team = "team-b")) { with(user("viewer-a", "tenant-team-a")) }.andExpect {

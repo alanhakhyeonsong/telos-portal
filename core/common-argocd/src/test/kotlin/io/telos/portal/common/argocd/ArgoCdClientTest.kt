@@ -4,6 +4,7 @@ import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import com.github.tomakehurst.wiremock.client.WireMock.equalTo
 import com.github.tomakehurst.wiremock.client.WireMock.get
+import com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.post
 import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
@@ -13,6 +14,7 @@ import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import io.telos.portal.common.http.ToolApiException
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -203,6 +205,32 @@ class ArgoCdClientTest {
         )
         client.runResourceAction("denied", rollout, "resume").shouldBeFalse()
         client.runResourceAction("gone", rollout, "abort").shouldBeFalse()
+    }
+
+    @Test
+    fun `refresh 는 refresh 쿼리로 Application 을 읽고, 권한 밖(403)과 없음(404)은 false 다`() {
+        server.stubFor(get(urlPathEqualTo("/api/v1/applications/team-sample-web-alpha")).willReturn(aResponse().withBody(ONE)))
+        server.stubFor(get(urlPathEqualTo("/api/v1/applications/denied")).willReturn(aResponse().withStatus(403)))
+        server.stubFor(get(urlPathEqualTo("/api/v1/applications/gone")).willReturn(aResponse().withStatus(404)))
+        client.refresh("team-sample-web-alpha", hard = true).shouldBeTrue()
+        server.verify(
+            getRequestedFor(urlPathEqualTo("/api/v1/applications/team-sample-web-alpha"))
+                .withHeader("Authorization", equalTo("Bearer tok"))
+                .withQueryParam("refresh", equalTo("hard")),
+        )
+        client.refresh("team-sample-web-alpha", hard = false).shouldBeTrue()
+        server.verify(
+            getRequestedFor(urlPathEqualTo("/api/v1/applications/team-sample-web-alpha"))
+                .withQueryParam("refresh", equalTo("normal")),
+        )
+        client.refresh("denied", hard = true).shouldBeFalse()
+        client.refresh("gone", hard = true).shouldBeFalse()
+    }
+
+    @Test
+    fun `refresh 가 403·404 밖으로 실패하면 ToolApiException 이다`() {
+        server.stubFor(get(urlPathEqualTo("/api/v1/applications/broken")).willReturn(aResponse().withStatus(500)))
+        shouldThrow<ToolApiException> { client.refresh("broken", hard = true) }
     }
 
     @Test

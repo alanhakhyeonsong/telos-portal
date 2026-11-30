@@ -9,6 +9,7 @@ import {
   rolloutInProgress,
   rolloutPhaseView,
   rolloutPollInterval,
+  routeNotReadyMessage,
   strategySwitchView,
   shortImage,
   strategyTo,
@@ -27,6 +28,7 @@ const rollout = (over: Partial<Rollout>): Rollout => ({
   canaryWeight: 20,
   routeCanaryWeight: 20,
   trafficMismatch: false,
+  routeNotReady: false,
   activeRevision: null,
   previewRevision: null,
   previewUrl: null,
@@ -170,6 +172,18 @@ describe('비율 불일치 경고 (trafficMismatch, 실측 함정 1·2)', () => 
   it('경계: 라우트 비율을 읽지 못했거나 범위 밖이면 알 수 없음·잘린 값으로 보인다', () => {
     expect(trafficMismatchMessage(rollout({ canaryWeight: 20, routeCanaryWeight: null, trafficMismatch: true }))).toContain('실제 라우트 비율(알 수 없음)')
     expect(trafficMismatchMessage(rollout({ canaryWeight: null, routeCanaryWeight: 150, trafficMismatch: true }))).toContain('포털이 읽은 비율(0%)과 실제 라우트 비율(100%)')
+  })
+})
+
+describe('라우트 미반영 멈춤 경고 (routeNotReady, 2026-11-30 실측)', () => {
+  it('BE 가 멈춤이라고 하면 동기화 재시작을 안내한다', () => {
+    const text = routeNotReadyMessage(rollout({ phase: 'PROGRESSING', canaryWeight: 0, routeCanaryWeight: null, routeNotReady: true }))
+    expect(text).toContain('Git 의 라우트 변경이 아직 반영되지 않아 배포가 멈춰 있어요')
+    expect(text).toContain('동기화 재시작을 요청하세요')
+  })
+
+  it('멈춤이 아니면 라우트 비율이 없어도 경고하지 않는다(판정은 BE 가 한다)', () => {
+    expect(routeNotReadyMessage(rollout({ routeCanaryWeight: null }))).toBeNull()
   })
 })
 

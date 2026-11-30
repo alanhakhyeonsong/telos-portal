@@ -58,11 +58,13 @@ class ChangeDeliveryStrategyUseCaseTest :
             val sync = RolloutFakes.Sync(states)
             val rollouts = RolloutFakes.Rollouts()
             val definitions = RolloutFakes.Definitions()
+            val refresher = RolloutFakes.Refresher()
             val use =
                 ChangeDeliveryStrategyUseCase(
                     sync,
                     rollouts,
                     definitions,
+                    refresher,
                     DeployEnvPolicy(PollSettings(EnvironmentId("alpha"))),
                     PollSettings(EnvironmentId("alpha")),
                     quotas,
@@ -94,6 +96,18 @@ class ChangeDeliveryStrategyUseCaseTest :
                     message shouldContain "trace-abcdef123"
                     // 사용자 이름의 줄바꿈은 지운다
                     message shouldContain "dev_x"
+                }
+                Then("커밋 뒤 그 환경 Application 을 hard refresh 한다(오래된 매니페스트 캐시로 HTTPRoute 를 건너뛰지 않게)") {
+                    f.refresher.refreshed shouldBe listOf(ALPHA)
+                }
+            }
+            When("커밋 뒤 hard refresh 가 실패하면") {
+                val f = Fixture(listOf(state(ALPHA)))
+                f.refresher.failure = 502
+                val r = f.use.change(command(DeliveryStrategy.CANARY))
+                Then("요청은 실패하지 않고 커밋 결과를 준다(최선 노력)") {
+                    r.mode shouldBe StrategyChangeMode.COMMIT
+                    f.definitions.commits.size shouldBe 1
                 }
             }
             When("블루그린으로 바꾸면") {
@@ -206,6 +220,9 @@ class ChangeDeliveryStrategyUseCaseTest :
                     val (branch, files, _) = f.definitions.proposed.single()
                     branch shouldBe "telos/strategy/web-canary-trace-a"
                     files.keys shouldBe setOf("apps/web/values-strategy.yaml")
+                }
+                Then("PR 은 병합 전이라 refresh 하지 않는다") {
+                    f.refresher.refreshed.shouldBeEmpty()
                 }
             }
         }

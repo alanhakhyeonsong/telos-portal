@@ -168,3 +168,12 @@ export function trafficMismatchMessage(r: Rollout): string | null {
   const route = r.routeCanaryWeight === null ? '알 수 없음' : `${weightPercent(r.routeCanaryWeight)}%`
   return `포털이 읽은 비율(${weightPercent(r.canaryWeight)}%)과 실제 라우트 비율(${route})이 달라요. 정지 중에 라우트 규칙을 바꾸면 Git 값으로 돌아갈 수 있어요. 운영자에게 Argo CD 동기화 설정을 확인해 달라고 하세요.`
 }
+
+/**
+ * 라우트 미반영 멈춤 경고 (2026-11-30 실측): 카나리인데 HTTPRoute 에 canary backendRef 가 없어 Rollout 이 비율을 바꾸지 못하고 멈췄다.
+ * Git 은 맞고 동기화가 라우트를 건너뛴 것이라 운영자가 동기화를 끝내고 다시 시작해야 풀린다. BE 판정(routeNotReady)을 그대로 따른다. 경고가 없으면 null
+ */
+export function routeNotReadyMessage(r: Rollout): string | null {
+  if (!r.routeNotReady) return null
+  return 'Git 의 라우트 변경이 아직 반영되지 않아 배포가 멈춰 있어요. 운영자에게 Argo CD 동기화 재시작을 요청하세요.'
+}

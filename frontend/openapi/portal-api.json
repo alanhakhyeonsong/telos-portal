@@ -2272,6 +2272,9 @@
           "trafficMismatch" : {
             "type" : "boolean"
           },
+          "routeNotReady" : {
+            "type" : "boolean"
+          },
           "activeRevision" : {
             "type" : [ "string", "null" ]
           },
