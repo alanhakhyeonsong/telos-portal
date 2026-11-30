@@ -72,6 +72,8 @@ telos:
       ci-branch: main
       ci-library-remotes:
         - git@github.com:alanhakhyeonsong/telos-platform.git
+      # 자격 증명은 /secrets 파일이다(파일 이름 = 속성 이름): gitops-cd.client-id·client-secret(조회 계정, KV platform/portal/gitops-cd/read),
+      # gitops-cd-action.client-id·client-secret(Rollout 액션 계정, KV platform/portal/gitops-cd/action, ADR 0035). 액션 계정이 없으면 액션 API 만 503
       poll:
         enabled: true
     # 팀 등록 (계획 portal-tenant-registration, ADR 0032). 포털 App 으로 플랫폼 카탈로그에 PR 만 연다. App slug 는 클러스터 프로필 파일에 둔다.

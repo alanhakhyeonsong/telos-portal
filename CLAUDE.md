@@ -5,7 +5,7 @@ Telos 포털 저장소다(BE·FE 모노레포, ADR 0018). 첫 도메인 모듈�
 ## 1. 바꾸기 전에 알아야 할 것
 
 - 설계 원본은 `telos-platform/docs/design.md` §3.11(포털), §3.13(인가), §3.14.1(프로비저너)과 ADR 0018·0022 다. 결정이 바뀌면 코드보다 설계서를 먼저 고친다.
-- 포털은 **배포 경로 밖**에 있다. 포털이 멈춰도 커밋 → 빌드 → GitOps → 동기화는 돌아야 한다. 포털 API 는 대상 클러스터에 쓰지 않는다. 쓰기는 Jenkins Job 실행, GitOps 커밋·PR 로만 한다.
+- 포털은 **배포 경로 밖**에 있다. 포털이 멈춰도 커밋 → 빌드 → GitOps → 동기화는 돌아야 한다. 포털 API 는 대상 클러스터에 쓰지 않는다. 쓰기는 Jenkins Job 실행, GitOps 커밋·PR 로만 한다. 예외는 하나다: 점진 배포 Rollout 액션(`resume`·`promote-full`·`abort`)을 Argo CD resource action 으로 부른다(ADR 0035). 조회 계정과 나뉜 액션 계정(`telos.portal.delivery.gitops-cd-action`, Keycloak `telos-portal-cd-action`, 테넌트 프로젝트의 Rollout 액션만)을 쓰고, 트래픽만 옮긴다. 원하는 상태(이미지·전략)는 여전히 Git 이고 되돌리기는 롤백(Git)이다.
 - 프로비저너만 예외로 도구 설정을 쓴다. 쓸 수 있는 범위는 머신 신원 권한과 ValidatingAdmissionPolicy `telos-provisioner-scope` 가 정한다. 새 오브젝트 종류를 쓰려면 `telos-platform` 의 `provisioner_kubernetes_identity` 역할과 `scripts/verify-provisioner-identity.sh` 를 같이 고친다.
 - BE 와 FE 는 **별도 이미지**로 배포한다(2026-11-23 결정).
 - **배포 경로** (5-5 P7, D4): 포털은 플랫폼 테넌트 `platform` 의 앱 `portal-api`·`portal-web` 이다. 사용자 앱과 같은 경로를 탄다.
@@ -161,16 +161,16 @@ io.telos.portal.<모듈>/
 
 | 상태 | 언제 | code |
 |---|---|---|
-| 400 | 입력 형식·범위가 틀렸다 | `INVALID_ALERT_PAYLOAD`(알림 웹훅 본문), `INVALID_RESOURCE`(authz 경로의 팀 형식 오류 포함), `INVALID_IDENTIFIER`, `INVALID_TIME_RANGE`·`INVALID_FILTER`(관측 조회), `INVALID_PAGE_REQUEST`(목록 limit·cursor), `CONNECT_REQUEST_INVALID`(저장소 연결 값), `VALIDATION_FAILED`(팀 등록 입력, 확장 필드 `errors: [{field, message}]`, `ApiProblems.withFieldErrors`), `BAD_REQUEST`(MVC 파라미터 형식) |
+| 400 | 입력 형식·범위가 틀렸다 | `INVALID_ALERT_PAYLOAD`(알림 웹훅 본문), `INVALID_RESOURCE`(authz 경로의 팀 형식 오류 포함), `INVALID_IDENTIFIER`, `INVALID_TIME_RANGE`·`INVALID_FILTER`(관측 조회), `INVALID_PAGE_REQUEST`(목록 limit·cursor), `CONNECT_REQUEST_INVALID`(저장소 연결 값), `VALIDATION_FAILED`(팀 등록 입력, 확장 필드 `errors: [{field, message}]`, `ApiProblems.withFieldErrors`), `ROLLOUT_REQUEST_INVALID`(점진 배포 action·strategy·preset 값), `BAD_REQUEST`(MVC 파라미터 형식) |
 | 401 | 로그인이 없거나 신원이 불완전하다 | `UNAUTHENTICATED`, `INVALID_IDENTITY` |
 | 403 | 자기 팀 리소스인데 권한이 없다, CSRF 가 틀렸다, 포털 API 밖 경로(로그인한 경우) | `ACCESS_DENIED`, `CSRF_INVALID` |
 | 404 | 없다, 또는 다른 팀 리소스다(존재를 알리지 않는다, design.md §3.13.5). 다른 팀은 없는 경로와 같은 `NOT_FOUND` 다 | `NOT_FOUND`, `DELIVERY_NOT_FOUND`, `BUILD_NOT_FOUND`, `APP_NOT_FOUND`, `POD_NOT_FOUND`, `ENVIRONMENT_NOT_FOUND`, `CONNECTION_NOT_FOUND`, `TENANT_NOT_FOUND`(팀 등록 상태, 프로비저너는 *), `PANEL_NOT_FOUND`, `TRACE_NOT_FOUND` |
 | 405·406·415 | 메서드·응답 형식·본문 형식 | HTTP 상태 이름 |
 | 413 | 기계 API 본문이 상한을 넘는다 | `PAYLOAD_TOO_LARGE`(알림 웹훅 256 KiB) |
-| 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `CONCURRENT_UPDATE`, `NO_ROLLBACK_TARGET`, `ROLLBACK_CONFLICT`, `APP_ALREADY_CONNECTED`, `CONNECT_IN_PROGRESS`, `GITOPS_REPOSITORY_MISSING`, `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`*, `RECONCILE_IN_PROGRESS`(다른 대조 적용이 진행 중. Lease 충돌이면 확장 필드 `holder`: `pod:<이름>`·`local:<사용자>`, 같은 실행 안의 겹침이면 없다), `NOT_DEPLOYED`(배포 전후 비교 대상이 아직 환경에 없음), `TENANT_EXISTS`, `REGISTRATION_IN_PROGRESS`(확장 필드 `pullRequestUrl`), `TENANT_ID_CONFLICT`(확장 필드 `conflictingTenant`), `TENANT_ID_RESERVED` |
-| 422 | 형식은 맞지만 원하는 상태 값이 규칙에 어긋난다 | `SOURCE_REPOSITORY_INVALID`* |
+| 409 | 지금 상태에서는 할 수 없다(선행 조건, 다른 작업과 충돌) | `CONCURRENT_UPDATE`, `NO_ROLLBACK_TARGET`, `ROLLBACK_CONFLICT`, `APP_ALREADY_CONNECTED`, `CONNECT_IN_PROGRESS`, `GITOPS_REPOSITORY_MISSING`, `APP_OWNER_MISMATCH`*, `*_NOT_READY`*, `SCM_APP_NOT_INSTALLED`*, `BRANCH_NOT_PROTECTED`*, `RECONCILE_IN_PROGRESS`(다른 대조 적용이 진행 중. Lease 충돌이면 확장 필드 `holder`: `pod:<이름>`·`local:<사용자>`, 같은 실행 안의 겹침이면 없다), `NOT_DEPLOYED`(배포 전후 비교 대상이 아직 환경에 없음), `TENANT_EXISTS`, `REGISTRATION_IN_PROGRESS`(확장 필드 `pullRequestUrl`), `TENANT_ID_CONFLICT`(확장 필드 `conflictingTenant`), `TENANT_ID_RESERVED`, `ROLLOUT_STATE_CONFLICT`(지금 Rollout 상태에서 할 수 없는 동작), `ROLLOUT_IN_PROGRESS`(Rollout 진행 중 전략 변경) |
+| 422 | 형식은 맞지만 원하는 상태 값이 규칙에 어긋난다 | `SOURCE_REPOSITORY_INVALID`*, `STRATEGY_NOT_SUPPORTED`(블루그린·카나리는 service 워크로드만), `CHART_VERSION_UNSUPPORTED`(점진 배포는 표준 앱 차트 0.5.0 이상) |
 | 500 | 우리 쪽 오류 | `INTERNAL_ERROR`, `INVALID_POLICY`, `CATALOG_INVALID` |
-| 503 | 기능이 꺼져 있거나 동시 처리 상한이다 | `TOOLS_DISABLED`(도구 연결이 꺼짐), `OBSERVE_DISABLED`(관측 조회가 꺼짐), `PROVISIONER_DISABLED`(이 실행에 프로비저너가 없음), `PROVISIONER_UNAVAILABLE`(원격 프로비저너·신원·적용 잠금에 닿지 않음), `TOOLS_BUSY`(로그 스트림 상한, 관측 백엔드 동시 호출 상한), `CATALOG_WRITE_UNAVAILABLE`(포털 App 이 플랫폼 카탈로그 저장소에 없음) |
+| 503 | 기능이 꺼져 있거나 동시 처리 상한이다 | `TOOLS_DISABLED`(도구 연결이 꺼짐, Rollout 액션 계정이 없음), `OBSERVE_DISABLED`(관측 조회가 꺼짐), `PROVISIONER_DISABLED`(이 실행에 프로비저너가 없음), `PROVISIONER_UNAVAILABLE`(원격 프로비저너·신원·적용 잠금에 닿지 않음), `TOOLS_BUSY`(로그 스트림 상한, 관측 백엔드 동시 호출 상한), `CATALOG_WRITE_UNAVAILABLE`(포털 App 이 플랫폼 카탈로그 저장소에 없음) |
 | 502 | 하위 도구 호출 실패. detail 은 역할 이름과 HTTP 상태뿐이다(`ci-engine 호출에 실패했습니다 (HTTP 503)`) | `TOOL_API_FAILED`, `SCM_API_FAILED`(팀 등록의 GitHub 호출, 만든 브랜치는 지운다) |
 
 \* 프로비저너 대조 단계 코드는 지금 관리 API 에서 problem+json 이 아니라 대조 보고서(422)의 `failure.code` 로 나간다. 표의 상태는 같은 코드를 요청 처리 중 바로 던질 때의 매핑이다. 팀 관리자 앱 대조 `POST /api/teams/{team}/apps/{app}/reconcile`(5-5 P5f)은 실패 단계 코드를 이 표대로 problem+json 으로 준다. 운영 대조 `POST /api/platform/.../reconcile`(5-5 P5g)은 관리 API 와 같이 대조 보고서(실패 있으면 422)를 준다.

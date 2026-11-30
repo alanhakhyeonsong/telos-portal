@@ -4,8 +4,13 @@ import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import com.github.tomakehurst.wiremock.client.WireMock.equalTo
 import com.github.tomakehurst.wiremock.client.WireMock.get
+import com.github.tomakehurst.wiremock.client.WireMock.post
+import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.booleans.shouldBeFalse
+import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterEach
@@ -136,5 +141,72 @@ class ArgoCdClientTest {
         server.resetAll()
         server.stubFor(get(urlPathEqualTo("/api/v1/projects")).willReturn(aResponse().withBody("""{"metadata":{},"items":null}""")))
         client.projects() shouldBe emptyList()
+    }
+
+    private val rollout = ArgoResourceRef("argoproj.io", "v1alpha1", "Rollout", "app-team-sample-web", "web")
+
+    @Test
+    fun `Application 의 관리 리소스 목록을 status resources 에서 읽는다 (코어 그룹은 빈 문자열)`() {
+        server.stubFor(
+            get(urlPathEqualTo("/api/v1/applications/a")).willReturn(
+                aResponse().withBody(
+                    """{"metadata":{"name":"a","labels":{}},"spec":{"source":{"repoURL":"x"}},
+                       "status":{"resources":[{"group":"argoproj.io","version":"v1alpha1","kind":"Rollout","namespace":"ns","name":"web"},
+                       {"version":"v1","kind":"Service","namespace":"ns","name":"web"},{"kind":"Broken"}]}}""",
+                ),
+            ),
+        )
+        client.application("a")!!.resources shouldBe
+            listOf(
+                ArgoResourceRef("argoproj.io", "v1alpha1", "Rollout", "ns", "web"),
+                ArgoResourceRef("", "v1", "Service", "ns", "web"),
+            )
+    }
+
+    @Test
+    fun `리소스 live manifest 는 JSON 문자열 manifest 를 읽어 주고, 403 과 404 는 null 이다`() {
+        server.stubFor(
+            get(urlPathEqualTo("/api/v1/applications/team-sample-web-alpha/resource"))
+                .withHeader("Authorization", equalTo("Bearer tok"))
+                .withQueryParam("namespace", equalTo("app-team-sample-web"))
+                .withQueryParam("resourceName", equalTo("web"))
+                .withQueryParam("version", equalTo("v1alpha1"))
+                .withQueryParam("kind", equalTo("Rollout"))
+                .withQueryParam("group", equalTo("argoproj.io"))
+                .willReturn(aResponse().withBody("""{"manifest":"{\"kind\":\"Rollout\",\"status\":{\"phase\":\"Paused\"}}"}""")),
+        )
+        server.stubFor(get(urlPathEqualTo("/api/v1/applications/denied/resource")).willReturn(aResponse().withStatus(403)))
+        server.stubFor(get(urlPathEqualTo("/api/v1/applications/gone/resource")).willReturn(aResponse().withStatus(404)))
+        client
+            .resource("team-sample-web-alpha", rollout)!!
+            .path("status")
+            .path("phase")
+            .asString() shouldBe "Paused"
+        client.resource("denied", rollout).shouldBeNull()
+        client.resource("gone", rollout).shouldBeNull()
+    }
+
+    @Test
+    fun `리소스 액션은 액션 이름 JSON 문자열을 보내고, 권한 밖(403)과 없음(404)은 false 다`() {
+        server.stubFor(
+            post(urlPathEqualTo("/api/v1/applications/team-sample-web-alpha/resource/actions")).willReturn(aResponse().withBody("{}")),
+        )
+        server.stubFor(post(urlPathEqualTo("/api/v1/applications/denied/resource/actions")).willReturn(aResponse().withStatus(403)))
+        server.stubFor(post(urlPathEqualTo("/api/v1/applications/gone/resource/actions")).willReturn(aResponse().withStatus(404)))
+        client.runResourceAction("team-sample-web-alpha", rollout, "promote-full").shouldBeTrue()
+        server.verify(
+            postRequestedFor(urlPathEqualTo("/api/v1/applications/team-sample-web-alpha/resource/actions"))
+                .withQueryParam("kind", equalTo("Rollout"))
+                .withQueryParam("resourceName", equalTo("web"))
+                .withQueryParam("namespace", equalTo("app-team-sample-web"))
+                .withRequestBody(equalTo("\"promote-full\"")),
+        )
+        client.runResourceAction("denied", rollout, "resume").shouldBeFalse()
+        client.runResourceAction("gone", rollout, "abort").shouldBeFalse()
+    }
+
+    @Test
+    fun `액션 이름이 허용 문자가 아니면 보내지 않는다`() {
+        shouldThrow<IllegalArgumentException> { client.runResourceAction("a", rollout, "resume\"; x") }
     }
 }

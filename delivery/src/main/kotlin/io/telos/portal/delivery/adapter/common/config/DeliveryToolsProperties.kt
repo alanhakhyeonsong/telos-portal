@@ -28,6 +28,11 @@ data class DeliveryToolsProperties(
     /** 빌드 실행·중단 전용 계정 (ADR 0017) */
     val ciEngineRun: ClientCredentials = ClientCredentials(),
     val gitopsCd: ClientCredentials = ClientCredentials(),
+    /**
+     * Argo CD Rollout 액션 전용 계정 telos-portal-cd-action (PD-D9, ADR 0035). 조회 계정에 쓰기를 섞지 않는다.
+     * 비어 있으면 기동은 하고 Rollout 액션 API 만 503 TOOLS_DISABLED 다. 값은 /secrets 파일(KV platform/portal/gitops-cd/action)
+     */
+    val gitopsCdAction: ClientCredentials = ClientCredentials(),
     val sourceControl: AppCredentials = AppCredentials(),
     val containerRegistry: RobotCredentials = RobotCredentials(),
 ) {

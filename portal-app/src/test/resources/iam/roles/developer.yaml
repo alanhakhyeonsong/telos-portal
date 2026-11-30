@@ -10,3 +10,13 @@ statements:
   - effect: Allow
     actions: ["deploy:Rollback"]
     resources: ["trn:telos:alpha:*:app/*", "trn:telos:beta:*:app/*"]
+  # 점진 배포 (ADR 0035, 계획서 권한 표): 전략 변경은 Alpha, 진행은 Alpha·Beta, 중단은 모든 대상 환경
+  - effect: Allow
+    actions: ["app:Configure"]
+    resources: ["trn:telos:alpha:*:app/*"]
+  - effect: Allow
+    actions: ["deploy:Advance"]
+    resources: ["trn:telos:alpha:*:app/*", "trn:telos:beta:*:app/*"]
+  - effect: Allow
+    actions: ["deploy:Abort"]
+    resources: ["trn:telos:alpha:*:app/*", "trn:telos:beta:*:app/*", "trn:telos:prod:*:app/*"]

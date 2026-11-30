@@ -39,6 +39,9 @@
 | GET | `{scope}/deliveries` | delivery | 200 |
 | GET | `{scope}/deliveries/{commitSha}` | delivery | 200 |
 | POST | `{scope}/rollback` | delivery | 202 |
+| GET | `{scope}/rollout` | delivery | 200 |
+| POST | `{scope}/rollout/actions` | delivery | 200 |
+| PUT | `/api/teams/{team}/apps/{app}/strategy` | delivery | 202 |
 | GET | `/api/platform/tenants` | delivery | 200 |
 | POST | `/api/platform/tenants` | delivery | [delivery](delivery.md) 참고 |
 | GET | `/api/platform/tenants/{tenant}/registration` | delivery | 200 |
@@ -183,6 +186,7 @@ data: {"reason":"COMPLETED","next":null}
 | 400 | `INVALID_ALERT_PAYLOAD` | observe | 알림 웹훅 본문 |
 | 400 | `CONNECT_REQUEST_INVALID` | delivery | 저장소 연결 값 |
 | 400 | `VALIDATION_FAILED` | delivery | 팀 등록 입력 (확장 필드 `errors`) |
+| 400 | `ROLLOUT_REQUEST_INVALID` | delivery | 점진 배포 요청 값(action, strategy, preset)이 허용 값이 아니다 |
 | 400 | `BAD_REQUEST` | 공통 | MVC 파라미터·본문 형식 |
 | 401 | `UNAUTHENTICATED` | 공통 | 로그인 없음, 기계 API 토큰이 없거나 틀림 |
 | 401 | `INVALID_IDENTITY` | authz | 그룹 클레임은 있는데 subject·사용자 이름이 빠졌다 |
@@ -199,17 +203,20 @@ data: {"reason":"COMPLETED","next":null}
 | 409 | `NO_ROLLBACK_TARGET`, `ROLLBACK_CONFLICT` | delivery | 되돌릴 대상이 없다, 다른 변경과 충돌 |
 | 409 | `APP_ALREADY_CONNECTED`, `CONNECT_IN_PROGRESS`, `GITOPS_REPOSITORY_MISSING` | delivery | 저장소 연결 선행 조건 |
 | 409 | `TENANT_EXISTS`, `REGISTRATION_IN_PROGRESS`, `TENANT_ID_CONFLICT`, `TENANT_ID_RESERVED` | delivery | 팀 등록 선행 조건 |
+| 409 | `ROLLOUT_STATE_CONFLICT`, `ROLLOUT_IN_PROGRESS` | delivery | 지금 Rollout 상태에서 그 동작을 할 수 없다, Rollout 이 진행 중이라 전략을 바꿀 수 없다 (ADR 0035) |
 | 409 | `NOT_DEPLOYED` | observe | 비교할 배포가 아직 환경에 닿지 않았다 |
 | 409 | `RECONCILE_IN_PROGRESS` | provisioner | 다른 대조 적용이 진행 중. Lease 충돌이면 확장 필드 `holder`(`pod:<이름>`, `local:<사용자>`)가 붙고, 같은 실행 안의 겹침이면 없다 |
 | 409 | `APP_OWNER_MISMATCH`, `BUILD_NAMESPACE_NOT_READY`, `CI_ENGINE_NOT_READY`, `SCM_APP_NOT_INSTALLED`, `BRANCH_NOT_PROTECTED` | provisioner | 대조 단계 선행 조건 (대조 보고서의 `failure.code` 로도 나간다) |
 | 413 | `PAYLOAD_TOO_LARGE` | observe | 알림 웹훅 본문 256 KiB 초과 |
 | 422 | `SOURCE_REPOSITORY_INVALID` | provisioner | 원하는 상태의 소스 저장소 값이 규칙에 어긋난다 |
+| 422 | `STRATEGY_NOT_SUPPORTED` | delivery | 워크로드 종류가 그 배포 전략을 지원하지 않는다(블루그린·카나리는 service 만) |
+| 422 | `CHART_VERSION_UNSUPPORTED` | delivery | 앱의 표준 앱 차트 버전(`app.yaml` `chart.version`)이 점진 배포를 지원하지 않는다(0.5.0 미만) |
 | 500 | `INTERNAL_ERROR` | 공통 | 처리하지 못한 예외 |
 | 500 | `INVALID_POLICY` | authz | 정책을 읽지 못했다 |
 | 500 | `CATALOG_INVALID` | provisioner | 원하는 상태 원본(Git 카탈로그)의 데이터 오류 |
 | 502 | `TOOL_API_FAILED` | delivery, runtime, observe, provisioner | 하위 도구 호출 실패 |
 | 502 | `SCM_API_FAILED` | delivery | 팀 등록의 GitHub 호출 실패 (만든 브랜치는 지운다) |
-| 503 | `TOOLS_DISABLED` | delivery, runtime | 이 실행에 도구 연결이 꺼져 있다 |
+| 503 | `TOOLS_DISABLED` | delivery, runtime | 이 실행에 도구 연결이 꺼져 있다 (Rollout 액션은 액션 계정이 없을 때도) |
 | 503 | `OBSERVE_DISABLED` | observe | 이 실행에 관측 조회가 꺼져 있다 |
 | 503 | `PROVISIONER_DISABLED` | provisioner | 이 실행에 프로비저너가 없다 |
 | 503 | `PROVISIONER_UNAVAILABLE` | provisioner | 원격 프로비저너·신원·적용 잠금에 닿지 않는다 |

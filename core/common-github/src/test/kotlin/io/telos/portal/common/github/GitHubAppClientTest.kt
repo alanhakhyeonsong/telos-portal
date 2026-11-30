@@ -193,6 +193,17 @@ class GitHubAppClientTest {
     }
 
     @Test
+    fun `새 파일 만들기는 sha 없이 PUT 한다 (포털 전용 values-strategy)`() {
+        server.stubFor(
+            com.github.tomakehurst.wiremock.client.WireMock
+                .put(urlEqualTo("/repos/o/r/contents/apps/web/values-strategy.yaml"))
+                .withRequestBody(equalToJson("""{"message":"m","content":"eDogMQo=","branch":"main"}"""))
+                .willReturn(aResponse().withStatus(201).withBody("""{"content":{"sha":"new"},"commit":{"sha":"c0ffee"}}""")),
+        )
+        client.putFile(77, "o", "r", "apps/web/values-strategy.yaml", "main", "x: 1\n", "m", null) shouldBe "c0ffee"
+    }
+
+    @Test
     fun `브랜치 head 는 object sha, 없으면 null 이고, 브랜치·PR 을 만든다`() {
         server.stubFor(
             get(

@@ -15,6 +15,17 @@ data class ArgoApplication(
     /** 마지막 동기화 작업 단계: Running, Succeeded, Failed, Error, Terminating. 작업이 없었으면 null */
     val operationPhase: String?,
     val reconciledAt: Instant?,
+    /** 관리 대상 리소스(status.resources). 리소스 조회·액션의 이름·네임스페이스는 여기서만 얻는다 (ADR 0035) */
+    val resources: List<ArgoResourceRef> = emptyList(),
+)
+
+/** Application 이 관리하는 리소스 하나(status.resources[]). 코어 그룹은 group 이 빈 문자열이다 */
+data class ArgoResourceRef(
+    val group: String,
+    val version: String,
+    val kind: String,
+    val namespace: String,
+    val name: String,
 )
 
 data class ArgoSource(

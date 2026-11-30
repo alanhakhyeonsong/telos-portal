@@ -52,6 +52,57 @@ class ArgoCdClient(
             .values()
             .mapNotNull { p -> p.path("metadata").text("name")?.let { toProject(it, p) } }
 
+    /**
+     * Application 이 관리하는 리소스(자식 포함)의 live manifest. 없거나 권한 밖이면 null (application 과 같은 관례).
+     * 응답의 manifest 는 JSON 문자열이라 한 번 더 읽는다 (2026-11-30 실측: 조회 계정 applications get 으로 200, ADR 0035)
+     */
+    fun resource(
+        application: String,
+        ref: ArgoResourceRef,
+    ): JsonNode? {
+        val r = http.send("GET", resourcePath(application, ref, ""), accept = setOf(FORBIDDEN, NOT_FOUND))
+        if (r.status == FORBIDDEN || r.status == NOT_FOUND) return null
+        val manifest = r.json().text("manifest") ?: return null
+        return http.mapper.readTree(manifest)
+    }
+
+    /**
+     * 리소스 액션 실행(예: Rollout resume, promote-full, abort). 본문은 액션 이름 JSON 문자열이다.
+     * 실행했으면 true, 리소스가 없거나 권한 밖이면 false (application 과 같은 관례: Argo CD 는 권한 밖을 403 으로 답한다).
+     * 액션 이름은 허용 문자(소문자, 하이픈)만 받는다
+     */
+    fun runResourceAction(
+        application: String,
+        ref: ArgoResourceRef,
+        action: String,
+    ): Boolean {
+        require(ACTION.matches(action)) { "액션 이름 형식이 아니다" }
+        val r =
+            http.send(
+                "POST",
+                resourcePath(application, ref, "/actions"),
+                http.mapper.writeValueAsString(action),
+                accept = setOf(FORBIDDEN, NOT_FOUND),
+            )
+        return r.status != FORBIDDEN && r.status != NOT_FOUND
+    }
+
+    private fun resourcePath(
+        application: String,
+        ref: ArgoResourceRef,
+        suffix: String,
+    ): String {
+        val query =
+            listOf(
+                "namespace" to ref.namespace,
+                "resourceName" to ref.name,
+                "version" to ref.version,
+                "kind" to ref.kind,
+                "group" to ref.group,
+            ).joinToString("&") { (k, v) -> "$k=${JsonHttp.encode(v)}" }
+        return "/api/v1/applications/${JsonHttp.encode(application)}/resource$suffix?$query"
+    }
+
     private fun toProject(
         name: String,
         p: JsonNode,
@@ -91,6 +142,12 @@ class ArgoCdClient(
             healthStatus = status.path("health").text("status"),
             operationPhase = status.path("operationState").text("phase"),
             reconciledAt = status.text("reconciledAt")?.let(Instant::parse),
+            resources =
+                status.path("resources").values().mapNotNull { r ->
+                    val kind = r.text("kind") ?: return@mapNotNull null
+                    val name = r.text("name") ?: return@mapNotNull null
+                    ArgoResourceRef(r.text("group") ?: "", r.text("version") ?: "", kind, r.text("namespace") ?: "", name)
+                },
         )
     }
 
@@ -99,5 +156,6 @@ class ArgoCdClient(
     private companion object {
         const val FORBIDDEN = 403
         const val NOT_FOUND = 404
+        val ACTION = Regex("^[a-z][a-z-]{0,62}$")
     }
 }

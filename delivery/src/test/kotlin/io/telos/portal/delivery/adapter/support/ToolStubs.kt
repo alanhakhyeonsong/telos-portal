@@ -14,7 +14,10 @@ import java.util.Base64
 object ToolStubs {
     const val LIBRARY = "git@github.com:o/telos-platform.git"
 
-    fun clients(baseUrl: String): DeliveryToolClients {
+    fun clients(
+        baseUrl: String,
+        withAction: Boolean = true,
+    ): DeliveryToolClients {
         val key =
             KeyPairGenerator
                 .getInstance("RSA")
@@ -26,6 +29,7 @@ object ToolStubs {
             jenkins = JenkinsClient(baseUrl) { "ci-token" },
             jenkinsRun = JenkinsClient(baseUrl) { "ci-run-token" },
             argoCd = ArgoCdClient(baseUrl) { "cd-token" },
+            argoCdAction = if (withAction) ArgoCdClient(baseUrl) { "cd-action-token" } else null,
             gitHub = GitHubAppClient(baseUrl, AppJwt("1", pem)),
             harbor = HarborClient(baseUrl, "robot\$telos-portal-read", "pw"),
         )

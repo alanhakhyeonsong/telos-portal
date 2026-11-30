@@ -10,6 +10,7 @@ import io.telos.portal.delivery.DeliveryPollEnabled
 import io.telos.portal.delivery.application.service.support.ConnectSettings
 import io.telos.portal.delivery.application.service.support.PollSettings
 import io.telos.portal.delivery.domain.model.EnvironmentId
+import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -37,10 +38,19 @@ class DeliveryToolsConfig {
         val ciRun =
             ClientCredentialsTokens(props.keycloakUrl, props.keycloakRealm, props.ciEngineRun.clientId, props.ciEngineRun.clientSecret)
         val cd = ClientCredentialsTokens(props.keycloakUrl, props.keycloakRealm, props.gitopsCd.clientId, props.gitopsCd.clientSecret)
+        val action = props.gitopsCdAction
+        val cdAction =
+            if (action.clientId.isNotBlank() && action.clientSecret.isNotBlank()) {
+                ClientCredentialsTokens(props.keycloakUrl, props.keycloakRealm, action.clientId, action.clientSecret)
+            } else {
+                log.info("Argo CD 액션 계정 자격 증명이 없어 Rollout 액션 API 를 끈다 (503 TOOLS_DISABLED)")
+                null
+            }
         return DeliveryToolClients(
             jenkins = JenkinsClient(props.jenkinsUrl, ci::token),
             jenkinsRun = JenkinsClient(props.jenkinsUrl, ciRun::token),
             argoCd = ArgoCdClient(props.argocdUrl, cd::token),
+            argoCdAction = cdAction?.let { ArgoCdClient(props.argocdUrl, it::token) },
             gitHub = GitHubAppClient(props.githubApiUrl, AppJwt(props.sourceControl.appId, props.sourceControl.privateKey)),
             harbor = HarborClient(props.harborUrl, props.containerRegistry.username, props.containerRegistry.password),
         )
@@ -52,6 +62,10 @@ class DeliveryToolsConfig {
     @Bean
     fun pollSettings(props: DeliveryToolsProperties) =
         PollSettings(EnvironmentId(props.ciEnvironment), props.ciBranch, props.poll.buildWindow)
+
+    private companion object {
+        val log = LoggerFactory.getLogger(DeliveryToolsConfig::class.java)
+    }
 }
 
 /** 배포 기록 조회가 쓰는 도구 클라이언트 묶음 */
@@ -60,7 +74,10 @@ class DeliveryToolClients(
     val jenkins: JenkinsClient,
     /** 실행 계정 (실행·중단만) */
     val jenkinsRun: JenkinsClient,
+    /** 조회 계정 */
     val argoCd: ArgoCdClient,
+    /** Rollout 액션 계정 (resume, promote-full, abort 만). 자격 증명이 없으면 null */
+    val argoCdAction: ArgoCdClient?,
     val gitHub: GitHubAppClient,
     /** 조회 robot */
     val harbor: HarborClient,

@@ -82,6 +82,7 @@ flowchart LR
 - 도메인 모듈끼리는 직접 의존하지 않는다. 예외는 공유 모듈 `authz` 다(정책 집행 지점).
 - 한 모듈의 OutPort 를 다른 모듈의 InPort 로 잇는 일은 `portal-app` 의 `io.telos.portal.bridge` 가 한다.
   - `ProvisionerReconcilePreviewAdapter`: 팀 등록(delivery)이 프로비저너 대조 드라이런을 부른다.
+  - `RuntimeQuotaAdapter`: 배포 전략 변경(delivery)의 블루그린 쿼터 경고가 runtime 모듈의 대상 클러스터 조회 클라이언트(`RuntimeClusters`)로 앱 네임스페이스 ResourceQuota·워크로드를 읽는다(ADR 0035, PD-D7). runtime 에 InPort 를 새로 두지 않고 조회 클라이언트만 빌린다. 런타임 조회가 꺼진 실행에는 빈이 없고 delivery 는 "확인 못함" 경고로 진행한다.
   - `RemoteProvisionerAdapter`: portal-api 가 클러스터 안 프로비저너(`portal-provisioner`)를 HTTP 로 부른다. provisioner 모듈의 대조 InPort 를 구현한다.
 
 ### 3.2 도메인 모듈 내부 (헥사고날)
@@ -302,7 +303,7 @@ flowchart LR
 |---|---|---|---|
 | 정책 다시 읽기 | `authz/.../PolicyReloader.reload` | 30초 (`telos.portal.authz.reload-interval`) | `/policy` 를 읽어 바뀌면 교체. 틀린 정책은 거부하고 앞 revision 을 유지 |
 | 감사 파티션 관리 | `PolicyReloader.maintainAudit` | 1일 (기동 직후 1회) | 이번 달·다음 달 파티션 생성, 보존 기간 지난 파티션 정리 |
-| 배포 기록 조회 | `delivery/.../DeliveryPollScheduler` | 60초 (`telos.portal.delivery.poll.interval`), 앞 실행이 끝난 뒤 | 도구를 조회해 `delivery_record` 갱신. 이벤트 수신(`/hooks/delivery/*`)은 같은 갱신을 앞당긴다 |
+| 배포 기록 조회 | `delivery/.../DeliveryPollScheduler` | 60초 (`telos.portal.delivery.poll.interval`), 앞 실행이 끝난 뒤 | 도구를 조회해 `delivery_record` 갱신. 이벤트 수신(`/hooks/delivery/*`)은 같은 갱신을 앞당긴다. 이어서 점진 → 롤링 전환 2단계를 확인해 쓴다(`ContinueStrategySwitchUseCase`, 앱마다 `values-strategy.yaml` 을 한 번 읽는다, ADR 0035) |
 | 배포 기록 보존 | `DeliveryRetentionScheduler` | 1일 | 보존 기간 지난 기록 삭제 |
 | 알림 보존 | `observe/.../AlertRetentionScheduler` | 1일 | 30일 지난 알림 삭제 |
 
