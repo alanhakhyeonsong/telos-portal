@@ -15,6 +15,7 @@ test('개발자: 카나리 20% 정지에서 다음 단계로 가면 50% 가 된�
   await expect(panel.getByTestId('canary-weight')).toHaveAttribute('aria-label', '새 버전 20%, 안정 버전 80%')
   await expect(panel).toContainText(`sha256:${sha('d')}`)
   await expect(panel.getByTestId('traffic-mismatch')).toHaveCount(0)
+  await expect(panel.getByTestId('route-not-ready')).toHaveCount(0)
 
   // 다음 단계(resume)는 확인 창 없이 바로 실행한다
   await panel.getByRole('button', { name: '다음 단계' }).click()
@@ -44,6 +45,15 @@ test('개발자: 포털 비율과 라우트 비율이 다르면(trafficMismatch)
   const warning = page.getByTestId('rollout-panel').getByTestId('traffic-mismatch')
   await expect(warning).toHaveAttribute('role', 'alert')
   await expect(warning).toContainText('포털이 읽은 비율(20%)과 실제 라우트 비율(100%)이 달라요')
+})
+
+test('개발자: 카나리 라우트에 canary backendRef 가 없어 멈췄으면(routeNotReady) 동기화 재시작을 안내한다', async ({ page }) => {
+  await mockApi(page, 'developer')
+  await page.goto('/apps/team-a/canary-stalled')
+  const warning = page.getByTestId('rollout-panel').getByTestId('route-not-ready')
+  await expect(warning).toHaveAttribute('role', 'alert')
+  await expect(warning).toContainText('Git 의 라우트 변경이 아직 반영되지 않아 배포가 멈춰 있어요')
+  await expect(warning).toContainText('동기화 재시작을 요청하세요')
 })
 
 test('개발자: 블루그린은 미리보기 주소를 새 창으로 열고, 전환하면 안정 상태가 된다', async ({ page }) => {

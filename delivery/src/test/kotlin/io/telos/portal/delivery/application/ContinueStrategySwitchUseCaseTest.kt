@@ -31,11 +31,13 @@ class ContinueStrategySwitchUseCaseTest :
         ) {
             val rollouts = RolloutFakes.Rollouts()
             val definitions = RolloutFakes.Definitions()
+            val refresher = RolloutFakes.Refresher()
             val use =
                 ContinueStrategySwitchUseCase(
                     RolloutFakes.Sync(states),
                     rollouts,
                     definitions,
+                    refresher,
                     DeployEnvPolicy(PollSettings(EnvironmentId("alpha"))),
                     Clock.fixed(now, ZoneOffset.UTC),
                 )
@@ -56,6 +58,20 @@ class ContinueStrategySwitchUseCaseTest :
                     val (content, message) = f.definitions.commits.single()
                     content shouldContain "strategy: RollingUpdate"
                     message shouldContain "(2/2)"
+                }
+                Then("커밋 뒤 Application 을 hard refresh 한다") {
+                    f.refresher.refreshed shouldBe listOf(ALPHA)
+                }
+            }
+            When("2단계 커밋 뒤 hard refresh 가 실패하면") {
+                val f = Fixture(listOf(state(ALPHA)))
+                f.definitions.files["main"] = detach
+                f.definitions.files[REV.value] = detach
+                f.refresher.failure = 502
+                val report = f.use.continueSwitches()
+                Then("전환은 진행한 것으로 센다(최선 노력)") {
+                    report.advanced shouldBe 1
+                    f.definitions.commits.size shouldBe 1
                 }
             }
             When("Service selector 에 아직 Rollouts 해시가 있으면") {
@@ -104,6 +120,9 @@ class ContinueStrategySwitchUseCaseTest :
                         .single()
                         .first shouldBe "telos/strategy/web-rolling"
                     f.definitions.deleted shouldBe listOf("telos/strategy/web-rolling")
+                }
+                Then("PR 은 병합 전이라 refresh 하지 않는다") {
+                    f.refresher.refreshed.shouldBeEmpty()
                 }
             }
             When("2단계 PR 이 이미 열려 있으면") {

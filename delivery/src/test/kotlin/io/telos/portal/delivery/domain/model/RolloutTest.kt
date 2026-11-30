@@ -70,6 +70,21 @@ class RolloutTest {
     }
 
     @Test
+    fun `카나리 라우트에 canary backendRef 가 없으면 routeNotReady, 있거나 모르거나 detach·블루그린이면 아니다`() {
+        fun routed(
+            strategy: DeliveryStrategy,
+            backend: Boolean?,
+            detached: Boolean = false,
+        ) = view(strategy, RolloutPhase.PROGRESSING, detached).copy(routeCanaryBackend = backend)
+        routed(DeliveryStrategy.CANARY, backend = false).routeNotReady shouldBe true
+        routed(DeliveryStrategy.CANARY, backend = true).routeNotReady shouldBe false
+        routed(DeliveryStrategy.CANARY, backend = null).routeNotReady shouldBe false
+        routed(DeliveryStrategy.CANARY, backend = false, detached = true).routeNotReady shouldBe false
+        routed(DeliveryStrategy.BLUE_GREEN, backend = false).routeNotReady shouldBe false
+        RolloutView.rolling().routeNotReady shouldBe false
+    }
+
+    @Test
     fun `진행 중은 Paused·Progressing 이고 phase 는 대소문자 무관, 모르는 값은 UNKNOWN`() {
         view(DeliveryStrategy.CANARY, RolloutPhase.PAUSED).inProgress shouldBe true
         view(DeliveryStrategy.CANARY, RolloutPhase.PROGRESSING).inProgress shouldBe true

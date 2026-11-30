@@ -110,9 +110,47 @@ class ArgoCdRolloutAdaptersTest {
         v.canaryWeight shouldBe 20
         v.routeCanaryWeight shouldBe 0
         v.trafficMismatch shouldBe true
+        v.routeCanaryBackend shouldBe true
+        v.routeNotReady shouldBe false
         v.stableImage shouldBe "h/t/web@sha256:old"
         v.canaryImage shouldBe "h/t/web@sha256:new"
         v.pausedSince shouldBe Instant.parse("2026-11-30T01:02:03Z")
+    }
+
+    @Test
+    fun `롤링 → 카나리 커밋 뒤 HTTPRoute 에 canary backendRef 가 없으면 routeNotReady 다 (2026-11-30 실측)`() {
+        application(rolloutRef, routeRef)
+        live(
+            "Rollout",
+            "web",
+            """{"spec":{"template":{"spec":{"containers":[{"image":"h/t/web@sha256:new"}]}},
+                "strategy":{"canary":{"stableService":"web","canaryService":"web-canary",
+                  "trafficRouting":{"plugins":{"argoproj-labs/gatewayAPI":{"httpRoute":"web","namespace":"$ns"}}},
+                  "steps":[{"setWeight":20},{"pause":{}},{"setWeight":100}]}}},
+               "status":{"phase":"Progressing","currentStepIndex":0}}""",
+        )
+        // 동기화가 건너뛴 라우트: 롤링 때의 backendRef 하나뿐
+        live("HTTPRoute", "web", """{"spec":{"rules":[{"backendRefs":[{"name":"web","port":80}]}]}}""")
+        val v = ArgoCdRolloutStateAdapter(ToolStubs.clients(server.baseUrl())).rollout(scope)!!.view
+        v.routeCanaryBackend shouldBe false
+        v.routeCanaryWeight shouldBe null
+        v.routeNotReady shouldBe true
+        v.trafficMismatch shouldBe false
+    }
+
+    @Test
+    fun `카나리 라우트가 Application 에 없으면 판정하지 않는다(routeCanaryBackend null)`() {
+        application(rolloutRef)
+        live(
+            "Rollout",
+            "web",
+            """{"spec":{"strategy":{"canary":{"stableService":"web","canaryService":"web-canary",
+                  "trafficRouting":{"plugins":{"argoproj-labs/gatewayAPI":{"httpRoute":"web"}}},"steps":[]}}},
+               "status":{"phase":"Healthy"}}""",
+        )
+        val v = ArgoCdRolloutStateAdapter(ToolStubs.clients(server.baseUrl())).rollout(scope)!!.view
+        v.routeCanaryBackend shouldBe null
+        v.routeNotReady shouldBe false
     }
 
     @Test

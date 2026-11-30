@@ -12,6 +12,7 @@ import {
   rolloutActionBlocked,
   rolloutActionLabel,
   rolloutPhaseView,
+  routeNotReadyMessage,
   strategyLabel,
   strategySwitchView,
   trafficMismatchMessage,
@@ -34,6 +35,7 @@ const DONE: Record<RolloutAction, (strategy: string) => string> = {
 /**
  * 점진 배포 진행 패널 (ADR 0035, PD-D6·PD-D8). 카나리는 단계와 비율, 블루그린은 미리보기 주소, 둘 다 안정·새 이미지를 보인다.
  * trafficMismatch 는 포털이 읽은 Rollout 비율과 HTTPRoute weight 가 다르다는 뜻이다(실측 함정 1·2).
+ * routeNotReady 는 HTTPRoute 에 canary backendRef 가 없어 Rollout 이 멈췄다는 뜻이다(전략 커밋 뒤 동기화가 라우트를 건너뜀, 2026-11-30 실측).
  * actions 가 없으면 읽기 전용이다(배포 기록 상세). 중단 뒤 Git 되돌리기는 기존 롤백 흐름(rollback)을 부른다. 자동 revert 하지 않는다
  */
 export function RolloutPanel({
@@ -54,6 +56,7 @@ export function RolloutPanel({
   const canary = rollout.strategy === 'CANARY'
   const step = canary ? canaryStepLabel(rollout.currentStep, rollout.totalSteps) : null
   const mismatch = trafficMismatchMessage(rollout)
+  const routeStalled = routeNotReadyMessage(rollout)
   return (
     <Card className={styles.panel} data-testid="rollout-panel" role="region" aria-label="점진 배포 진행">
       <div className={styles.head}>
@@ -75,6 +78,13 @@ export function RolloutPanel({
       {rollout.strategySwitch && <SwitchNotice stage={rollout.strategySwitch.stage} />}
 
       {canary && <WeightBar weight={rollout.canaryWeight} />}
+
+      {routeStalled && (
+        <p className={styles.warning} role="alert" data-testid="route-not-ready">
+          <TriangleAlert size={16} aria-hidden="true" />
+          <span>{routeStalled}</span>
+        </p>
+      )}
 
       {mismatch && (
         <p className={styles.warning} role="alert" data-testid="traffic-mismatch">

@@ -797,6 +797,7 @@ export interface components {
             /** Format: int32 */
             routeCanaryWeight: number | null;
             trafficMismatch: boolean;
+            routeNotReady: boolean;
             activeRevision: string | null;
             previewRevision: string | null;
             previewUrl: string | null;

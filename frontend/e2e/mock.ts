@@ -63,6 +63,8 @@ const apps = [
   { tenant: TEAM, app: 'canary-web', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'SUSPENDED', deployEnv: true, awaitingFirstDeploy: false }] },
   // 카나리 정지 중 라우트 규칙이 바뀌어 HTTPRoute weight 가 Git 값(100)으로 돌아간 앱 (ADR 0035 실측 함정, trafficMismatch)
   { tenant: TEAM, app: 'canary-drift', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'SUSPENDED', deployEnv: true, awaitingFirstDeploy: false }] },
+  // 롤링 → 카나리 커밋 뒤 동기화가 HTTPRoute 를 건너뛰어 canary backendRef 가 없는 앱 (2026-11-30 실측, routeNotReady)
+  { tenant: TEAM, app: 'canary-stalled', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'PROGRESSING', deployEnv: true, awaitingFirstDeploy: false }] },
   { tenant: TEAM, app: 'bg-web', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'SUSPENDED', deployEnv: true, awaitingFirstDeploy: false }] },
 ]
 
@@ -159,6 +161,7 @@ function initialRollout(app: string): RolloutState {
     canaryWeight: null,
     routeCanaryWeight: null,
     trafficMismatch: false,
+    routeNotReady: false,
     activeRevision: null,
     previewRevision: null,
     previewUrl: null,
@@ -170,6 +173,8 @@ function initialRollout(app: string): RolloutState {
   if (app === 'canary-web')
     return { ...base, strategy: 'CANARY', phase: 'PAUSED', currentStep: 1, totalSteps: 5, canaryWeight: 20, routeCanaryWeight: 20, stableImage: `${IMAGE}${sha('c')}`, canaryImage: `${IMAGE}${sha('d')}`, pausedSince: ago(2) }
   if (app === 'canary-drift') return { ...initialRollout('canary-web'), routeCanaryWeight: 100, trafficMismatch: true }
+  if (app === 'canary-stalled')
+    return { ...base, strategy: 'CANARY', phase: 'PROGRESSING', currentStep: 0, totalSteps: 5, canaryWeight: 0, stableImage: `${IMAGE}${sha('c')}`, canaryImage: `${IMAGE}${sha('d')}`, routeNotReady: true }
   if (app === 'bg-web')
     return {
       ...base,
@@ -461,7 +466,7 @@ export async function mockApi(page: Page, role: Role | null, options: MockOption
       return json({ action, phaseBefore: before.phase, phaseAfter: after.phase, rollbackSuggested: action === 'ABORT', rollbackTargetCommitSha: action === 'ABORT' ? sha('c') : null })
     }
     if (rest.startsWith('/environments/alpha/deliveries'))
-      return json({ items: app === 'gopher-api' ? [] : ['canary-web', 'canary-drift', 'bg-web'].includes(app ?? '') ? progressiveDeliveries : deliveries, nextCursor: null })
+      return json({ items: app === 'gopher-api' ? [] : ['canary-web', 'canary-drift', 'canary-stalled', 'bg-web'].includes(app ?? '') ? progressiveDeliveries : deliveries, nextCursor: null })
     if (rest.startsWith('/environments/prod/deliveries')) return json({ items: [], nextCursor: null })
     if (rest.endsWith('/rollback')) return json({ targetCommitSha: sha('a'), mode: 'COMMIT', gitopsCommit: sha('9'), pullRequestUrl: null }, 202)
     if (rest === '/builds/source') return json(app === 'web-sidecar' ? { ownJob: false, publishedBy: 'web' } : { ownJob: true, publishedBy: null })

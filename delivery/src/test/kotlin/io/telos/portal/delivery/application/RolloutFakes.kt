@@ -1,6 +1,7 @@
 package io.telos.portal.delivery.application
 
 import io.telos.portal.common.http.ToolApiException
+import io.telos.portal.delivery.application.port.outbound.cd.AppRefreshOutPort
 import io.telos.portal.delivery.application.port.outbound.cd.AppSyncState
 import io.telos.portal.delivery.application.port.outbound.cd.SyncStateOutPort
 import io.telos.portal.delivery.application.port.outbound.rollout.ObservedRollout
@@ -57,6 +58,19 @@ object RolloutFakes {
         override fun application(name: String): AppSyncState? = null
 
         override fun application(scope: DeliveryScope): AppSyncState? = states.firstOrNull { it.scope == scope }
+    }
+
+    /** 전략 커밋 뒤 hard refresh 기록. failure 가 있으면 도구 실패를 던진다 */
+    class Refresher(
+        var failure: Int? = null,
+    ) : AppRefreshOutPort {
+        val refreshed = mutableListOf<DeliveryScope>()
+
+        override fun hardRefresh(scope: DeliveryScope): Boolean {
+            failure?.let { throw ToolApiException("GET", "/api/v1/applications/x", it) }
+            refreshed += scope
+            return true
+        }
     }
 
     class Rollouts : RolloutStateOutPort {

@@ -6,6 +6,7 @@ import io.telos.portal.delivery.application.port.inbound.strategy.ChangeDelivery
 import io.telos.portal.delivery.application.port.inbound.strategy.ChangeStrategyCommand
 import io.telos.portal.delivery.application.port.inbound.strategy.StrategyChangeMode
 import io.telos.portal.delivery.application.port.inbound.strategy.StrategyChangeResult
+import io.telos.portal.delivery.application.port.outbound.cd.AppRefreshOutPort
 import io.telos.portal.delivery.application.port.outbound.cd.SyncStateOutPort
 import io.telos.portal.delivery.application.port.outbound.quota.QuotaOutPort
 import io.telos.portal.delivery.application.port.outbound.rollout.RolloutStateOutPort
@@ -41,6 +42,8 @@ import java.time.Clock
  * - 어느 환경이든 Rollout 이 진행 중(Paused·Progressing)이면 거부한다(진행 중 전략을 바꾸면 Rollout 이 지워지거나 다시 만들어진다)
  * - 롤링 → 점진, 점진 사이는 한 번에 쓴다. 점진 → 롤링은 1단계(detach)만 쓰고 2단계는 주기 조회가 이어 간다(ContinueStrategySwitchUseCase)
  * - 모든 환경이 CI 자동 배포 환경이면 기본 브랜치에 커밋, 아니면 PR(롤백과 같은 판정 DeployEnvPolicy)
+ * - 커밋했으면 환경마다 Application 을 hard refresh 한다(최선 노력, 실패는 경고 로그만). 오래된 매니페스트 캐시로
+ *   HTTPRoute 를 건너뛴 동기화가 Rollout 을 멈춘 일을 막는다(2026-11-30 실측). PR 은 병합 전이라 부르지 않는다
  * - 블루그린으로 바꿀 때 환경마다 앱 네임스페이스 쿼터 여유를 보고 부족하거나 확인하지 못하면 경고만 준다(PD-D7, 차단하지 않는다).
  *   쿼터 조회 포트는 런타임 조회가 켜진 실행에만 있다(없으면 "확인 못함")
  */
@@ -50,6 +53,7 @@ class ChangeDeliveryStrategyUseCase(
     private val syncStates: SyncStateOutPort,
     private val rollouts: RolloutStateOutPort,
     private val definitions: AppDefinitionOutPort,
+    private val refresher: AppRefreshOutPort,
     private val deployEnvPolicy: DeployEnvPolicy,
     private val settings: PollSettings,
     private val quotas: QuotaOutPort?,
@@ -107,6 +111,7 @@ class ChangeDeliveryStrategyUseCase(
                     ToolCalls.call(
                         SOURCE_CONTROL,
                     ) { definitions.commitStrategyFile(repository, command.app, content, "$title\n\n$body") }
+                states.forEach { hardRefresh(it.scope) }
                 StrategyChangeResult(command.strategy, twoStep, StrategyChangeMode.COMMIT, commit, null, warnings)
             } else {
                 val branch = "telos/strategy/${command.app}-${command.strategy.name.lowercase()}-${command.requestId.take(SHORT)}"
@@ -125,6 +130,17 @@ class ChangeDeliveryStrategyUseCase(
             command.requestId,
         )
         return result
+    }
+
+    /** 최선 노력. 실패해도 커밋은 끝났으므로 요청을 실패시키지 않는다(Argo CD 는 다음 주기 비교에서 따라온다) */
+    private fun hardRefresh(scope: DeliveryScope) {
+        try {
+            if (!refresher.hardRefresh(scope)) log.warn("전략 커밋 뒤 hard refresh 대상 없음 scope={}", scope)
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: RuntimeException,
+        ) {
+            log.warn("전략 커밋 뒤 hard refresh 실패 scope={} summary={}", scope, ToolFailures.summary(e))
+        }
     }
 
     /** 경고만 만든다. 조회 실패도 진행을 막지 않고 "확인 못함" 으로 남긴다 (PD-D7) */

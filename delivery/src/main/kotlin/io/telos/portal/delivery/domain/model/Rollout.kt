@@ -89,7 +89,8 @@ enum class RolloutAction(
 /**
  * 한 환경의 점진 배포 상태 (계획서 핵심 로직 2). Rollout 이 없으면 ROLLING 하나로 끝난다(rolling()).
  * 카나리 비율은 Rollout status 값(canaryWeight)과 HTTPRoute canary backendRef weight(routeCanaryWeight)를 함께 둔다.
- * 둘이 다르면 trafficMismatch 다(ADR 0035 실측 함정 1·2 가 다시 나면 화면에 경고가 뜬다)
+ * 둘이 다르면 trafficMismatch 다(ADR 0035 실측 함정 1·2 가 다시 나면 화면에 경고가 뜬다).
+ * 카나리 라우트에 canary backendRef 가 아예 없으면 routeNotReady 다(전략 커밋 뒤 동기화가 HTTPRoute 를 건너뛰어 Rollout 이 비율을 못 바꾸고 멈춘 경우)
  */
 data class RolloutView(
     val strategy: DeliveryStrategy,
@@ -115,6 +116,11 @@ data class RolloutView(
     /** 진행 중인 새 버전 이미지. 진행 중이 아니면 null */
     val canaryImage: String?,
     val pausedSince: Instant?,
+    /**
+     * 카나리 트래픽 라우팅 HTTPRoute(live)에 canary Service backendRef 가 있으면 true, 없으면 false.
+     * 카나리가 아니거나 라우팅 설정·라우트를 읽지 못했으면 null
+     */
+    val routeCanaryBackend: Boolean? = null,
 ) {
     val trafficMismatch: Boolean
         get() =
@@ -122,6 +128,14 @@ data class RolloutView(
                 canaryWeight != null &&
                 routeCanaryWeight != null &&
                 canaryWeight != routeCanaryWeight
+
+    /**
+     * 라우트 미반영으로 멈춤 (2026-11-30 nhncloud alpha 실측). 롤링 → 카나리 커밋 뒤 Argo CD 가 오래된 diff 로 Rollout·canary Service 만 적용하고
+     * HTTPRoute 를 건너뛰면 Rollout 은 TrafficRoutingError(backendRef was not found in httpRoute)로 Healthy 가 되지 못하고 동기화 작업이 끝나지 않는다.
+     * 사람이 동기화를 끝내고 다시 시작해야 풀린다
+     */
+    val routeNotReady: Boolean
+        get() = strategy == DeliveryStrategy.CANARY && !detached && routeCanaryBackend == false
 
     /** 진행 중(정지 포함). 이때 전략을 바꾸면 Rollout 이 지워지거나 다시 만들어진다 */
     val inProgress: Boolean get() = phase == RolloutPhase.PAUSED || phase == RolloutPhase.PROGRESSING

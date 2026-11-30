@@ -69,6 +69,8 @@ class ArgoCdRolloutStateAdapter(
                 .text("image")
         val stableHash = status.text("stableRS")
         val progressing = stableHash != null && stableHash != status.text("currentPodHash")
+        val route = if (isBlueGreen || canaryService == null) null else canaryRoute(app, canary)
+        val canaryBackend = canaryService?.let { name -> route?.let { canaryBackendRef(it, name) } }
         return RolloutView(
             strategy = if (isBlueGreen) DeliveryStrategy.BLUE_GREEN else DeliveryStrategy.CANARY,
             detached = !isBlueGreen && canary.text("stableService") == null,
@@ -84,7 +86,7 @@ class ArgoCdRolloutStateAdapter(
                     .path("weight")
                     .takeIf { it.isNumber }
                     ?.asInt(),
-            routeCanaryWeight = if (isBlueGreen || canaryService == null) null else routeWeight(app, canary, canaryService),
+            routeCanaryWeight = canaryBackend?.path("weight")?.takeIf { it.isNumber }?.asInt(),
             activeRevision = if (isBlueGreen) status.path("blueGreen").text("activeSelector") else null,
             previewRevision = if (isBlueGreen) status.path("blueGreen").text("previewSelector") else null,
             previewUrl = if (isBlueGreen) previewUrl(app, ref.name) else null,
@@ -96,32 +98,35 @@ class ArgoCdRolloutStateAdapter(
                     .values()
                     .mapNotNull { it.text("startTime")?.let(::instant) }
                     .minOrNull(),
+            routeCanaryBackend = route?.let { canaryBackend != null },
         )
     }
 
-    /** 카나리 라우트(Gateway API 플러그인 설정의 httpRoute)의 canary backendRef weight. 라우트가 Application 에 없으면 null */
-    private fun routeWeight(
+    /** 카나리 라우트(Gateway API 플러그인 설정의 httpRoute) live 객체. 설정이 없거나 라우트가 Application 에 없으면 null */
+    private fun canaryRoute(
         app: ArgoApplication,
         canary: JsonNode,
-        canaryService: String,
-    ): Int? {
+    ): JsonNode? {
         val routeName =
             canary
                 .path("trafficRouting")
                 .path("plugins")
                 .path(GATEWAY_PLUGIN)
                 .text("httpRoute") ?: return null
-        val route = httpRoute(app, routeName) ?: return null
-        return route
+        return httpRoute(app, routeName)
+    }
+
+    /** 라우트 규칙의 canary Service backendRef. 없으면 null (전략 커밋 뒤 라우트가 아직 반영되지 않음) */
+    private fun canaryBackendRef(
+        route: JsonNode,
+        canaryService: String,
+    ): JsonNode? =
+        route
             .path("spec")
             .path("rules")
             .values()
             .flatMap { it.path("backendRefs").values() }
             .firstOrNull { it.text("name") == canaryService }
-            ?.path("weight")
-            ?.takeIf { it.isNumber }
-            ?.asInt()
-    }
 
     private fun previewUrl(
         app: ArgoApplication,
