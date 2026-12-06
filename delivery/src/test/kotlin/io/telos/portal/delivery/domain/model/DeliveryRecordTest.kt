@@ -82,6 +82,34 @@ class DeliveryRecordTest {
     }
 
     @Test
+    fun `배포된 기록을 새 리비전이 다시 가리키는데 정상이 아니면 재동기화 대기로 남고, 정상이 되면 끝난다`() {
+        val deployed = open().then(finished(), applied(), sync())
+        deployed.resyncPending shouldBe false
+        // 지금 배포의 같은 리비전 일시 비정상은 무시한다
+        deployed.apply(sync(health = HealthStatus.PROGRESSING), T0).shouldBeNull()
+
+        // 롤백 커밋이 카나리 정지(Suspended)에 걸렸다
+        val paused = deployed.apply(sync(health = HealthStatus.SUSPENDED, revision = OTHER_GITOPS), T0).shouldNotBeNull()
+        paused.status shouldBe DeliveryStatus.DEPLOYED
+        paused.resyncPending shouldBe true
+        paused.sync!!.revision shouldBe OTHER_GITOPS
+        paused.deployedAt shouldBe deployed.deployedAt
+        // 같은 관찰 반복은 쓰지 않고, 중단(Degraded)으로 바뀌면 쓴다
+        paused.apply(sync(health = HealthStatus.SUSPENDED, revision = OTHER_GITOPS), T0).shouldBeNull()
+        val aborted = paused.apply(sync(health = HealthStatus.DEGRADED, revision = OTHER_GITOPS), T0).shouldNotBeNull()
+        aborted.resyncPending shouldBe true
+        // 동기화 실패·OutOfSync·알 수 없음은 쓰지 않는다
+        aborted.apply(sync(failed = true, revision = OTHER_GITOPS), T0).shouldBeNull()
+        aborted.apply(sync(sync = SyncStatus.OUT_OF_SYNC, health = HealthStatus.HEALTHY, revision = OTHER_GITOPS), T0).shouldBeNull()
+        aborted.apply(sync(health = HealthStatus.UNKNOWN, revision = GITOPS), T0).shouldBeNull()
+
+        // 끝까지 진행하면 같은 리비전이어도 정상 관찰을 받아 대기가 끝난다
+        val promoted = aborted.apply(sync(revision = OTHER_GITOPS), T0).shouldNotBeNull()
+        promoted.resyncPending shouldBe false
+        promoted.apply(sync(revision = OTHER_GITOPS), T0).shouldBeNull()
+    }
+
+    @Test
     fun `다른 빌드의 관찰은 받지 않는다 (같은 커밋 재빌드는 새 기록, FX-D1)`() {
         val rebuilt = ImageDigest("sha256:" + "e".repeat(64))
         val deployed = open().then(finished(), applied(), sync())

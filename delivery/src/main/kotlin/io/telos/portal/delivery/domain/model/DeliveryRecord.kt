@@ -95,17 +95,23 @@ data class DeliveryRecord private constructor(
 ) {
     val cursor: DeliveryCursor get() = DeliveryCursor(firstSeenAt, id)
 
+    /**
+     * 이미 배포됐던 기록을 새 GitOps 리비전이 다시 가리키는데 아직 정상이 아니다(재동기화 대기). 롤백 커밋이 점진 배포 단계를 거치는 중이거나
+     * (카나리 정지, 블루그린 전환 대기) 중단됐다. Git 은 이 기록을, 운영 트래픽은 그 앞 배포를 가리킨다. 상태는 DEPLOYED 그대로다
+     * (lessons-log 2026-12-06 되돌리기로 시작한 카나리 중단). 지금 배포·롤백 대상 판정은 RollbackPlanner 가 이것으로 한다
+     */
+    val resyncPending: Boolean get() = status == DeliveryStatus.DEPLOYED && sync != null && sync.health != HealthStatus.HEALTHY
+
+    /** 동기화 관찰 시각, 없으면 갱신 시각. 지금 배포·Git 앞섬 판정의 기준이다 */
+    val observedAt: Instant get() = sync?.observedAt ?: updatedAt
+
     /** 관찰을 반영한 새 기록. 되돌리거나 이 기록과 관계없는 관찰이면 null(무시) */
     fun apply(
         observation: DeliveryObservation,
         now: Instant,
     ): DeliveryRecord? {
+        if (observation is SyncObserved && status == DeliveryStatus.DEPLOYED) return resynced(observation, now)
         val next = target(observation) ?: return null
-        // 배포된 기록이 다시 동기화됐다(롤백으로 되돌아옴, 앱과 관계없는 GitOps 커밋). 상태는 그대로 두고 동기화 정보만 새로 한다.
-        // "지금 배포 중인 커밋"은 동기화 관찰이 가장 최근인 DEPLOYED 기록이다. 같은 리비전의 반복 관찰은 무시한다(조회마다 쓰지 않게)
-        if (observation is SyncObserved && next == DeliveryStatus.DEPLOYED && status == DeliveryStatus.DEPLOYED) {
-            return if (sync?.revision != observation.revision) filled(observation, next, now) else null
-        }
         if (!status.canAdvanceTo(next)) return null
         // 같은 단계의 CI 재시도(실패 → 성공)는 더 새 빌드여야 한다. 늦게 온 옛 빌드 결과로 바꾸지 않는다
         if (observation is BuildFinished && next.sameStage(status) && observation.buildNumber <= (build?.number ?: Long.MIN_VALUE)) {
@@ -135,6 +141,29 @@ data class DeliveryRecord private constructor(
             // 같은 커밋의 다른 빌드가 배포돼도 끝난다(재빌드가 앞 빌드를 밀어냄)
             is Superseded -> if (status == DeliveryStatus.GITOPS_APPLIED && o.by != key) DeliveryStatus.SUPERSEDED else null
         }
+
+    /**
+     * 배포된 기록이 다시 동기화됐다(롤백으로 되돌아옴, 앱과 관계없는 GitOps 커밋). 상태는 DEPLOYED 그대로 두고 동기화 정보만 새로 한다.
+     * - 정상: 다른 리비전이거나 재동기화 대기가 끝났을 때만 쓴다. 정상 기록의 같은 리비전 반복 관찰은 무시한다(조회마다 쓰지 않게)
+     * - 진행 중·정지·비정상: 다른 리비전이면 재동기화 대기(resyncPending)로 남긴다. 이미 대기 중이면 건강 상태가 바뀔 때만 쓴다.
+     *   지금 배포 중인 기록의 같은 리비전 일시 비정상(Pod 재시작 등)은 무시한다. 이 기록을 Git 이 새로 가리킨 것이 아니다
+     * 동기화 실패·OutOfSync 는 쓰지 않는다(그 리비전이 이 기록인지 아직 모른다)
+     */
+    private fun resynced(
+        o: SyncObserved,
+        now: Instant,
+    ): DeliveryRecord? {
+        if (o.operationFailed || o.sync != SyncStatus.SYNCED) return null
+        val stored = sync
+        val sameRevision = stored?.revision == o.revision
+        val write =
+            if (o.health == HealthStatus.HEALTHY) {
+                !sameRevision || resyncPending
+            } else {
+                o.health in RESYNC_PENDING && (!sameRevision || (resyncPending && stored.health != o.health))
+            }
+        return if (write) filled(o, status, now) else null
+    }
 
     /** 빌드 번호 없이 연 기록이 첫 빌드 관찰을 받으면 그 번호가 키가 된다(저장소 열 build_number 와 같게) */
     private fun ownKey(number: Long): DeliveryKey = if (key.buildNumber == null) key.copy(buildNumber = number) else key
@@ -189,6 +218,18 @@ data class DeliveryRecord private constructor(
         }
 
     companion object {
+        /** 재동기화 대기로 남기는 건강 상태: 진행 중, 점진 배포 정지(Suspended), 중단·비정상 */
+        private val RESYNC_PENDING = setOf(HealthStatus.PROGRESSING, HealthStatus.SUSPENDED, HealthStatus.DEGRADED)
+
+        /**
+         * 지금 배포 중인 기록: 재동기화 대기가 아닌 DEPLOYED 중 동기화 관찰이 가장 최근인 것. 모두 대기면 대기 중 가장 최근, DEPLOYED 가 없으면 null.
+         * 롤백 대상(RollbackPlanner)과 재동기화 대기 판정(DeliveryRecorder)이 같은 기준을 쓴다. FE lib/rollback.ts 와 같은 규칙이다
+         */
+        fun current(records: List<DeliveryRecord>): DeliveryRecord? {
+            val deployed = records.filter { it.status == DeliveryStatus.DEPLOYED }
+            return deployed.filterNot { it.resyncPending }.maxByOrNull { it.observedAt } ?: deployed.maxByOrNull { it.observedAt }
+        }
+
         /**
          * 첫 관찰로 기록을 연다. 동기화·대체 관찰로는 열지 않는다(빌드나 GitOps 반영을 본 커밋만 추적한다): null.
          * 시각은 마이크로초로 자른다(저장소 정밀도와 같아야 목록 커서가 정확히 이어진다)

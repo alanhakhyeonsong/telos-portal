@@ -7,9 +7,9 @@ import { useDeliveries, useDeliveryComparison, useMe, useRollback, useRollout } 
 import { Badge, Button, Card, DescriptionList, ErrorView, GuardedButton, List, ListRow, ListSkeleton, Section, Sheet, StateView, StatusDot, cx, useToast } from '@/design/components'
 import { check, trn, type Permissions } from '@/lib/authz'
 import { absoluteTime, relativeTime, shortDigest, shortSha } from '@/lib/format'
-import { findRecord, rollbackPlan, recordKey, recordTime, sameRecord } from '@/lib/rollback'
+import { findRecord, rollbackPlan, recordKey, recordTime, resyncPending, sameRecord } from '@/lib/rollback'
 import { progressive, type Rollout } from '@/lib/rollout'
-import { buildResult, DELIVERY_STEPS, deliveryStatus, deliveryStep, healthStatus, syncStatus } from '@/lib/status'
+import { buildResult, DELIVERY_STEPS, deliveryStep, deliveryView, healthStatus, syncStatus } from '@/lib/status'
 import { DeliveryComparison, comparisonRegressed } from './DeliveryComparison'
 import { RolloutPanel } from './RolloutPanel'
 import styles from './DeliveriesTab.module.css'
@@ -55,8 +55,8 @@ export function DeliveriesTab({
   const [selected, setSelected] = useState<Delivery | null>(null)
   const [rollbackTarget, setRollbackTarget] = useState<Delivery | null>(null)
   const [abortResult, setAbortResult] = useState<ActionResult | null>(null)
-  // 끝나지 않은 배포 기록이 있으면 곧 Rollout 이 시작될 수 있어 끝난 상태에서도 천천히 다시 읽는다
-  const rollout = useRollout(scope, environment, { watch: items.some((d) => d.status === 'GITOPS_APPLIED') })
+  // 끝나지 않은 배포 기록이나 재동기화 대기(롤백 커밋이 점진 배포 단계에 있음)가 있으면 곧 Rollout 이 움직일 수 있어 끝난 상태에서도 천천히 다시 읽는다
+  const rollout = useRollout(scope, environment, { watch: items.some((d) => d.status === 'GITOPS_APPLIED' || resyncPending(d)) })
   const live = rollout.data && progressive(rollout.data) ? rollout.data : null
   const stages = useMe().data?.environments
   const envResource = trn.envApp(stages, environment, scope.team, scope.app)
@@ -183,7 +183,7 @@ export function DeliveriesTab({
       <Section title="배포 기록" description="커밋 하나가 환경에 닿기까지의 단계">
         <List inset>
           {items.map((d) => {
-            const s = deliveryStatus(d.status)
+            const s = deliveryView(d)
             return (
               <ListRow
                 key={recordKey(d)}
@@ -284,7 +284,7 @@ function DeliverySheet({
   )
   if (!delivery) return <Sheet open={false} onOpenChange={onClose} title="" />
   const { step, failed } = deliveryStep(delivery.status)
-  const s = deliveryStatus(delivery.status)
+  const s = deliveryView(delivery)
   return (
     <Sheet
       open

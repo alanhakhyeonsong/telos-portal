@@ -40,12 +40,21 @@ class DeliveryRecorder(
                 if (records.insert(opened)) return changed(ObserveOutcome.CREATED, opened)
             } else {
                 val next = current.apply(observation, clock.instant()) ?: return ignored(key, observation)
+                if (next.resyncPending && !current.resyncPending && currentDeployment(current)) return ignored(key, observation)
                 if (records.update(next, current.version)) return changed(ObserveOutcome.ADVANCED, next)
             }
         }
         log.warn("배포 기록 동시 갱신 재시도 초과 key={} attempts={}", key, MAX_ATTEMPTS)
         throw ConcurrentUpdateException()
     }
+
+    /**
+     * 재동기화 대기는 Git 이 지금 배포가 아닌 기록으로 돌아왔을 때만이다(이전 빌드로 되돌린 롤백 커밋의 정지·중단). 지금 배포 중인 기록에
+     * 이미지와 무관한 커밋(설정·전략 변경)이 들어가 점진 배포가 정지·진행 중인 것은 대기가 아니다. 대기로 남기면 지금 배포가 그 앞 기록으로 밀려
+     * 화면이 이전 빌드를 지금 버전으로 보이고 롤백이 그 빌드로 내린다(2026-12-06 리뷰). 이 판정에만 범위의 최근 기록을 읽는다
+     */
+    private fun currentDeployment(record: DeliveryRecord): Boolean =
+        DeliveryRecord.current(records.list(record.key.scope, WINDOW, null))?.key == record.key
 
     /** 빌드 관찰은 그 빌드의 기록이다. 빌드 번호 없는 키로 오면 관찰의 번호를 붙인다(기록 단위, FX-D1) */
     private fun keyOf(
@@ -100,5 +109,8 @@ class DeliveryRecorder(
     private companion object {
         val log = LoggerFactory.getLogger(DeliveryRecorder::class.java)
         const val MAX_ATTEMPTS = 3
+
+        /** RollbackPlanner 를 부르는 유스케이스와 같은 창 */
+        const val WINDOW = 50
     }
 }

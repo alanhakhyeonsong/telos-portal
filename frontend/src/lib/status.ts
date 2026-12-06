@@ -1,4 +1,6 @@
+import type { Schemas } from '@/api/client'
 import type { Tone } from '@/design/components'
+import { resyncPending } from './rollback'
 
 /** 상태 값 → 화면 문구·색. 모르는 값은 원문을 회색으로 보인다(BE 가 값을 늘려도 화면이 깨지지 않게) */
 export interface StatusView {
@@ -100,6 +102,15 @@ export const tenantState = (s: string) => TENANT[s] ?? unknown(s)
 export const registrationStepStatus = (s: string) => REGISTRATION_STEP[s] ?? unknown(s)
 export const pullRequestState = (s: string) => PULL_REQUEST[s] ?? unknown(s)
 export const deliveryStatus = (s: string) => DELIVERY[s] ?? unknown(s)
+
+/**
+ * 배포 기록 하나의 표기. 재동기화 대기(이전 빌드로 되돌린 롤백 커밋이 점진 배포 단계에 있음)는 상태가 DEPLOYED 여도 "배포됨"으로 보이지 않는다.
+ * 중단(Degraded)은 경고, 진행·정지는 진행 중이다 (lessons-log 2026-12-06)
+ */
+export function deliveryView(d: Pick<Schemas['DeliveryResponse'], 'status' | 'sync'>): StatusView {
+  if (!resyncPending(d)) return deliveryStatus(d.status)
+  return d.sync?.healthStatus === 'DEGRADED' ? { label: '되돌리기 중단', tone: 'warning' } : { label: '되돌리는 중', tone: 'info', live: true }
+}
 export const healthStatus = (s: string) => HEALTH[s] ?? unknown(s)
 export const syncStatus = (s: string) => SYNC[s] ?? unknown(s)
 export const connectionState = (s: string) => CONNECTION[s] ?? unknown(s)

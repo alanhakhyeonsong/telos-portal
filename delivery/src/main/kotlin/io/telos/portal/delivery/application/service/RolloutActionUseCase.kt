@@ -80,7 +80,7 @@ class RolloutActionUseCase(
             null
         }
 
-    /** 중단 뒤 Git 을 맞출 롤백 대상 (RollbackPlanner: 중단으로 DEGRADED 가 된 커밋 앞의 지금 배포). 없으면 null */
+    /** 중단 뒤 Git 을 맞출 롤백 대상 (RollbackPlanner: 중단으로 DEGRADED·재동기화 대기가 된 기록 앞의 지금 배포). 없으면 null */
     private fun rollbackTarget(scope: DeliveryScope): DeliveryKey? =
         try {
             planner.target(records.list(scope, WINDOW, null), null).key
