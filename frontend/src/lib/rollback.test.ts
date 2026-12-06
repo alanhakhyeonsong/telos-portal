@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Schemas } from '@/api/client'
-import { findRecord, recordKey, recordTime, rollbackPlan, sameRecord } from './rollback'
+import { findRecord, recordKey, recordTime, resyncPending, rollbackPlan, sameRecord } from './rollback'
 
 type Delivery = Schemas['DeliveryResponse']
 
 const at = (min: number) => new Date(Date.UTC(2026, 10, 30, 12, 0) + min * 60_000).toISOString()
 
 /** 분 단위 시각으로 기록을 만든다. observed 가 없으면 sync 가 없다(갱신 시각 = seen) */
-function record(c: string, status: string, seen: number, opts: { observed?: number; updated?: number; gitops?: boolean; build?: number } = {}): Delivery {
+function record(c: string, status: string, seen: number, opts: { observed?: number; updated?: number; gitops?: boolean; build?: number; health?: string } = {}): Delivery {
   return {
     tenant: 't',
     app: 'web',
@@ -17,7 +17,7 @@ function record(c: string, status: string, seen: number, opts: { observed?: numb
     build: opts.build === undefined ? null : { number: opts.build, result: 'SUCCESS', startedAt: at(seen), finishedAt: null },
     image: null,
     gitops: opts.gitops === false ? null : { revision: 'e'.repeat(40), appliedAt: at(seen) },
-    sync: opts.observed === undefined ? null : { revision: 'e'.repeat(40), syncStatus: 'SYNCED', healthStatus: 'HEALTHY', observedAt: at(opts.observed) },
+    sync: opts.observed === undefined ? null : { revision: 'e'.repeat(40), syncStatus: 'SYNCED', healthStatus: opts.health ?? 'HEALTHY', observedAt: at(opts.observed) },
     deployedAt: null,
     firstSeenAt: at(seen),
     updatedAt: at(opts.updated ?? opts.observed ?? seen),
@@ -99,6 +99,34 @@ describe('배포 기록은 빌드 단위다 (FX-D1, 같은 커밋 재빌드)', (
     expect(plan.current?.build?.number).toBe(16)
     expect(plan.gitAhead).toBe(true)
     expect(plan.defaultTarget?.build?.number).toBe(16)
+  })
+
+  it('이전 빌드로 되돌린 커밋이 정지·중단되면(재동기화 대기) 지금 배포가 기본 대상이고 되돌린 빌드는 후보가 아니다 (lessons-log 2026-12-06)', () => {
+    for (const health of ['SUSPENDED', 'DEGRADED']) {
+      const items = [record('8', 'DEPLOYED', 20, { observed: 21, build: 18 }), record('7', 'DEPLOYED', 10, { observed: 40, build: 17, health })]
+      expect(resyncPending(items[1]!)).toBe(true)
+      const plan = rollbackPlan(items)
+      expect(plan.current?.build?.number).toBe(18)
+      expect(plan.gitAhead).toBe(true)
+      expect(plan.defaultTarget?.build?.number).toBe(18)
+      expect(plan.candidates.map((d) => d.build?.number)).toEqual([18])
+    }
+  })
+
+  it('모든 DEPLOYED 가 재동기화 대기면 그중 가장 최근이 지금 배포이고 앞섬은 없다 (BE 와 같은 대체 경로)', () => {
+    const items = [record('8', 'DEPLOYED', 20, { observed: 50, build: 18, health: 'SUSPENDED' }), record('7', 'DEPLOYED', 10, { observed: 40, build: 17, health: 'DEGRADED' })]
+    const plan = rollbackPlan(items)
+    expect(plan.current?.build?.number).toBe(18)
+    expect(plan.gitAhead).toBe(false)
+    expect(plan.defaultTarget?.build?.number).toBe(17)
+  })
+
+  it('되돌린 지금 배포가 다시 동기화되면 재동기화 대기였던 빌드는 다시 이전 후보다', () => {
+    const items = [record('8', 'DEPLOYED', 20, { observed: 50, build: 18 }), record('7', 'DEPLOYED', 10, { observed: 40, build: 17, health: 'DEGRADED' })]
+    const plan = rollbackPlan(items)
+    expect(plan.current?.build?.number).toBe(18)
+    expect(plan.gitAhead).toBe(false)
+    expect(plan.defaultTarget?.build?.number).toBe(17)
   })
 
   it('Git 이 앞서지 않으면 같은 커밋의 앞 빌드도 후보이고 기본 대상이다', () => {

@@ -83,6 +83,36 @@ class RollbackPlannerTest {
     }
 
     @Test
+    fun `이전 빌드로 되돌린 커밋이 정지·중단되면 지금 배포가 기본 대상이고 되돌린 빌드는 후보가 아니다 (lessons-log 2026-12-06)`() {
+        // 빌드 17(older) → 18(stable) 배포 뒤 17 로 되돌리는 커밋 'd' 가 카나리 20% 에서 정지했다. 17 은 이미 DEPLOYED 라 상태는 그대로다
+        val b17 = applied(older, 'a', t0, build = 17).synced(HealthStatus.HEALTHY, t0)
+        val b18 = applied(stable, 'b', t0.plusSeconds(600), build = 18).synced(HealthStatus.HEALTHY, t0.plusSeconds(600))
+        val paused = b17.synced(HealthStatus.SUSPENDED, t0.plusSeconds(1200), gitops = 'd')
+        paused.resyncPending shouldBe true
+        planner.target(listOf(paused, b18), null).key shouldBe DeliveryKey(ALPHA, stable, 18)
+
+        val aborted = paused.synced(HealthStatus.DEGRADED, t0.plusSeconds(1300), gitops = 'd')
+        val records = listOf(aborted, b18)
+        planner.target(records, null).key shouldBe DeliveryKey(ALPHA, stable, 18)
+        planner.target(records, stable, 18).key.buildNumber shouldBe 18
+        shouldThrow<NoRollbackTargetException> { planner.target(records, older, 17) }
+
+        // 18 로 되돌린 커밋이 동기화되면 규칙이 끝나고, 17 은 다시 이전 후보다
+        val back = b18.synced(HealthStatus.HEALTHY, t0.plusSeconds(1400), gitops = 'e')
+        planner.target(listOf(aborted, back), null).key shouldBe DeliveryKey(ALPHA, older, 17)
+    }
+
+    @Test
+    fun `모든 DEPLOYED 가 재동기화 대기면 그중 가장 최근이 지금 배포이고 앞섬은 없다`() {
+        val b17 = applied(older, 'a', t0, build = 17).synced(HealthStatus.HEALTHY, t0)
+        val b18 = applied(stable, 'b', t0.plusSeconds(600), build = 18).synced(HealthStatus.HEALTHY, t0.plusSeconds(600))
+        val p17 = b17.synced(HealthStatus.DEGRADED, t0.plusSeconds(900), gitops = 'd')
+        val p18 = b18.synced(HealthStatus.SUSPENDED, t0.plusSeconds(1200), gitops = 'e')
+        DeliveryRecord.current(listOf(p17, p18))!!.key.buildNumber shouldBe 18
+        planner.target(listOf(p17, p18), null).key.buildNumber shouldBe 17
+    }
+
+    @Test
     fun `같은 커밋의 재빌드는 빌드 번호로 고른다, 번호가 없으면 그 커밋의 가장 최근 후보다 (FX-D1)`() {
         val records =
             listOf(

@@ -527,6 +527,7 @@ data: {"reason":"COMPLETED","next":10240}
 - 같은 단계에서는 실패 상태에서 다른 결과로만 간다(`CI_FAILED` → `CI_SUCCEEDED` 재시도 성공, `DEGRADED` → `DEPLOYED`, `SYNC_FAILED` → `DEGRADED` 등). 같은 단계의 CI 재시도는 더 새 빌드 번호여야 한다.
 - 앞 단계로 되돌리는 관찰은 무시한다.
 - `DEPLOYED` 기록이 다른 리비전으로 다시 동기화되면(롤백으로 되돌아옴) 상태는 그대로 두고 `sync` 만 새로 한다. 같은 리비전의 반복 관찰은 무시한다.
+- 재동기화 대기(`resyncPending`): `DEPLOYED` 기록을 다른 리비전이 다시 가리키는데 Synced 이고 건강 상태가 `Progressing`·`Suspended`·`Degraded` 이면(이전 빌드로 되돌린 롤백 커밋이 점진 배포 단계에서 정지·중단됨) 상태는 `DEPLOYED` 그대로 두고 `sync` 에 그 건강 상태를 남긴다. 대기 중에는 건강 상태가 바뀔 때마다 쓰고, Healthy 가 되면 대기가 끝난다. 정상 기록의 같은 리비전 일시 비정상(Pod 재시작 등)은 무시한다. 지금 배포 중인 기록 자체에 이미지와 무관한 커밋(설정·전략 변경)이 들어가 점진 배포가 정지·진행 중인 것도 대기가 아니다(`DeliveryRecorder` 가 범위의 지금 배포인지 보고 무시한다). 롤링 롤백의 짧은 `Progressing` 동안에도 대기이고, 그동안 화면은 Git 이 앞선 것으로 본다(의도한 동작). 목록 배지는 대기 중 정지·진행이면 "되돌리는 중", 중단이면 "되돌리기 중단" 이다. 화면에서는 `status: DEPLOYED` 이고 `sync.healthStatus` 가 `HEALTHY` 가 아닌 기록이다(2026-12-06 되돌리기로 시작한 카나리 중단에서 그 카나리를 롤백 대상으로 제안한 오류 수정).
 - 같은 커밋의 더 새 빌드는 새 기록이다(V6 부터). 이전에는 한 행의 `build`, `image` 를 덮어써서 정지·중단한 재빌드가 "배포됨"으로 보였다(2026-12-06 화면 검증 I1).
 
 ```mermaid
@@ -622,8 +623,9 @@ Harbor 는 이 흐름에서 부르지 않는다. 이미지 digest 와 서명 여
 ```
 
 - 대상 고르기(`RollbackPlanner`, 같은 범위의 최근 기록 50개):
-  - 지금 배포 중 = 동기화 관찰이 가장 최근인 `DEPLOYED` 기록
+  - 지금 배포 중 = 재동기화 대기가 아닌 `DEPLOYED` 중 동기화 관찰이 가장 최근인 기록
   - 후보 = 그 밖의 `DEPLOYED` 기록 중 GitOps 반영 리비전(`gitops`)을 아는 것
+  - Git 앞섬 = 지금 배포보다 나중에 관찰된 `GITOPS_APPLIED`·`DEGRADED`·재동기화 대기 `DEPLOYED` 기록(GitOps 리비전 있음). 있으면 지금 배포도 후보이고 지정이 없을 때의 대상이며, 앞섬 기록 자체는 후보가 아니다(Git 이 이미 가리킨다)
   - 기록은 빌드 단위다. 같은 커밋의 앞 빌드도 따로 후보다
   - 지정이 없으면 지금 것보다 먼저 본 후보 중 가장 최근, 지정이 있으면 후보 안에 있어야 한다(빌드 번호를 주면 그 빌드, 아니면 그 커밋의 가장 최근 후보)
 - 동작: 대상 기록이 처음 GitOps 에 반영된 리비전의 `values-image.yaml` 을 그대로 되살린다(digest 와 `trace.sourceSha` 가 함께 맞는다). 되살린 파일에 대상 커밋 SHA 가 없으면 거부한다. 분기는 `DeployEnvPolicy.deployEnv` 다.
@@ -764,7 +766,7 @@ sequenceDiagram
 | `rollbackTargetCommitSha` | string | 예 | 롤백 대상(`RollbackPlanner`). 없으면 null |
 | `rollbackTargetBuildNumber` | integer | 예 | 롤백 대상의 빌드 번호. 같은 커밋 재빌드를 중단했을 때 운영 중인 앞 빌드를 가른다. 화면은 롤백 요청의 `targetBuildNumber` 로 넘긴다. 빌드를 모르는 기록이거나 대상이 없으면 null |
 
-- `RollbackPlanner` 규칙 추가: 지금 배포보다 나중에 관찰된 `GITOPS_APPLIED`·`DEGRADED` 기록이 있으면(Git 이 앞선 커밋을 가리킴, 정지·중단 직후) 지금 배포도 롤백 후보이고 지정이 없을 때의 대상이다. 그 롤백이 다시 동기화되면 규칙이 끝난다.
+- `RollbackPlanner` 규칙 추가: 지금 배포보다 나중에 관찰된 `GITOPS_APPLIED`·`DEGRADED`·재동기화 대기 `DEPLOYED` 기록이 있으면(Git 이 앞선 커밋을 가리킴, 정지·중단 직후) 지금 배포도 롤백 후보이고 지정이 없을 때의 대상이다. 그 앞섬 기록은 후보가 아니다. 그래서 이전 빌드로 되돌리는 롤백이 카나리로 나가다 중단돼도 제안 대상은 카나리 직전 운영 빌드다. 그 롤백이 다시 동기화되면 규칙이 끝난다.
 - 오류: 400 `ROLLOUT_REQUEST_INVALID`(모르는 action), 403 `ACCESS_DENIED`, 404 `APP_NOT_FOUND`, 409 `ROLLOUT_STATE_CONFLICT`(지금 상태에서 할 수 없음, Rollout 없음, 액션이 403·404 로 거부됨), 502 `TOOL_API_FAILED`, 503 `TOOLS_DISABLED`(도구 연결이나 액션 계정이 없음).
 
 ### 배포 전략 변경
