@@ -28,7 +28,13 @@ class RollbackPlannerTest {
         sha: CommitSha,
         gitops: Char,
         at: Instant,
-    ) = DeliveryRecord.open(UUID.randomUUID(), DeliveryKey(ALPHA, sha), GitOpsApplied(CommitSha(gitops.toString().repeat(40)), at), at)!!
+        build: Long? = null,
+    ) = DeliveryRecord.open(
+        UUID.randomUUID(),
+        DeliveryKey(ALPHA, sha, build),
+        GitOpsApplied(CommitSha(gitops.toString().repeat(40)), at),
+        at,
+    )!!
 
     private fun DeliveryRecord.synced(
         health: HealthStatus,
@@ -74,5 +80,20 @@ class RollbackPlannerTest {
         val aborted = applied(canary, 'c', t0.plusSeconds(1200)).synced(HealthStatus.DEGRADED, t0.plusSeconds(1300))
         val resynced = base[1].synced(HealthStatus.HEALTHY, t0.plusSeconds(1400), gitops = 'd')
         planner.target(listOf(base[0], resynced, aborted), null).key.commitSha shouldBe older
+    }
+
+    @Test
+    fun `같은 커밋의 재빌드는 빌드 번호로 고른다, 번호가 없으면 그 커밋의 가장 최근 후보다 (FX-D1)`() {
+        val records =
+            listOf(
+                applied(stable, 'a', t0, build = 15).synced(HealthStatus.HEALTHY, t0),
+                applied(stable, 'b', t0.plusSeconds(300), build = 16).synced(HealthStatus.HEALTHY, t0.plusSeconds(300)),
+                applied(canary, 'c', t0.plusSeconds(600), build = 20).synced(HealthStatus.HEALTHY, t0.plusSeconds(600)),
+            )
+        planner.target(records, null).key shouldBe DeliveryKey(ALPHA, stable, 16)
+        planner.target(records, stable).key.buildNumber shouldBe 16
+        planner.target(records, stable, 15).key.buildNumber shouldBe 15
+        shouldThrow<NoRollbackTargetException> { planner.target(records, stable, 99) }
+        shouldThrow<NoRollbackTargetException> { planner.target(records, canary, 20) }
     }
 }

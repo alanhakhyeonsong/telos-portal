@@ -5,9 +5,9 @@ import { errorMessage } from '@/api/errors'
 import { useRolloutAction } from '@/api/queries'
 import { Badge, Button, Card, DescriptionList, GuardedButton, Sheet, StatusDot, useToast } from '@/design/components'
 import type { Access } from '@/lib/authz'
-import { relativeTime } from '@/lib/format'
+import { relativeTime, shortSha } from '@/lib/format'
 import {
-  canaryStepLabel,
+  canaryProgressLabel,
   promoteConfirmText,
   rolloutActionBlocked,
   rolloutActionLabel,
@@ -49,12 +49,13 @@ export function RolloutPanel({
   environment: string
   rollout: Rollout
   actions?: ActionAccess
-  /** 중단된 뒤에만 넘긴다: "Git 도 되돌리기". targetSha 가 없으면 비활성 */
-  rollback?: { access: Access; targetSha: string | undefined; onClick: () => void }
+  /** 중단된 뒤에만 넘긴다: "Git 도 되돌리기". targetSha 가 없으면 비활성. targetBuild 는 대상 빌드 번호(같은 커밋 재빌드 구분) */
+  rollback?: { access: Access; targetSha: string | undefined; targetBuild?: number | null; onClick: () => void }
 }) {
   const phase = rolloutPhaseView(rollout)
   const canary = rollout.strategy === 'CANARY'
-  const step = canary ? canaryStepLabel(rollout.currentStep, rollout.totalSteps) : null
+  // 중단 뒤에는 Rollouts 가 단계 인덱스를 처음으로 돌려 "시작 전" 처럼 보이므로 단계를 숨긴다
+  const step = canary && !rollout.aborted ? canaryProgressLabel(rollout) : null
   const mismatch = trafficMismatchMessage(rollout)
   const routeStalled = routeNotReadyMessage(rollout)
   return (
@@ -118,6 +119,12 @@ export function RolloutPanel({
           <p>
             트래픽은 안정 버전으로 돌아갔지만 Git 은 아직 새 커밋을 가리켜요. Git 도 되돌려야 다음 동기화에서 다시 배포되지 않아요.
           </p>
+          {rollback.targetSha && (
+            <p className={styles.meta} data-testid="rollback-target">
+              되돌릴 대상 <span className="mono">{shortSha(rollback.targetSha)}</span>
+              {rollback.targetBuild != null && ` · 빌드 #${rollback.targetBuild}`}
+            </p>
+          )}
           <GuardedButton
             variant="danger"
             size="sm"

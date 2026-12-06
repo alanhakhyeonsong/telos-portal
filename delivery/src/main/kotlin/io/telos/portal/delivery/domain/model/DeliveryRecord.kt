@@ -74,7 +74,7 @@ data class DeliveryCursor(
 )
 
 /**
- * 배포 기록 (design.md §3.11.3). 커밋 하나가 한 환경에 닿기까지를 한 행으로 추적한다.
+ * 배포 기록 (design.md §3.11.3). 빌드 하나(커밋 + 빌드 번호, 이미지 하나)가 한 환경에 닿기까지를 한 행으로 추적한다(FX-D1).
  * 상태는 관찰(apply)로만 바뀌고 앞으로만 간다. 생성자는 닫고 open(첫 관찰)·restore(저장소)로만 만든다.
  * deployedAt 은 처음 DEPLOYED 가 된 동기화 관찰 시각이다. 롤백으로 다시 동기화돼도 바꾸지 않는다(배포 전후 비교의 기준, 계획 B4).
  * version 은 저장소의 낙관적 잠금 값이다
@@ -106,14 +106,6 @@ data class DeliveryRecord private constructor(
         if (observation is SyncObserved && next == DeliveryStatus.DEPLOYED && status == DeliveryStatus.DEPLOYED) {
             return if (sync?.revision != observation.revision) filled(observation, next, now) else null
         }
-        // 같은 커밋을 다시 빌드해 성공했다(CI 를 이미 지난 기록, 예: 배포된 커밋 재빌드). 기록은 커밋당 한 행이므로 상태는 그대로 두고
-        // 빌드·이미지만 더 새 빌드로 바꾼다. 그 이미지가 GitOps 를 거쳐 다시 배포된다(2026-11-27 관측 탭 실측: 첫 빌드 digest 에 머묾)
-        if (observation is BuildFinished &&
-            observation.result == BuildResult.SUCCESS &&
-            !status.canAdvanceTo(DeliveryStatus.CI_SUCCEEDED)
-        ) {
-            return if (observation.buildNumber > (build?.number ?: Long.MIN_VALUE)) filled(observation, status, now) else null
-        }
         if (!status.canAdvanceTo(next)) return null
         // 같은 단계의 CI 재시도(실패 → 성공)는 더 새 빌드여야 한다. 늦게 온 옛 빌드 결과로 바꾸지 않는다
         if (observation is BuildFinished && next.sameStage(status) && observation.buildNumber <= (build?.number ?: Long.MIN_VALUE)) {
@@ -124,14 +116,30 @@ data class DeliveryRecord private constructor(
 
     private fun target(o: DeliveryObservation): DeliveryStatus? =
         when (o) {
-            is BuildStarted -> DeliveryStatus.BUILDING
-            is BuildFinished -> if (o.result == BuildResult.SUCCESS) DeliveryStatus.CI_SUCCEEDED else DeliveryStatus.CI_FAILED
+            // 다른 빌드의 관찰은 이 기록 것이 아니다(재빌드는 새 기록이다). 빌드 번호를 모르고 연 기록은 첫 빌드 관찰을 받는다
+            is BuildStarted -> DeliveryStatus.BUILDING.takeIf { ownBuild(o.buildNumber) }
+            is BuildFinished ->
+                (
+                    if (o.result ==
+                        BuildResult.SUCCESS
+                    ) {
+                        DeliveryStatus.CI_SUCCEEDED
+                    } else {
+                        DeliveryStatus.CI_FAILED
+                    }
+                ).takeIf { ownBuild(o.buildNumber) }
             is GitOpsApplied -> DeliveryStatus.GITOPS_APPLIED
             // 이 기록(소스 커밋)의 동기화인지는 부르는 쪽이 리비전의 이미지 값 파일로 정했다
             is SyncObserved -> syncTarget(o)
-            // GitOps 에 반영됐는데 동기화를 보지 못한 기록만 끝낸다. 그 전 단계 기록은 아직 진행 중일 수 있다
-            is Superseded -> if (status == DeliveryStatus.GITOPS_APPLIED && o.by != key.commitSha) DeliveryStatus.SUPERSEDED else null
+            // GitOps 에 반영됐는데 동기화를 보지 못한 기록만 끝낸다. 그 전 단계 기록은 아직 진행 중일 수 있다.
+            // 같은 커밋의 다른 빌드가 배포돼도 끝난다(재빌드가 앞 빌드를 밀어냄)
+            is Superseded -> if (status == DeliveryStatus.GITOPS_APPLIED && o.by != key) DeliveryStatus.SUPERSEDED else null
         }
+
+    /** 빌드 번호 없이 연 기록이 첫 빌드 관찰을 받으면 그 번호가 키가 된다(저장소 열 build_number 와 같게) */
+    private fun ownKey(number: Long): DeliveryKey = if (key.buildNumber == null) key.copy(buildNumber = number) else key
+
+    private fun ownBuild(number: Long): Boolean = (key.buildNumber ?: build?.number ?: number) == number
 
     private fun syncTarget(o: SyncObserved): DeliveryStatus? =
         when {
@@ -148,9 +156,16 @@ data class DeliveryRecord private constructor(
         now: Instant,
     ): DeliveryRecord =
         when (o) {
-            is BuildStarted -> copy(status = next, build = BuildInfo(o.buildNumber, null, o.at, null), updatedAt = now)
+            is BuildStarted ->
+                copy(
+                    key = ownKey(o.buildNumber),
+                    status = next,
+                    build = BuildInfo(o.buildNumber, null, o.at, null),
+                    updatedAt = now,
+                )
             is BuildFinished ->
                 copy(
+                    key = ownKey(o.buildNumber),
                     status = next,
                     build =
                         BuildInfo(

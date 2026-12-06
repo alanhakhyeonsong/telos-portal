@@ -84,7 +84,7 @@ class DeliveryApiTest {
 
     @Test
     fun `커밋 하나가 DEPLOYED 까지 기록되고 상세 API 로 읽힌다`() {
-        val key = DeliveryKey(scope("flow"), sha(1))
+        val key = DeliveryKey(scope("flow"), sha(1), 7)
         observe.observe(ObserveDeliveryCommand(key, BuildStarted(7, t0))) shouldBe ObserveOutcome.CREATED
         observe.observe(
             ObserveDeliveryCommand(key, BuildFinished(7, BuildResult.SUCCESS, ImageInfo(digest, true), t0.plusSeconds(60))),
@@ -94,6 +94,7 @@ class DeliveryApiTest {
         observe.observe(
             ObserveDeliveryCommand(key, SyncObserved(gitops, SyncStatus.SYNCED, HealthStatus.HEALTHY, false, t0.plusSeconds(90))),
         ) shouldBe ObserveOutcome.ADVANCED
+        // 다른 빌드의 관찰은 이 기록을 바꾸지 않는다
         observe.observe(ObserveDeliveryCommand(key, BuildStarted(8, t0.plusSeconds(100)))) shouldBe ObserveOutcome.IGNORED
 
         val body = read("${path("flow")}/${sha(1)}")
@@ -147,7 +148,7 @@ class DeliveryApiTest {
 
     @Test
     fun `저장소는 같은 키를 두 번 열지 않고, 옛 version 으로는 고치지 않는다`() {
-        val key = DeliveryKey(scope("store"), sha(2))
+        val key = DeliveryKey(scope("store"), sha(2), 1)
         observe.observe(ObserveDeliveryCommand(key, BuildStarted(1, t0)))
         val current = records.find(key)!!
         val duplicate = DeliveryRecord.open(UUID.randomUUID(), key, BuildStarted(1, t0), t0)!!
@@ -180,6 +181,42 @@ class DeliveryApiTest {
         records.find(DeliveryKey(s, sha(1))) shouldBe null
         records.find(DeliveryKey(s, sha(2)))!!.status.name shouldBe "DEPLOYED"
         records.find(DeliveryKey(s, sha(3))) shouldBe null
-        records.find(DeliveryKey(s, sha(4)))!!.status.name shouldBe "BUILDING"
+        records.find(DeliveryKey(s, sha(4), 1))!!.status.name shouldBe "BUILDING"
+    }
+
+    @Test
+    fun `같은 커밋의 재빌드는 따로 기록되고 상세는 build 로 고른다, 없으면 가장 새 빌드다 (V6, FX-D1)`() {
+        val s = scope("rebuild")
+        observe.observe(ObserveDeliveryCommand(DeliveryKey(s, sha(5), 16), BuildStarted(16, t0))) shouldBe ObserveOutcome.CREATED
+        observe.observe(ObserveDeliveryCommand(DeliveryKey(s, sha(5), 17), BuildStarted(17, t0.plusSeconds(60)))) shouldBe
+            ObserveOutcome.CREATED
+        // 빌드 번호 없이 와도 관찰의 번호로 그 빌드 기록을 찾는다
+        observe.observe(
+            ObserveDeliveryCommand(
+                DeliveryKey(s, sha(5)),
+                BuildFinished(16, BuildResult.SUCCESS, ImageInfo(digest, true), t0.plusSeconds(90)),
+            ),
+        ) shouldBe ObserveOutcome.ADVANCED
+
+        records.latest(s, sha(5))!!.key.buildNumber shouldBe 17
+        read("${path("rebuild")}/${sha(5)}").get("build").get("number").asLong() shouldBe 17
+        read("${path("rebuild")}/${sha(5)}", "build" to "16").get("status").asString() shouldBe "CI_SUCCEEDED"
+        mvc
+            .get("${path("rebuild")}/${sha(5)}?build=99") { with(viewer) }
+            .andExpect {
+                status { isNotFound() }
+                jsonPath("$.code") { value("DELIVERY_NOT_FOUND") }
+            }
+        read(path("rebuild")).get("items").size() shouldBe 2
+    }
+
+    @Test
+    fun `빌드 번호 없는 기록은 커밋마다 하나다 (NULLS NOT DISTINCT)`() {
+        val s = scope("nobuild")
+        val first = DeliveryRecord.open(UUID.randomUUID(), DeliveryKey(s, sha(6)), GitOpsApplied(gitops, t0), t0)!!
+        val second = DeliveryRecord.open(UUID.randomUUID(), DeliveryKey(s, sha(6)), GitOpsApplied(gitops, t0), t0)!!
+        records.insert(first) shouldBe true
+        records.insert(second) shouldBe false
+        records.find(DeliveryKey(s, sha(6)))!!.id shouldBe first.id
     }
 }

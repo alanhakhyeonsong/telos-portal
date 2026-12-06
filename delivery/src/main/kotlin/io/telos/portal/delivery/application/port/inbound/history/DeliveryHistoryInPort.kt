@@ -8,6 +8,6 @@ interface DeliveryHistoryInPort {
     /** 한 범위(팀·앱·환경)의 기록을 최근 것부터(처음 본 시각 내림차순, 같으면 id 내림차순) 준다. 없으면 빈 목록 */
     fun list(query: ListDeliveriesQuery): DeliveryPageResult
 
-    /** 기록 하나. 없으면 DeliveryNotFoundException */
+    /** 기록 하나. key.buildNumber 가 null 이면 그 커밋의 가장 새 빌드 기록이다. 없으면 DeliveryNotFoundException */
     fun get(key: DeliveryKey): DeliveryRecord
 }

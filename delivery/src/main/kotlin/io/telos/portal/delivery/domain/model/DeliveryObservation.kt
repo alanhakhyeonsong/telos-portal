@@ -45,8 +45,11 @@ data class SyncObserved(
     override val at: Instant,
 ) : DeliveryObservation
 
-/** 이 기록의 GitOps 커밋을 포함한 리비전이 동기화됐는데 배포된 것은 다른 소스 커밋(by)이다. 배포되지 못하고 밀려난 기록을 끝낸다 */
+/**
+ * 이 기록의 GitOps 커밋을 포함한 리비전이 동기화됐는데 배포된 것은 다른 기록(by: 다른 커밋, 또는 같은 커밋의 다른 빌드)이다.
+ * 배포되지 못하고 밀려난 기록을 끝낸다
+ */
 data class Superseded(
-    val by: CommitSha,
+    val by: DeliveryKey,
     override val at: Instant,
 ) : DeliveryObservation

@@ -89,7 +89,7 @@ class RolloutActionUseCaseTest :
                 Then("abort 를 보내고 롤백(Git 되돌리기)을 제안한다. 대상은 중단한 커밋 앞의 지금 배포다") {
                     actions.calls.single().second shouldBe "abort"
                     r.rollbackSuggested shouldBe true
-                    r.rollbackTarget shouldBe stable
+                    r.rollbackTarget?.commitSha shouldBe stable
                 }
             }
         }

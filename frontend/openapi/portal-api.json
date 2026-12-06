@@ -1246,6 +1246,14 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "name" : "build",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -1776,6 +1784,10 @@
           },
           "rollbackTargetCommitSha" : {
             "type" : [ "string", "null" ]
+          },
+          "rollbackTargetBuildNumber" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
           }
         }
       },
@@ -1784,6 +1796,10 @@
         "properties" : {
           "targetCommitSha" : {
             "type" : [ "string", "null" ]
+          },
+          "targetBuildNumber" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
           }
         }
       },
@@ -1792,6 +1808,10 @@
         "properties" : {
           "targetCommitSha" : {
             "type" : "string"
+          },
+          "targetBuildNumber" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
           },
           "mode" : {
             "type" : "string"
@@ -2258,6 +2278,17 @@
             "format" : "int32"
           },
           "totalSteps" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "weightSteps" : {
+            "type" : [ "array", "null" ],
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "currentWeightStep" : {
             "type" : [ "integer", "null" ],
             "format" : "int32"
           },

@@ -21,7 +21,28 @@ class RolloutTest {
         detached: Boolean = false,
         canary: Int? = null,
         route: Int? = null,
-    ) = RolloutView(strategy, detached, phase, false, null, null, canary, route, null, null, null, null, null, null)
+        pausedFor: Duration? = Duration.ofSeconds(30),
+    ) = RolloutView(
+        strategy,
+        detached,
+        phase,
+        false,
+        null,
+        null,
+        canary,
+        route,
+        null,
+        null,
+        null,
+        null,
+        null,
+        pausedFor?.let { OBSERVED.minus(it) },
+        observedAt = OBSERVED,
+    )
+
+    private companion object {
+        val OBSERVED: Instant = Instant.parse("2026-12-06T07:00:00Z")
+    }
 
     @Test
     fun `동작마다 허용 상태 표 (카나리 다음 단계는 Paused 만, 끝까지는 카나리 진행 중·블루그린 Paused, 중단은 진행 중)`() {
@@ -67,6 +88,16 @@ class RolloutTest {
         view(DeliveryStrategy.CANARY, RolloutPhase.PAUSED, canary = 20, route = 20).trafficMismatch shouldBe false
         view(DeliveryStrategy.CANARY, RolloutPhase.PAUSED, canary = 20, route = null).trafficMismatch shouldBe false
         view(DeliveryStrategy.BLUE_GREEN, RolloutPhase.PAUSED, canary = 20, route = 0).trafficMismatch shouldBe false
+    }
+
+    @Test
+    fun `비율 불일치는 정지 30초 뒤에만 판정한다, 액션 직후·진행 중·정지 시각 모름은 경고하지 않는다 (FX-D2)`() {
+        val c = DeliveryStrategy.CANARY
+        view(c, RolloutPhase.PAUSED, canary = 20, route = 0, pausedFor = Duration.ofSeconds(29)).trafficMismatch shouldBe false
+        view(c, RolloutPhase.PAUSED, canary = 20, route = 0, pausedFor = Duration.ofSeconds(30)).trafficMismatch shouldBe true
+        view(c, RolloutPhase.PAUSED, canary = 20, route = 0, pausedFor = null).trafficMismatch shouldBe false
+        view(c, RolloutPhase.PROGRESSING, canary = 50, route = 20).trafficMismatch shouldBe false
+        RolloutView.rolling().trafficMismatch shouldBe false
     }
 
     @Test
@@ -118,5 +149,61 @@ class RolloutTest {
         applied.then(sync(health = HealthStatus.PROGRESSING)).status shouldBe DeliveryStatus.GITOPS_APPLIED
         applied.then(sync(health = HealthStatus.SUSPENDED), sync(health = HealthStatus.DEGRADED)).status shouldBe DeliveryStatus.DEGRADED
         applied.then(sync(health = HealthStatus.SUSPENDED), sync()).status shouldBe DeliveryStatus.DEPLOYED
+    }
+
+    @Test
+    fun `비율 단계 - 표준 프리셋(100 암묵)은 20·50·100, 정지는 세지 않는다 (차트 실측 인덱스, I5)`() {
+        val standard = listOf(20, null, 50, null)
+        CanaryWeightProgress.of(standard, 0) shouldBe CanaryWeightProgress(listOf(20, 50, 100), 0)
+        // 20% 정지 currentStepIndex 1, 50% 정지 3, 완료 4 (2026-12-06 실측)
+        CanaryWeightProgress.of(standard, 1)!!.currentWeightStep shouldBe 1
+        CanaryWeightProgress.of(standard, 2)!!.currentWeightStep shouldBe 1
+        CanaryWeightProgress.of(standard, 3)!!.currentWeightStep shouldBe 2
+        CanaryWeightProgress.of(standard, 4)!!.currentWeightStep shouldBe 3
+    }
+
+    @Test
+    fun `비율 단계 - 빠르게·마지막 100 명시·경계값과 단계 없음`() {
+        CanaryWeightProgress.of(listOf(50, null), 1) shouldBe CanaryWeightProgress(listOf(50, 100), 1)
+        CanaryWeightProgress.of(listOf(50, null), 2) shouldBe CanaryWeightProgress(listOf(50, 100), 2)
+        // 100 을 명시하면 더하지 않는다. 마지막 setWeight 100 을 지나면 끝
+        val explicit = listOf(20, null, 50, null, 100)
+        CanaryWeightProgress.of(explicit, 4) shouldBe CanaryWeightProgress(listOf(20, 50, 100), 2)
+        CanaryWeightProgress.of(explicit, 5)!!.currentWeightStep shouldBe 3
+        // 상태가 아직 없거나 범위를 벗어난 인덱스는 0..steps 개수로 자른다
+        CanaryWeightProgress.of(standard(), null)!!.currentWeightStep shouldBe 0
+        CanaryWeightProgress.of(standard(), -1)!!.currentWeightStep shouldBe 0
+        CanaryWeightProgress.of(standard(), 9)!!.currentWeightStep shouldBe 3
+        CanaryWeightProgress.of(emptyList(), 0) shouldBe null
+    }
+
+    private fun standard() = listOf(20, null, 50, null)
+
+    @Test
+    fun `진행 중(PROGRESSING)에도 마지막 상태 변화 30초 뒤 비율이 다르면 불일치다 (라우트를 못 바꾸고 멈춤, 경계 30초)`() {
+        val base =
+            RolloutView(
+                DeliveryStrategy.CANARY,
+                false,
+                RolloutPhase.PROGRESSING,
+                false,
+                2,
+                4,
+                50,
+                20,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                observedAt = OBSERVED,
+            )
+        base.copy(progressingSince = OBSERVED.minusSeconds(30)).trafficMismatch shouldBe true
+        base.copy(progressingSince = OBSERVED.minusSeconds(29)).trafficMismatch shouldBe false
+        base.copy(progressingSince = null).trafficMismatch shouldBe false
+        base.copy(progressingSince = OBSERVED.minusSeconds(60), routeCanaryWeight = 50).trafficMismatch shouldBe false
+        // 끝났거나 중단된 상태는 판정하지 않는다
+        base.copy(phase = RolloutPhase.DEGRADED, progressingSince = OBSERVED.minusSeconds(60)).trafficMismatch shouldBe false
     }
 }

@@ -78,6 +78,27 @@ class ClusterReader(
             )
         }
 
+    /**
+     * 이름이 name 인 ReplicaSet 의 첫 컨테이너 이미지 (점진 배포 안정 버전 이미지, 계획 portal-progressive-delivery-fixes L3).
+     * 목록이 아니라 이름으로 하나만 읽는다(replicasets get). ReplicaSet 이 없거나 컨테이너가 없으면 null
+     */
+    fun replicaSetImage(
+        namespace: String,
+        name: String,
+    ): String? =
+        client
+            .apps()
+            .replicaSets()
+            .inNamespace(namespace)
+            .withName(name)
+            .get()
+            ?.spec
+            ?.template
+            ?.spec
+            ?.containers
+            ?.firstOrNull()
+            ?.image
+
     /** core/v1 이벤트. 최근 것부터 */
     fun events(namespace: String): List<KubeEvent> =
         client

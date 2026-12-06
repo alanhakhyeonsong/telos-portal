@@ -1,6 +1,6 @@
 package io.telos.portal.delivery.application.port.inbound.rollout
 
-import io.telos.portal.delivery.domain.model.CommitSha
+import io.telos.portal.delivery.domain.model.DeliveryKey
 import io.telos.portal.delivery.domain.model.DeliveryScope
 import io.telos.portal.delivery.domain.model.RolloutAction
 import io.telos.portal.delivery.domain.model.RolloutPhase
@@ -28,6 +28,6 @@ data class RolloutActionResult(
     val phaseAfter: RolloutPhase?,
     /** 중단 뒤에는 Git 도 되돌리도록 롤백을 제안한다 (PD-D8, 자동 revert 하지 않는다) */
     val rollbackSuggested: Boolean,
-    /** 제안하는 롤백 대상 소스 커밋. 없으면 null */
-    val rollbackTarget: CommitSha?,
+    /** 제안하는 롤백 대상 기록의 키(커밋·빌드 번호). 없으면 null */
+    val rollbackTarget: DeliveryKey?,
 )

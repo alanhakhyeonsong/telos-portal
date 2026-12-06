@@ -89,7 +89,10 @@ enum class RolloutAction(
 /**
  * 한 환경의 점진 배포 상태 (계획서 핵심 로직 2). Rollout 이 없으면 ROLLING 하나로 끝난다(rolling()).
  * 카나리 비율은 Rollout status 값(canaryWeight)과 HTTPRoute canary backendRef weight(routeCanaryWeight)를 함께 둔다.
- * 둘이 다르면 trafficMismatch 다(ADR 0035 실측 함정 1·2 가 다시 나면 화면에 경고가 뜬다).
+ * 정지한 지, 또는 진행 중(PROGRESSING) 상태가 마지막으로 바뀐 지 MISMATCH_SETTLE(30초)이 지났는데도 둘이 다르면 trafficMismatch 다
+ * (ADR 0035 실측 함정 1·2 가 다시 나면 화면에 경고가 뜬다. 컨트롤러가 라우트를 못 바꿔 진행 중에 멈춘 경우도 잡는다, 리뷰 2026-12-06).
+ * 기준 시각(pausedSince, progressingSince)은 클러스터 시각이고 observedAt 은 포털 시계라 시계 차이만큼 30초가 늘거나 준다.
+ * 액션 직후에는 컨트롤러가 라우트와 status 를 차례로 바꾸고 Argo CD 캐시도 늦어 잠깐 다를 수 있어 바로 판정하지 않는다(계획 FX-D2, I3).
  * 카나리 라우트에 canary backendRef 가 아예 없으면 routeNotReady 다(전략 커밋 뒤 동기화가 HTTPRoute 를 건너뛰어 Rollout 이 비율을 못 바꾸고 멈춘 경우)
  */
 data class RolloutView(
@@ -121,13 +124,25 @@ data class RolloutView(
      * 카나리가 아니거나 라우팅 설정·라우트를 읽지 못했으면 null
      */
     val routeCanaryBackend: Boolean? = null,
+    /** 이 상태를 읽은 시각. 모르면 null 이고 trafficMismatch 를 판정하지 않는다 */
+    val observedAt: Instant? = null,
+    /** 카나리 비율 단계(setWeight 기준). 카나리가 아니거나 steps 가 없으면 null */
+    val weightProgress: CanaryWeightProgress? = null,
+    /** Rollout status.conditions 의 Progressing lastUpdateTime (진행 상태가 마지막으로 바뀐 시각). 모르면 null */
+    val progressingSince: Instant? = null,
 ) {
     val trafficMismatch: Boolean
-        get() =
-            strategy == DeliveryStrategy.CANARY &&
-                canaryWeight != null &&
-                routeCanaryWeight != null &&
-                canaryWeight != routeCanaryWeight
+        get() {
+            if (strategy != DeliveryStrategy.CANARY || canaryWeight == null || routeCanaryWeight == null) return false
+            if (canaryWeight == routeCanaryWeight || observedAt == null) return false
+            val since =
+                when (phase) {
+                    RolloutPhase.PAUSED -> pausedSince
+                    RolloutPhase.PROGRESSING -> progressingSince
+                    else -> null
+                } ?: return false
+            return Duration.between(since, observedAt) >= MISMATCH_SETTLE
+        }
 
     /**
      * 라우트 미반영으로 멈춤 (2026-11-30 nhncloud alpha 실측). 롤링 → 카나리 커밋 뒤 Argo CD 가 오래된 diff 로 Rollout·canary Service 만 적용하고
@@ -159,9 +174,42 @@ data class RolloutView(
     }
 
     companion object {
+        /** 정지 뒤 비율 불일치를 판정하기까지 기다리는 시간 (FX-D2) */
+        val MISMATCH_SETTLE: Duration = Duration.ofSeconds(30)
+
         /** Rollout 이 없는 환경 (Deployment 롤링) */
         fun rolling() =
             RolloutView(DeliveryStrategy.ROLLING, false, null, false, null, null, null, null, null, null, null, null, null, null)
+    }
+}
+
+/**
+ * 카나리 비율 단계 (계획 portal-progressive-delivery-fixes L4, FX-D3). Rollout steps 는 정지(pause)를 포함해 세서
+ * currentStepIndex/steps 개수로 보이면 50% 정지가 "4/4" 처럼 마지막 단계로 보인다(I5). 사용자가 보는 것은 비율이라 setWeight 만 센다.
+ * - weightSteps: setWeight 값을 차례로, 마지막이 100 이 아니면 100(암묵 완료)을 더한다. 표준 프리셋 [20, 50, 100], 빠르게 [50, 100]
+ * - currentWeightStep: 지난 비율 단계 수(0..weightSteps 개수). currentStepIndex 앞의 setWeight 개수이고, 모든 steps 를 지나면 전부다
+ */
+data class CanaryWeightProgress(
+    val weightSteps: List<Int>,
+    val currentWeightStep: Int,
+) {
+    companion object {
+        private const val FULL = 100
+
+        /**
+         * steps 는 Rollout spec.strategy.canary.steps 를 차례로 옮긴 것이다: setWeight 단계는 그 비율, 그 밖(pause 등)은 null.
+         * steps 가 비면(서비스 없는 detach Rollout 등) null. currentStepIndex 가 없으면 시작 전(0)으로 본다
+         */
+        fun of(
+            steps: List<Int?>,
+            currentStepIndex: Int?,
+        ): CanaryWeightProgress? {
+            if (steps.isEmpty()) return null
+            val weights = steps.filterNotNull().let { if (it.lastOrNull() == FULL) it else it + FULL }
+            val index = (currentStepIndex ?: 0).coerceIn(0, steps.size)
+            val passed = if (index == steps.size) weights.size else steps.take(index).count { it != null }
+            return CanaryWeightProgress(weights, passed)
+        }
     }
 }
 

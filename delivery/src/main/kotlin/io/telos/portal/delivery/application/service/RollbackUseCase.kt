@@ -39,7 +39,7 @@ class RollbackUseCase(
     override fun rollback(command: RollbackCommand): RollbackResult {
         val scope = command.scope
         val app = tool(GITOPS_CD) { syncStates.application(scope) } ?: throw AppNotFoundException()
-        val target = planner.target(records.list(scope, WINDOW, null), command.target)
+        val target = planner.target(records.list(scope, WINDOW, null), command.target, command.targetBuildNumber)
         val sha = target.key.commitSha
         val content =
             tool(SOURCE_CONTROL) { gitops.imageFile(app.repository, scope, target.gitops!!.revision) }
@@ -51,13 +51,20 @@ class RollbackUseCase(
         val result =
             if (deployEnvPolicy.deployEnv(app)) {
                 val commit = tool(SOURCE_CONTROL) { gitops.commitImageFile(app.repository, scope, content, "$title\n\n$body") }
-                RollbackResult(sha, RollbackMode.COMMIT, commit, null)
+                RollbackResult(sha, target.key.buildNumber, RollbackMode.COMMIT, commit, null)
             } else {
                 val branch = "telos/rollback/${scope.environment}/${scope.app}-${sha.value.take(SHORT)}-${command.requestId.take(SHORT)}"
                 val url = tool(SOURCE_CONTROL) { gitops.proposeImageFile(app.repository, scope, branch, content, title, body) }
-                RollbackResult(sha, RollbackMode.PULL_REQUEST, null, url)
+                RollbackResult(sha, target.key.buildNumber, RollbackMode.PULL_REQUEST, null, url)
             }
-        log.info("롤백 요청 scope={} target={} mode={} requestId={}", scope, sha, result.mode, command.requestId)
+        log.info(
+            "롤백 요청 scope={} target={} build={} mode={} requestId={}",
+            scope,
+            sha,
+            target.key.buildNumber,
+            result.mode,
+            command.requestId,
+        )
         return result
     }
 

@@ -14,7 +14,9 @@ import io.telos.portal.delivery.application.port.inbound.strategy.StrategyChange
 import io.telos.portal.delivery.application.port.inbound.strategy.StrategyChangeResult
 import io.telos.portal.delivery.domain.exception.RolloutStateConflictException
 import io.telos.portal.delivery.domain.model.AppName
+import io.telos.portal.delivery.domain.model.CanaryWeightProgress
 import io.telos.portal.delivery.domain.model.CommitSha
+import io.telos.portal.delivery.domain.model.DeliveryKey
 import io.telos.portal.delivery.domain.model.DeliveryRecord
 import io.telos.portal.delivery.domain.model.DeliveryScope
 import io.telos.portal.delivery.domain.model.DeliveryStrategy
@@ -90,6 +92,8 @@ class RolloutApiTest {
                             "img@sha256:new",
                             Instant.parse("2026-11-30T01:00:00Z"),
                             true,
+                            Instant.parse("2026-11-30T01:01:00Z"),
+                            CanaryWeightProgress(listOf(20, 50, 100), 1),
                         ),
                         StrategySwitch(StrategySwitchStage.STRATEGY_SWITCH_STALLED, Instant.parse("2026-11-30T00:00:00Z")),
                     )
@@ -111,7 +115,7 @@ class RolloutApiTest {
                         RolloutPhase.PAUSED,
                         null,
                         abort,
-                        if (abort) CommitSha("1".repeat(40)) else null,
+                        if (abort) DeliveryKey(command.scope, CommitSha("1".repeat(40)), 17) else null,
                     )
                 }
             }
@@ -157,6 +161,9 @@ class RolloutApiTest {
             jsonPath("$.phase") { value("PAUSED") }
             jsonPath("$.trafficMismatch") { value(true) }
             jsonPath("$.routeNotReady") { value(false) }
+            jsonPath("$.totalSteps") { value(5) }
+            jsonPath("$.weightSteps[2]") { value(100) }
+            jsonPath("$.currentWeightStep") { value(1) }
             jsonPath("$.strategySwitch.stage") { value("STRATEGY_SWITCH_STALLED") }
         }
         mvc.get(path("alpha", team = "team-b")) { with(user("viewer-a", "tenant-team-a")) }.andExpect {
@@ -187,6 +194,7 @@ class RolloutApiTest {
             status { isOk() }
             jsonPath("$.rollbackSuggested") { value(true) }
             jsonPath("$.rollbackTargetCommitSha") { value("1".repeat(40)) }
+            jsonPath("$.rollbackTargetBuildNumber") { value(17) }
         }
         act("prod", "PROMOTE_FULL", dev).andExpect { jsonPath("$.code") { value("ACCESS_DENIED") } }
         act("prod", "PROMOTE_FULL", user("rm", "tenant-team-a")).andExpect { status { isOk() } }

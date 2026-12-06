@@ -123,8 +123,12 @@ data class DeliveryScope(
     val environment: EnvironmentId,
 )
 
-/** 배포 기록 하나의 키: 범위 + 소스 커밋 SHA (커밋 하나를 환경마다 한 행으로 추적한다) */
+/**
+ * 배포 기록 하나의 키: 범위 + 소스 커밋 SHA + CI 빌드 번호. 기록은 빌드(이미지) 단위다(같은 커밋 재빌드는 다른 이미지라 따로 배포·롤백된다,
+ * 계획 portal-progressive-delivery-fixes FX-D1). 빌드를 보지 못하고 연 기록은 buildNumber 가 null 이고 커밋마다 하나다
+ */
 data class DeliveryKey(
     val scope: DeliveryScope,
     val commitSha: CommitSha,
+    val buildNumber: Long? = null,
 )

@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import type { Schemas } from '@/api/client'
-import { rollbackPlan } from './rollback'
+import { findRecord, recordKey, recordTime, rollbackPlan, sameRecord } from './rollback'
 
 type Delivery = Schemas['DeliveryResponse']
 
 const at = (min: number) => new Date(Date.UTC(2026, 10, 30, 12, 0) + min * 60_000).toISOString()
 
 /** 분 단위 시각으로 기록을 만든다. observed 가 없으면 sync 가 없다(갱신 시각 = seen) */
-function record(c: string, status: string, seen: number, opts: { observed?: number; updated?: number; gitops?: boolean } = {}): Delivery {
+function record(c: string, status: string, seen: number, opts: { observed?: number; updated?: number; gitops?: boolean; build?: number } = {}): Delivery {
   return {
     tenant: 't',
     app: 'web',
     environment: 'alpha',
     commitSha: c.repeat(40),
     status,
-    build: null,
+    build: opts.build === undefined ? null : { number: opts.build, result: 'SUCCESS', startedAt: at(seen), finishedAt: null },
     image: null,
     gitops: opts.gitops === false ? null : { revision: 'e'.repeat(40), appliedAt: at(seen) },
     sync: opts.observed === undefined ? null : { revision: 'e'.repeat(40), syncStatus: 'SYNCED', healthStatus: 'HEALTHY', observedAt: at(opts.observed) },
@@ -74,5 +74,51 @@ describe('rollbackPlan (BE RollbackPlanner 와 같은 규칙)', () => {
     const c = record('c', 'DEPLOYED', 40, { observed: 42 })
     const d = { ...record('d', 'GITOPS_APPLIED', 50), updatedAt: c.sync!.observedAt.replace('.000Z', '.5Z') }
     expect(rollbackPlan([d, c, record('a', 'DEPLOYED', 0, { observed: 2 })]).gitAhead).toBe(true)
+  })
+})
+
+describe('배포 기록은 빌드 단위다 (FX-D1, 같은 커밋 재빌드)', () => {
+  it('같은 커밋의 다른 빌드는 다른 기록이다', () => {
+    const b15 = record('f', 'DEPLOYED', 0, { build: 15 })
+    const b16 = record('f', 'DEPLOYED', 10, { build: 16 })
+    expect(sameRecord(b15, b16)).toBe(false)
+    expect(sameRecord(b16, { ...b16 })).toBe(true)
+    expect(recordKey(b15)).not.toBe(recordKey(b16))
+    expect(recordKey(record('f', 'DEPLOYED', 0))).toBe(`${'f'.repeat(40)}#`)
+    expect(sameRecord(undefined, b16)).toBe(false)
+  })
+
+  it('블루그린 중단(같은 커밋 #17 DEGRADED) 뒤 기본 대상은 운영 중인 #16 이다 (I2 재현)', () => {
+    const items = [
+      record('f', 'DEGRADED', 30, { observed: 31, build: 17 }),
+      record('f', 'DEPLOYED', 20, { observed: 21, build: 16 }),
+      record('f', 'DEPLOYED', 10, { observed: 11, build: 15 }),
+      record('7', 'DEPLOYED', 0, { observed: 1, build: 12 }),
+    ]
+    const plan = rollbackPlan(items)
+    expect(plan.current?.build?.number).toBe(16)
+    expect(plan.gitAhead).toBe(true)
+    expect(plan.defaultTarget?.build?.number).toBe(16)
+  })
+
+  it('Git 이 앞서지 않으면 같은 커밋의 앞 빌드도 후보이고 기본 대상이다', () => {
+    const items = [record('f', 'DEPLOYED', 20, { observed: 21, build: 16 }), record('f', 'DEPLOYED', 10, { observed: 11, build: 15 })]
+    const plan = rollbackPlan(items)
+    expect(plan.candidates.map((d) => d.build?.number)).toEqual([15])
+    expect(plan.defaultTarget?.build?.number).toBe(15)
+  })
+
+  it('응답의 커밋·빌드로 기록을 찾는다. 빌드가 없으면 그 커밋의 가장 최근 기록', () => {
+    const items = [record('f', 'DEPLOYED', 20, { build: 16 }), record('f', 'DEPLOYED', 10, { build: 15 })]
+    expect(findRecord(items, 'f'.repeat(40), 15)?.build?.number).toBe(15)
+    expect(findRecord(items, 'f'.repeat(40), null)?.build?.number).toBe(16)
+    expect(findRecord(items, 'f'.repeat(40), 99)).toBeUndefined()
+    expect(findRecord(items, null, 15)).toBeUndefined()
+  })
+
+  it('기록 시각은 빌드 시작을 먼저 보인다', () => {
+    const built = { ...record('f', 'DEPLOYED', 0, { build: 16 }), build: { number: 16, result: null, startedAt: at(50), finishedAt: null } }
+    expect(recordTime(built)).toBe(at(50))
+    expect(recordTime(record('f', 'DEPLOYED', 3))).toBe(at(3))
   })
 })

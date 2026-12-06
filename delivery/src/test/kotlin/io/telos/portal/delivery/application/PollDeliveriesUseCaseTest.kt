@@ -292,12 +292,27 @@ class MemoryRecords : DeliveryRecordOutPort {
     /** 기록이 쌓인 범위 */
     fun scopes() = rows.keys.map { it.scope }.toSet()
 
+    /** 그 커밋의 가장 새 빌드 기록 상태 */
     fun status(
         sha: CommitSha,
         scope: DeliveryScope = SCOPE,
-    ) = rows[DeliveryKey(scope, sha)]?.status
+    ) = latest(scope, sha)?.status
+
+    /** 그 커밋 그 빌드의 기록 상태 */
+    fun status(
+        sha: CommitSha,
+        build: Long,
+        scope: DeliveryScope = SCOPE,
+    ) = rows[DeliveryKey(scope, sha, build)]?.status
 
     override fun find(key: DeliveryKey) = rows[key]
+
+    override fun latest(
+        scope: DeliveryScope,
+        commitSha: CommitSha,
+    ) = rows.values
+        .filter { it.key.scope == scope && it.key.commitSha == commitSha }
+        .maxByOrNull { it.key.buildNumber ?: Long.MIN_VALUE }
 
     override fun insert(record: DeliveryRecord): Boolean {
         if (record.key in rows) return false

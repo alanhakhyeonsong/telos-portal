@@ -60,14 +60,16 @@ test('개발자: 배포 기록 상세는 이미지 단계(digest, 서명)를 보
   await expect(page.getByText('Unexpected Application Error')).toHaveCount(0)
 })
 
-test('개발자: 롤백은 확인 창을 거쳐 이전 DEPLOYED 커밋을 보낸다', async ({ page }) => {
+test('개발자: 롤백은 확인 창을 거쳐 이전 DEPLOYED 기록의 커밋·빌드 번호를 보낸다', async ({ page }) => {
   const recorded = await mockApi(page, 'developer')
   await page.goto('/apps/team-a/web')
   await page.getByRole('button', { name: '이전 정상 버전으로 되돌리기' }).click()
-  await expect(page.getByRole('dialog')).toContainText('aaaaaaa')
+  await expect(page.getByRole('dialog')).toContainText('aaaaaaa (빌드 #39)')
   await page.getByRole('button', { name: '되돌리기', exact: true }).click()
-  await expect(page.getByText(/되돌리는 커밋을 만들었어요/)).toBeVisible()
-  expect(recorded).toEqual([{ method: 'POST', path: '/api/teams/team-a/apps/web/environments/alpha/rollback', body: { targetCommitSha: 'a'.repeat(40) } }])
+  await expect(page.getByText('aaaaaaa (빌드 #39) 로 되돌리는 커밋을 만들었어요')).toBeVisible()
+  expect(recorded).toEqual([
+    { method: 'POST', path: '/api/teams/team-a/apps/web/environments/alpha/rollback', body: { targetCommitSha: 'a'.repeat(40), targetBuildNumber: 39 } },
+  ])
 })
 
 test('개발자: 빌드 실행은 큐를 기다린 뒤 로그를 연다', async ({ page }) => {

@@ -48,7 +48,7 @@ class RollbackApiTest {
                 override fun rollback(command: RollbackCommand): RollbackResult {
                     received += command
                     if (command.scope.app.value == "none") throw NoRollbackTargetException("되돌릴 이전 배포가 없습니다")
-                    return RollbackResult(CommitSha("1".repeat(40)), RollbackMode.COMMIT, CommitSha("f".repeat(40)), null)
+                    return RollbackResult(CommitSha("1".repeat(40)), null, RollbackMode.COMMIT, CommitSha("f".repeat(40)), null)
                 }
             }
     }
@@ -114,5 +114,29 @@ class RollbackApiTest {
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"targetCommitSha":"nope"}"""
             }.andExpect { jsonPath("$.code") { value("INVALID_IDENTIFIER") } }
+    }
+
+    @Test
+    fun `대상 빌드 번호는 커밋과 함께만 받는다 (FX-D1)`() {
+        val rm = user("rm", "tenant-team-a")
+        val xsrf = mvc.xsrf(rm)
+        mvc
+            .post(path("prod")) {
+                xsrf()
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"targetCommitSha":"${"1".repeat(40)}","targetBuildNumber":16}"""
+            }.andExpect { status { isAccepted() } }
+        received.last().targetBuildNumber shouldBe 16L
+        listOf("""{"targetBuildNumber":16}""", """{"targetCommitSha":"${"1".repeat(40)}","targetBuildNumber":0}""").forEach { body ->
+            mvc
+                .post(path("prod")) {
+                    xsrf()
+                    contentType = MediaType.APPLICATION_JSON
+                    content = body
+                }.andExpect {
+                    status { isBadRequest() }
+                    jsonPath("$.code") { value("INVALID_IDENTIFIER") }
+                }
+        }
     }
 }

@@ -21,10 +21,28 @@ export function progressive(r: Rollout | null | undefined): boolean {
 }
 
 /** 상태를 다시 읽는 간격(ms). 진행 중은 빠르게, 사람을 기다리는 정지는 느리게, 끝났으면 멈춘다(false) */
-export const ROLLOUT_POLL = { progressing: 5_000, paused: 20_000, switching: 10_000, watching: 15_000 } as const
+export const ROLLOUT_POLL = { progressing: 5_000, paused: 20_000, switching: 10_000, watching: 15_000, awaitingStrategy: 5_000 } as const
 
-/** watch: 이 환경에 아직 끝나지 않은 배포 기록(GITOPS_APPLIED)이 있어 곧 Rollout 이 시작될 수 있다 */
-export function rolloutPollInterval(r: Rollout | null | undefined, watch = false): number | false {
+/** 전략 변경 커밋 뒤 Argo CD 동기화로 지금 전략이 바뀌기를 기다리는 상한(ms). 넘으면 감시를 멈추고 안내한다 (계획 fixes L5, I6) */
+export const STRATEGY_WATCH_LIMIT = 180_000
+
+/** 전략 변경 커밋 뒤 기다리는 목표. until 은 감시를 멈출 시각(epoch ms) */
+export interface StrategyTarget {
+  strategy: Strategy
+  until: number
+}
+
+/** 목표 전략을 아직 기다리는 중. 조회 전략이 목표와 같아졌거나 상한이 지났으면 false */
+export function awaitingStrategy(r: Rollout | null | undefined, target: StrategyTarget | null | undefined, now = Date.now()): boolean {
+  return Boolean(target && now < target.until && r?.strategy !== target.strategy)
+}
+
+/**
+ * watch: 이 환경에 아직 끝나지 않은 배포 기록(GITOPS_APPLIED)이 있어 곧 Rollout 이 시작될 수 있다.
+ * target: 전략 변경 커밋의 목표 전략. 반영될 때까지(상한 STRATEGY_WATCH_LIMIT) 빠르게 다시 읽는다. 롤링·Healthy 에서도 멈추지 않는다
+ */
+export function rolloutPollInterval(r: Rollout | null | undefined, watch = false, target: StrategyTarget | null = null, now = Date.now()): number | false {
+  if (awaitingStrategy(r, target, now)) return ROLLOUT_POLL.awaitingStrategy
   if (r?.strategySwitch) return ROLLOUT_POLL.switching
   if (r?.phase === 'PROGRESSING') return ROLLOUT_POLL.progressing
   if (r?.phase === 'PAUSED') return ROLLOUT_POLL.paused
@@ -37,7 +55,24 @@ export function weightPercent(weight: number | null | undefined): number {
   return Math.min(100, Math.max(0, Math.round(weight)))
 }
 
-/** 카나리 단계 표기. currentStep 은 0부터이고 끝나면 totalSteps 와 같다 (Argo Rollouts currentStepIndex) */
+/**
+ * 카나리 비율 단계 표기 (계획 fixes L4, FX-D3): "20% 단계 (1/3)", 끝나면 "완료 (3/3)", 시작 전 "시작 전 (0/3)".
+ * BE 의 weightSteps(마지막 100 포함)·currentWeightStep(지난 비율 단계 수)를 그대로 쓴다. Rollout steps 원형은 해석하지 않는다.
+ * 새 필드를 아직 내리지 않는 BE(따로 배포됨)면 옛 표기(canaryStepLabel)로 돌아간다
+ */
+export function canaryProgressLabel(r: Rollout): string | null {
+  const steps = r.weightSteps ?? null
+  const passed = r.currentWeightStep ?? null
+  if (steps === null || passed === null) return canaryStepLabel(r.currentStep, r.totalSteps)
+  if (steps.length === 0) return null
+  const total = steps.length
+  const n = Math.min(Math.max(passed, 0), total)
+  if (n === total) return `완료 (${total}/${total})`
+  if (n === 0) return `시작 전 (0/${total})`
+  return `${steps[n - 1]}% 단계 (${n}/${total})`
+}
+
+/** 옛 카나리 단계 표기(정지 포함 단계 수). currentStep 은 0부터이고 끝나면 totalSteps 와 같다 (Argo Rollouts currentStepIndex) */
 export function canaryStepLabel(currentStep: number | null, totalSteps: number | null): string | null {
   if (currentStep === null || totalSteps === null || totalSteps <= 0) return null
   const shown = Math.min(Math.max(currentStep + 1, 1), totalSteps)
