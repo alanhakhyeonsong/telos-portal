@@ -68,6 +68,7 @@ class DeliveryExceptionHandler {
             DeliveryErrorCode.ROLLOUT_REQUEST_INVALID -> HttpStatus.BAD_REQUEST
             DeliveryErrorCode.ROLLOUT_STATE_CONFLICT -> HttpStatus.CONFLICT
             DeliveryErrorCode.ROLLOUT_IN_PROGRESS -> HttpStatus.CONFLICT
+            DeliveryErrorCode.ROLLOUT_SCALE_DOWN_PENDING -> HttpStatus.CONFLICT
             DeliveryErrorCode.STRATEGY_NOT_SUPPORTED -> HttpStatus.UNPROCESSABLE_CONTENT
             DeliveryErrorCode.CHART_VERSION_UNSUPPORTED -> HttpStatus.UNPROCESSABLE_CONTENT
         }

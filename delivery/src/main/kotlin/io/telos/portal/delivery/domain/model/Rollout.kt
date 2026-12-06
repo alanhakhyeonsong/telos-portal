@@ -130,6 +130,8 @@ data class RolloutView(
     val weightProgress: CanaryWeightProgress? = null,
     /** Rollout status.conditions 의 Progressing lastUpdateTime (진행 상태가 마지막으로 바뀐 시각). 모르면 null */
     val progressingSince: Instant? = null,
+    /** Rollout status.stableRS (안정 ReplicaSet 의 Pod 템플릿 해시, ReplicaSet 이름은 <rollout>-<해시>). 모르면 null */
+    val stableRevision: String? = null,
 ) {
     val trafficMismatch: Boolean
         get() {

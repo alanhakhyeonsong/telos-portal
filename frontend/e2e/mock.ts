@@ -67,6 +67,8 @@ const apps = [
   { tenant: TEAM, app: 'canary-stalled', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'PROGRESSING', deployEnv: true, awaitingFirstDeploy: false }] },
   { tenant: TEAM, app: 'bg-web', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'SUSPENDED', deployEnv: true, awaitingFirstDeploy: false }] },
   // 같은 커밋을 다시 빌드해 카나리로 내보내는 중인 앱 (2026-12-06 화면 검증 I1·I2: f515baa 빌드 #16 운영, #17 정지)
+  // 카나리가 끝났지만 이전 버전 Pod 정리가 안 끝난 앱: 롤링 전환(detach)은 409 ROLLOUT_SCALE_DOWN_PENDING (2026-12-06 nhncloud 실측)
+  { tenant: TEAM, app: 'canary-settling', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'HEALTHY', deployEnv: true, awaitingFirstDeploy: false }] },
   { tenant: TEAM, app: 'canary-rebuild', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'SUSPENDED', deployEnv: true, awaitingFirstDeploy: false }] },
 ]
 
@@ -186,6 +188,8 @@ function initialRollout(app: string): RolloutState {
   }
   if (app === 'canary-web' || app === 'canary-rebuild')
     return { ...base, strategy: 'CANARY', phase: 'PAUSED', currentStep: 1, ...CANARY_STANDARD, currentWeightStep: 1, canaryWeight: 20, routeCanaryWeight: 20, stableImage: `${IMAGE}${sha('c')}`, canaryImage: `${IMAGE}${sha('d')}`, pausedSince: ago(2) }
+  if (app === 'canary-settling')
+    return { ...base, strategy: 'CANARY', phase: 'HEALTHY', currentStep: 5, ...CANARY_STANDARD, currentWeightStep: 3, canaryWeight: 100, routeCanaryWeight: 100, stableImage: `${IMAGE}${sha('d')}` }
   if (app === 'canary-drift') return { ...initialRollout('canary-web'), routeCanaryWeight: 100, trafficMismatch: true }
   if (app === 'canary-stalled')
     return { ...base, strategy: 'CANARY', phase: 'PROGRESSING', currentStep: 0, ...CANARY_STANDARD, currentWeightStep: 0, canaryWeight: 0, stableImage: `${IMAGE}${sha('c')}`, canaryImage: `${IMAGE}${sha('d')}`, routeNotReady: true }
@@ -454,6 +458,8 @@ export async function mockApi(page: Page, role: Role | null, options: MockOption
       const body = req.postDataJSON() as { strategy: string }
       // 바로 커밋한 전략은 Argo CD 동기화 뒤에 보인다: 다음 조회 한 번은 옛 전략, 그다음부터 새 전략 (I6)
       if (body.strategy === 'BLUE_GREEN') pendingStrategy.set(app ?? '', { strategy: 'BLUE_GREEN', staleReads: 1 })
+      if (app === 'canary-settling' && body.strategy === 'ROLLING')
+        return problem(409, 'ROLLOUT_SCALE_DOWN_PENDING', '이전 버전 Pod 가 아직 정리되지 않았습니다 (alpha-kr1: ReplicaSet canary-settling-7bd8f75748)')
       if (app === 'worker') return problem(422, 'STRATEGY_NOT_SUPPORTED', '블루그린·카나리는 service 워크로드만 쓸 수 있습니다 (지금 worker)')
       if (body.strategy === 'BLUE_GREEN')
         return json(

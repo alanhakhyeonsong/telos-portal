@@ -1,7 +1,7 @@
 import { ExternalLink, Rows3, SplitSquareHorizontal, ToggleRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Schemas } from '@/api/client'
-import { ApiError, errorMessage } from '@/api/errors'
+import { ApiError } from '@/api/errors'
 import { useChangeStrategy, useRollout } from '@/api/queries'
 import { Card, ErrorView, GuardedButton, Section, Segmented, Skeleton, Switch, cx } from '@/design/components'
 import type { Access } from '@/lib/authz'
@@ -10,6 +10,7 @@ import {
   awaitingStrategy,
   quotaWarningView,
   rolloutInProgress,
+  strategyErrorMessage,
   STRATEGY_WATCH_LIMIT,
   strategyLabel,
   strategySwitchView,
@@ -182,7 +183,7 @@ export function SettingsTab({ scope, environment, configure }: { scope: Scope; e
 
         {change.isError && (
           <p className={styles.error} role="alert">
-            {errorMessage(change.error)}
+            {strategyErrorMessage(change.error)}
           </p>
         )}
         {result && <ResultView result={result} />}

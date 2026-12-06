@@ -11,6 +11,7 @@ object ToolCalls {
     const val SOURCE_CONTROL = "source-control"
     const val GITOPS_CD = "gitops-cd"
     const val CI_ENGINE = "ci-engine"
+    const val RUNTIME = "runtime"
 
     fun <T> call(
         role: String,

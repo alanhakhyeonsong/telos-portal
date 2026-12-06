@@ -80,6 +80,9 @@ enum class DeliveryErrorCode {
     /** Rollout 이 진행 중(Paused·Progressing)이라 배포 전략을 바꿀 수 없다 */
     ROLLOUT_IN_PROGRESS,
 
+    /** 점진 → 롤링 전환 전에 안정 버전이 아닌 ReplicaSet 의 Pod 가 아직 남아 있다(정리 지연 중, 보통 30초) */
+    ROLLOUT_SCALE_DOWN_PENDING,
+
     /** 앱 워크로드 종류가 그 전략을 지원하지 않는다(블루그린·카나리는 service 만) */
     STRATEGY_NOT_SUPPORTED,
 

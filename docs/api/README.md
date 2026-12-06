@@ -203,7 +203,7 @@ data: {"reason":"COMPLETED","next":null}
 | 409 | `NO_ROLLBACK_TARGET`, `ROLLBACK_CONFLICT` | delivery | 되돌릴 대상이 없다, 다른 변경과 충돌 |
 | 409 | `APP_ALREADY_CONNECTED`, `CONNECT_IN_PROGRESS`, `GITOPS_REPOSITORY_MISSING` | delivery | 저장소 연결 선행 조건 |
 | 409 | `TENANT_EXISTS`, `REGISTRATION_IN_PROGRESS`, `TENANT_ID_CONFLICT`, `TENANT_ID_RESERVED` | delivery | 팀 등록 선행 조건 |
-| 409 | `ROLLOUT_STATE_CONFLICT`, `ROLLOUT_IN_PROGRESS` | delivery | 지금 Rollout 상태에서 그 동작을 할 수 없다, Rollout 이 진행 중이라 전략을 바꿀 수 없다 (ADR 0035) |
+| 409 | `ROLLOUT_STATE_CONFLICT`, `ROLLOUT_IN_PROGRESS`, `ROLLOUT_SCALE_DOWN_PENDING` | delivery | 지금 Rollout 상태에서 그 동작을 할 수 없다, Rollout 이 진행 중이라 전략을 바꿀 수 없다, 롤링 전환 전에 이전 버전 Pod 가 아직 정리되지 않았다 (ADR 0035) |
 | 409 | `NOT_DEPLOYED` | observe | 비교할 배포가 아직 환경에 닿지 않았다 |
 | 409 | `RECONCILE_IN_PROGRESS` | provisioner | 다른 대조 적용이 진행 중. Lease 충돌이면 확장 필드 `holder`(`pod:<이름>`, `local:<사용자>`)가 붙고, 같은 실행 안의 겹침이면 없다 |
 | 409 | `APP_OWNER_MISMATCH`, `BUILD_NAMESPACE_NOT_READY`, `CI_ENGINE_NOT_READY`, `SCM_APP_NOT_INSTALLED`, `BRANCH_NOT_PROTECTED` | provisioner | 대조 단계 선행 조건 (대조 보고서의 `failure.code` 로도 나간다) |
