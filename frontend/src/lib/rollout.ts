@@ -1,3 +1,4 @@
+import { ApiError, errorMessage } from '@/api/errors'
 import type { Schemas } from '@/api/client'
 import type { StatusView } from './status'
 
@@ -153,8 +154,19 @@ export function strategySwitchView(stage: string): StatusView & { description: s
 
 type QuotaWarning = Schemas['QuotaWarningResponse']
 
-/** 블루그린 쿼터 경고: 부족(INSUFFICIENT)은 경고, 확인 못함(UNVERIFIED)은 안내 */
+/** 전략 변경 오류 문구. 롤링 전환 전 이전 버전 Pod 정리 대기(409 ROLLOUT_SCALE_DOWN_PENDING)는 기다리면 풀리므로 재시도 안내를 붙인다 */
+export function strategyErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.code === 'ROLLOUT_SCALE_DOWN_PENDING') {
+    return `${error.detail}. 보통 30초 안에 정리되니 잠시 뒤 다시 시도해 주세요.`
+  }
+  return errorMessage(error)
+}
+
+/** 전략 변경 경고: 쿼터 부족(INSUFFICIENT)은 경고, 확인 못함(UNVERIFIED, SCALE_DOWN_UNVERIFIED)은 안내 */
 export function quotaWarningView(w: QuotaWarning): { tone: 'warning' | 'info'; text: string } {
+  if (w.kind === 'SCALE_DOWN_UNVERIFIED') {
+    return { tone: 'info', text: `${w.environment}: 이전 버전 Pod 가 정리됐는지 확인하지 못했어요${w.reason ? ` (${w.reason})` : ''}. 전환 직후 잠깐 이전 버전 Pod 로 요청이 갈 수 있어요.` }
+  }
   if (w.kind === 'INSUFFICIENT') {
     const amount = [w.required && `필요 ${w.required}`, w.available && `여유 ${w.available}`].filter(Boolean).join(', ')
     return {

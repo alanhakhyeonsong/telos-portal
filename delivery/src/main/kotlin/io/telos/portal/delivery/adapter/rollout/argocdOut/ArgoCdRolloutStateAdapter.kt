@@ -119,6 +119,7 @@ class ArgoCdRolloutStateAdapter(
                     .firstOrNull { it.text("type") == PROGRESSING_CONDITION }
                     ?.text("lastUpdateTime")
                     ?.let(::instant),
+            stableRevision = stableHash?.takeIf { HASH.matches(it) },
         )
     }
 

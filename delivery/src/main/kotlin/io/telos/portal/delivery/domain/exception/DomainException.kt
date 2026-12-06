@@ -2,6 +2,7 @@ package io.telos.portal.delivery.domain.exception
 
 import io.telos.portal.delivery.domain.model.ChartVersion
 import io.telos.portal.delivery.domain.model.DeliveryStrategy
+import io.telos.portal.delivery.domain.model.EnvironmentId
 import io.telos.portal.delivery.domain.model.FieldViolation
 import io.telos.portal.delivery.domain.model.RolloutAction
 import io.telos.portal.delivery.domain.model.RolloutPhase
@@ -132,6 +133,25 @@ class RolloutStateConflictException(
 
 /** Rollout 이 진행 중이라 전략을 바꿀 수 없다 (API 는 409) */
 class RolloutInProgressException : DomainException(DeliveryErrorCode.ROLLOUT_IN_PROGRESS, "배포가 진행 중입니다. 끝까지 진행하거나 중단한 뒤 전략을 바꾸세요")
+
+/**
+ * 점진 → 롤링 1단계(detach)는 Service selector 에서 해시 라벨을 빼서, 정리 지연 중인 다른 리비전 Pod(중단된 카나리,
+ * 승격 직후 블루그린의 이전 active)가 운영 Service 에 잠깐 들어간다(2026-12-06 nhncloud 실측). 그 ReplicaSet 이 남아 있으면 거부한다 (API 는 409)
+ */
+class RolloutScaleDownPendingException(
+    environment: EnvironmentId,
+    replicaSets: List<String>,
+) : DomainException(
+        DeliveryErrorCode.ROLLOUT_SCALE_DOWN_PENDING,
+        "이전 버전 Pod 가 아직 정리되지 않았습니다 (${environment.value}: ReplicaSet ${listed(replicaSets)})",
+    ) {
+    private companion object {
+        const val MAX_LISTED = 5
+
+        fun listed(names: List<String>): String =
+            names.take(MAX_LISTED).joinToString() + if (names.size > MAX_LISTED) " 외 ${names.size - MAX_LISTED}개" else ""
+    }
+}
 
 /** 워크로드 종류가 그 전략을 지원하지 않는다 (API 는 422) */
 class StrategyNotSupportedException :

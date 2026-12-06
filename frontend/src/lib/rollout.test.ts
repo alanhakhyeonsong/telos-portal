@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ApiError } from '@/api/errors'
 import {
   awaitingStrategy,
   canaryProgressLabel,
@@ -12,6 +13,7 @@ import {
   rolloutPhaseView,
   rolloutPollInterval,
   routeNotReadyMessage,
+  strategyErrorMessage,
   strategySwitchView,
   shortImage,
   strategyTo,
@@ -188,6 +190,21 @@ describe('상태·경고 문구', () => {
     expect(unverified.tone).toBe('info')
     expect(unverified.text).toContain('(조회 권한 없음)')
     expect(quotaWarningView({ environment: 'e', kind: 'INSUFFICIENT', resource: null, required: null, available: null, reason: null }).text).toContain('자원 쿼터가 모자라요.')
+  })
+
+  it('롤링 전환 전 정리 확인 못함은 안내다', () => {
+    const v = quotaWarningView({ environment: 'alpha-kr1', kind: 'SCALE_DOWN_UNVERIFIED', resource: null, required: null, available: null, reason: '런타임 조회가 꺼져 있습니다' })
+    expect(v.tone).toBe('info')
+    expect(v.text).toContain('이전 버전 Pod 가 정리됐는지 확인하지 못했어요 (런타임 조회가 꺼져 있습니다)')
+  })
+
+  it('이전 버전 Pod 정리 대기 오류는 30초 뒤 재시도를 안내하고, 다른 오류는 서버 문구를 쓴다', () => {
+    const pending = new ApiError(409, 'ROLLOUT_SCALE_DOWN_PENDING', '이전 버전 Pod 가 아직 정리되지 않았습니다 (alpha-kr1: ReplicaSet web-aaaa)')
+    const text = strategyErrorMessage(pending)
+    expect(text).toContain('30초')
+    expect(text).toContain('alpha-kr1: ReplicaSet web-aaaa')
+    expect(text.match(/정리/g)).toHaveLength(2)
+    expect(strategyErrorMessage(new ApiError(409, 'ROLLOUT_IN_PROGRESS', '배포가 진행 중입니다'))).toBe('배포가 진행 중입니다')
   })
 
   it('롤링 전환이 멈추면 경고, 진행 중이면 안내다', () => {

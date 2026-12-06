@@ -11,6 +11,7 @@ import io.telos.portal.delivery.application.port.outbound.rollout.RolloutTarget
 import io.telos.portal.delivery.application.port.outbound.scm.AppDefinitionOutPort
 import io.telos.portal.delivery.application.port.outbound.scm.Proposal
 import io.telos.portal.delivery.application.port.outbound.scm.StrategyFile
+import io.telos.portal.delivery.application.port.outbound.workload.RolloutReplicaSetsOutPort
 import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.DeliveryFixtures
@@ -33,6 +34,9 @@ object RolloutFakes {
     val BETA = DeliveryScope(TEAM, WEB, EnvironmentId("beta"))
     val REV = CommitSha("e".repeat(40))
 
+    /** view() 의 안정 ReplicaSet 해시. Rollout 이름은 target() 의 web 이라 안정 ReplicaSet 은 web-6d4f8 */
+    const val STABLE = "6d4f8"
+
     fun state(
         scope: DeliveryScope,
         deployEnv: Boolean? = null,
@@ -45,7 +49,24 @@ object RolloutFakes {
         strategy: DeliveryStrategy,
         phase: RolloutPhase,
         detached: Boolean = false,
-    ) = RolloutView(strategy, detached, phase, false, 1, 5, 20, 20, null, null, null, "img@sha256:old", "img@sha256:new", null)
+        stableRevision: String? = STABLE,
+    ) = RolloutView(
+        strategy,
+        detached,
+        phase,
+        false,
+        1,
+        5,
+        20,
+        20,
+        null,
+        null,
+        null,
+        "img@sha256:old",
+        "img@sha256:new",
+        null,
+        stableRevision = stableRevision,
+    )
 
     fun target(scope: DeliveryScope) =
         RolloutTarget("${scope.tenant}-${scope.app}-${scope.environment}", "app-team-a-web", "web", "v1alpha1")
@@ -89,6 +110,24 @@ object RolloutFakes {
         }
 
         override fun serviceSelectorHashed(scope: DeliveryScope): Boolean? = hashed[scope]
+    }
+
+    /** 환경별로 남은 ReplicaSet 이름을 준다. 맵에 없는 환경은 조회 클러스터 없음(null). failure 가 있으면 도구 실패를 던진다 */
+    class ReplicaSets(
+        val remaining: MutableMap<DeliveryScope, List<String>> = mutableMapOf(),
+        var failure: Int? = null,
+    ) : RolloutReplicaSetsOutPort {
+        val calls = mutableListOf<Triple<DeliveryScope, String, String>>()
+
+        override fun remaining(
+            scope: DeliveryScope,
+            rollout: String,
+            stableReplicaSet: String,
+        ): List<String>? {
+            calls += Triple(scope, rollout, stableReplicaSet)
+            failure?.let { throw ToolApiException("GET", "/apis/apps/v1/namespaces/x/replicasets", it) }
+            return remaining[scope]
+        }
     }
 
     class Actions(

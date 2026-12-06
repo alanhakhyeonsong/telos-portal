@@ -60,4 +60,68 @@ class ClusterReaderReplicaSetTest {
         ClusterReader(client).replicaSetImage("other", "web-empty").shouldBeNull()
         ClusterReader(client).replicaSetImage(ns, "web-empty").shouldBeNull()
     }
+
+    @Test
+    fun `목록은 소유자 이름과 kind 와 spec replicas 를 준다`() {
+        client
+            .apps()
+            .replicaSets()
+            .inNamespace(ns)
+            .resource(
+                ReplicaSetBuilder()
+                    .withNewMetadata()
+                    .withName("web-aaaa")
+                    .withNamespace(ns)
+                    .addNewOwnerReference()
+                    .withApiVersion("argoproj.io/v1alpha1")
+                    .withKind("Rollout")
+                    .withName("web")
+                    .withUid("u1")
+                    .endOwnerReference()
+                    .endMetadata()
+                    .withNewSpec()
+                    .withReplicas(2)
+                    .endSpec()
+                    .build(),
+            ).create()
+        val rs = ClusterReader(client).replicaSets(ns).single()
+        rs.owner shouldBe "web"
+        rs.ownerKind shouldBe "Rollout"
+        rs.replicas shouldBe 2
+    }
+
+    @Test
+    fun `소유자가 여럿이면 controller true 인 것을 고른다`() {
+        client
+            .apps()
+            .replicaSets()
+            .inNamespace(ns)
+            .resource(
+                ReplicaSetBuilder()
+                    .withNewMetadata()
+                    .withName("web-bbbb")
+                    .withNamespace(ns)
+                    .addNewOwnerReference()
+                    .withApiVersion("v1")
+                    .withKind("ConfigMap")
+                    .withName("cfg")
+                    .withUid("u0")
+                    .endOwnerReference()
+                    .addNewOwnerReference()
+                    .withApiVersion("argoproj.io/v1alpha1")
+                    .withKind("Rollout")
+                    .withName("web")
+                    .withUid("u1")
+                    .withController(true)
+                    .endOwnerReference()
+                    .endMetadata()
+                    .withNewSpec()
+                    .withReplicas(1)
+                    .endSpec()
+                    .build(),
+            ).create()
+        val rs = ClusterReader(client).replicaSets(ns).single { it.name == "web-bbbb" }
+        rs.owner shouldBe "web"
+        rs.ownerKind shouldBe "Rollout"
+    }
 }

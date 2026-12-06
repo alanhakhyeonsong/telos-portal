@@ -784,6 +784,8 @@ sequenceDiagram
   - 블루그린·카나리는 `values.yaml` 의 `workload.type` 이 `service`(없으면 차트 기본 service)일 때만.
   - 블루그린·카나리와 점진 → 롤링 1단계(detach)는 `app.yaml` 의 `chart.version` 이 0.5.0 이상(semver 숫자 비교, 0.10.0 > 0.5.0)일 때만. 버전이 없거나 semver 가 아니면 거부한다. `RollingUpdate` 를 바로 쓰는 요청은 검사하지 않는다.
   - 어느 환경이든 Rollout 이 `PAUSED`·`PROGRESSING` 이면 거부한다.
+  - 점진 → 롤링 1단계(detach)는 환경마다 Rollout 이 소유한 ReplicaSet(ownerReferences kind `Rollout`) 중 안정 ReplicaSet(`<rollout>-<status.stableRS>`)이 아닌 것이 `spec.replicas > 0` 이면 409 `ROLLOUT_SCALE_DOWN_PENDING` 으로 거부한다(여러 환경 중 하나라도 남았으면 거부, detail 에 환경 이름과 남은 ReplicaSet 이름 최대 5개, 더 있으면 "외 N개". 예: `alpha-kr1: ReplicaSet a, b 외 3개`. "보통 30초 안에 정리된다" 안내는 FE 가 붙인다). detach 가 Service selector 에서 `rollouts-pod-template-hash` 를 빼서, 정리 지연(약 30초) 중인 중단된 카나리 RS·승격 직후 블루그린의 이전 active RS 의 Pod 가 운영 Service 에 잠깐 들어가기 때문이다(2026-12-06 nhncloud 실측). 이미 1단계가 쓰여 `UNCHANGED` 인 요청과 이미 detach 된 Rollout(2단계 직행)은 검사하지 않는다. 조회는 런타임 조회 SA(조립 모듈 `bridge/RuntimeRolloutReplicaSetsAdapter`, 앱 네임스페이스 `replicasets` list)로 한다. 런타임 조회가 꺼졌거나 그 환경에 조회 클러스터가 없거나 안정 해시를 모르면 거부하지 않고 `warnings[]` 에 `SCALE_DOWN_UNVERIFIED` 를 담는다. 조회가 실패하면(403 포함) 경고로 넘기지 않고 502 `TOOL_API_FAILED`(역할 `runtime`) 로 막는다. 조회 실패를 조용히 통과시키면 이 사전조건이 있으나 마나 하기 때문이다.
+  - 한계: (a) 이 검사는 요청 시점 최선 노력 사전검사다. PR 모드(사람이 병합)에서는 병합 시점 상태를 보장하지 않는다. (b) 검사와 동기화 사이 경합(새 배포가 시작된 뒤 중단되는 경우)은 막지 못한다.
   - 점진 → 롤링은 1단계만 쓴다: `workload.strategy: <지금 점진 전략>`, `workload.progressive.detach: true`, 주석 `# telos-portal detach-requested-at: <시각>`. 2단계(`RollingUpdate`)는 배포 주기 조회 스케줄러(`ContinueStrategySwitchUseCase`)가 모든 환경이 1단계 리비전으로 Synced·Healthy 이고 앱 Service selector 에 `rollouts-pod-template-hash` 가 없을 때 쓴다. 10분 넘게 못 가면 로그 `code=STRATEGY_SWITCH_STALLED` 와 Rollout 상태의 `strategySwitch.stage` 로 남긴다.
   - 모든 환경이 CI 자동 배포 환경이면 기본 브랜치에 커밋, 아니면 브랜치 `telos/strategy/<app>-<strategy>-<requestId 7자>` 로 PR(2단계는 `telos/strategy/<app>-rolling`). 같은 값이면 쓰지 않는다(`UNCHANGED`).
   - 커밋했으면(전략 변경과 2단계 모두) 환경마다 Argo CD Application 을 hard refresh 한다: 라벨 선택자로 이름을 찾아 조회 계정으로 `GET /api/v1/applications/{name}?refresh=hard`(applications get 권한으로 충분하다, `AppRefreshOutPort`). 오래된 매니페스트·diff 캐시로 동기화가 HTTPRoute 를 건너뛰는 일을 막는다(2026-11-30 실측, `routeNotReady`). 최선 노력이라 실패는 경고 로그(`hard refresh 실패 scope=... summary=...`)만 남기고 응답은 그대로다. PR 은 병합 전이라 부르지 않는다.
@@ -796,7 +798,7 @@ sequenceDiagram
 | `twoStep` | boolean | 아니오 | 점진 → 롤링 1단계를 썼다 |
 | `mode` | string | 아니오 | `COMMIT`, `PULL_REQUEST`, `UNCHANGED` |
 | `gitopsCommit`, `pullRequestUrl` | string | 예 | 커밋 SHA 또는 PR 주소 |
-| `warnings[]` | array | 아니오 | 블루그린 쿼터 경고. `environment`, `kind`(`INSUFFICIENT`, `UNVERIFIED`), `resource`, `required`, `available`, `reason` |
+| `warnings[]` | array | 아니오 | 블루그린 쿼터 경고와 롤링 전환 전 정리 확인 못함 경고. `environment`, `kind`(`INSUFFICIENT`, `UNVERIFIED`, `SCALE_DOWN_UNVERIFIED`), `resource`, `required`, `available`, `reason` |
 
 ```json
 {
@@ -806,7 +808,7 @@ sequenceDiagram
 }
 ```
 
-- 오류: 400 `ROLLOUT_REQUEST_INVALID`·`INVALID_IDENTIFIER`, 403 `ACCESS_DENIED`, 404 `APP_NOT_FOUND`·`ENVIRONMENT_NOT_FOUND`, 409 `ROLLOUT_IN_PROGRESS`, 422 `STRATEGY_NOT_SUPPORTED`·`CHART_VERSION_UNSUPPORTED`(detail 에 현재 버전과 필요 버전), 502 `TOOL_API_FAILED`(`app.yaml` 읽기 실패 포함, `source-control`), 503 `TOOLS_DISABLED`.
+- 오류: 400 `ROLLOUT_REQUEST_INVALID`·`INVALID_IDENTIFIER`, 403 `ACCESS_DENIED`, 404 `APP_NOT_FOUND`·`ENVIRONMENT_NOT_FOUND`, 409 `ROLLOUT_IN_PROGRESS`·`ROLLOUT_SCALE_DOWN_PENDING`, 422 `STRATEGY_NOT_SUPPORTED`·`CHART_VERSION_UNSUPPORTED`(detail 에 현재 버전과 필요 버전), 502 `TOOL_API_FAILED`(`app.yaml` 읽기 실패 포함. 역할 `source-control`, `gitops-cd`, `runtime`), 503 `TOOLS_DISABLED`.
 
 ```mermaid
 sequenceDiagram
@@ -815,6 +817,7 @@ sequenceDiagram
     participant AC as "Argo CD (조회 계정)"
     participant AX as "Argo CD (액션 계정)"
     participant GH as "GitHub (테넌트 GitOps 저장소)"
+    participant K as "대상 클러스터 (런타임 조회 SA)"
     participant S as "DeliveryPollScheduler"
 
     B->>A: PUT .../strategy (CANARY)
@@ -830,6 +833,7 @@ sequenceDiagram
     A->>AX: resource action resume
     A-->>B: 200
     B->>A: PUT .../strategy (ROLLING)
+    A->>K: 점진 → 롤링이면 Rollout 소유 ReplicaSet 조회 (남았으면 409, 조회 실패는 502)
     A->>GH: 1단계 detach: true
     S->>AC: 1단계 리비전 Synced·Healthy, Service 해시 없음
     S->>GH: 2단계 RollingUpdate
@@ -1305,6 +1309,8 @@ flowchart LR
 - `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/strategy/restIn/StrategyResponses.kt`
 - `delivery/src/main/kotlin/io/telos/portal/delivery/domain/model/Rollout.kt`
 - `delivery/src/main/kotlin/io/telos/portal/delivery/domain/model/BlueGreenQuota.kt`
+- `delivery/src/main/kotlin/io/telos/portal/delivery/application/port/outbound/workload/RolloutReplicaSetsOutPort.kt`
+- `portal-app/src/main/kotlin/io/telos/portal/bridge/RuntimeRolloutReplicaSetsAdapter.kt`
 - `delivery/src/main/kotlin/io/telos/portal/delivery/domain/model/ChartVersion.kt`
 - `delivery/src/main/kotlin/io/telos/portal/delivery/application/service/support/RollbackPlanner.kt`
 - `delivery/src/main/kotlin/io/telos/portal/delivery/adapter/connect/restIn/ConnectController.kt`

@@ -12,7 +12,7 @@ data class StrategyChangeResponse(
     val mode: String,
     val gitopsCommit: String?,
     val pullRequestUrl: String?,
-    /** 블루그린 쿼터 경고. 진행은 막지 않는다(PD-D7). 없으면 빈 배열 */
+    /** 블루그린 쿼터 경고, 롤링 전환 전 정리 확인 못함 경고. 진행은 막지 않는다(PD-D7). 없으면 빈 배열 */
     val warnings: List<QuotaWarningResponse>,
 ) {
     companion object {
@@ -40,7 +40,7 @@ data class StrategyChangeResponse(
 /** 환경 하나의 쿼터 경고. INSUFFICIENT 는 자원·필요량·여유, UNVERIFIED 는 사유가 있다 */
 data class QuotaWarningResponse(
     val environment: String,
-    /** INSUFFICIENT(여유 부족), UNVERIFIED(확인 못함) */
+    /** INSUFFICIENT(여유 부족), UNVERIFIED(확인 못함), SCALE_DOWN_UNVERIFIED(롤링 전환 전 이전 버전 정리 여부를 확인 못함) */
     val kind: String,
     /** 쿼터 자원 키 (requests.cpu, requests.memory, pods 등) */
     val resource: String?,

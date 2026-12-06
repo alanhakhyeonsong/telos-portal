@@ -25,6 +25,9 @@ enum class QuotaWarningKind {
 
     /** 확인하지 못했다 (쿼터 없음, 워크로드 없음, 조회 실패) */
     UNVERIFIED,
+
+    /** 롤링 전환 전에 이전 버전 ReplicaSet 이 정리됐는지 확인하지 못했다 (런타임 조회가 꺼져 있거나 이 환경에 조회 클러스터가 없음). 쿼터 경고는 아니지만 응답 warnings 를 같이 쓴다 */
+    SCALE_DOWN_UNVERIFIED,
 }
 
 /** 블루그린 전환 쿼터 경고 (PD-D7: 차단하지 않는다). 수량은 사람이 읽는 표기(500m, 512Mi, 2)다 */
@@ -43,6 +46,11 @@ data class QuotaWarning(
             environment: EnvironmentId,
             reason: String,
         ) = QuotaWarning(environment, QuotaWarningKind.UNVERIFIED, null, null, null, reason)
+
+        fun scaleDownUnverified(
+            environment: EnvironmentId,
+            reason: String,
+        ) = QuotaWarning(environment, QuotaWarningKind.SCALE_DOWN_UNVERIFIED, null, null, null, reason)
     }
 }
 

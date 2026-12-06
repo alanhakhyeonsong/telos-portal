@@ -36,7 +36,7 @@ data class StrategyChangeResult(
     val mode: StrategyChangeMode,
     val gitopsCommit: CommitSha?,
     val pullRequestUrl: String?,
-    /** 블루그린 쿼터 경고(부족·확인 못함). 진행은 막지 않는다 (PD-D7) */
+    /** 블루그린 쿼터 경고(부족·확인 못함), 롤링 전환 전 정리 확인 못함 경고. 진행은 막지 않는다 (PD-D7) */
     val warnings: List<QuotaWarning> = emptyList(),
 )
 

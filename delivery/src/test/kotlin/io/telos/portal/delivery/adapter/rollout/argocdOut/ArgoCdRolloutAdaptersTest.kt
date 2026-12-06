@@ -140,6 +140,7 @@ class ArgoCdRolloutAdaptersTest {
         v.routeCanaryBackend shouldBe true
         v.routeNotReady shouldBe false
         v.stableImage shouldBe "h/t/web@sha256:old"
+        v.stableRevision shouldBe "6d4f8"
         v.canaryImage shouldBe "h/t/web@sha256:new"
         v.pausedSince shouldBe Instant.parse("2026-11-30T01:02:03Z")
         v.progressingSince shouldBe Instant.parse("2026-11-30T01:02:04Z")

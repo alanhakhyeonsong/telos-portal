@@ -1,6 +1,7 @@
 package io.telos.portal.common.kubernetes
 
 import io.fabric8.kubernetes.api.model.ContainerStatus
+import io.fabric8.kubernetes.api.model.OwnerReference
 import io.fabric8.kubernetes.api.model.Pod
 import io.fabric8.kubernetes.api.model.PodTemplateSpec
 import io.fabric8.kubernetes.api.model.Quantity
@@ -57,13 +58,11 @@ class ClusterReader(
 
     fun replicaSets(namespace: String): List<KubeReplicaSet> =
         client.apps().replicaSets().inNamespace(namespace).list().items.map { r ->
+            val controller = controllerOwner(r.metadata.ownerReferences)
             KubeReplicaSet(
                 name = r.metadata.name,
-                owner =
-                    r.metadata.ownerReferences
-                        .orEmpty()
-                        .firstOrNull()
-                        ?.name,
+                owner = controller?.name,
+                ownerKind = controller?.kind,
                 revision = r.metadata.annotations?.get(REVISION),
                 replicas = r.spec?.replicas ?: 0,
                 readyReplicas = r.status?.readyReplicas ?: 0,
@@ -76,6 +75,12 @@ class ClusterReader(
                         .map { it.image },
                 createdAt = r.metadata.creationTimestamp?.let(::instant),
             )
+        }
+
+    /** 컨트롤러 소유자(controller == true)를 우선하고 없으면 첫 소유자. 컨트롤러가 아닌 소유자가 앞에 올 수 있다 */
+    private fun controllerOwner(refs: List<OwnerReference>?): OwnerReference? =
+        refs.orEmpty().let { l ->
+            l.firstOrNull { it.controller == true } ?: l.firstOrNull()
         }
 
     /**

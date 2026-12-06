@@ -216,6 +216,15 @@ test('개발자: worker 앱은 점진 배포를 서버가 거절하고, 사유�
   await expect(page.getByRole('radio', { name: /카나리/ })).toBeDisabled()
 })
 
+test('개발자: 롤링 전환 전에 이전 버전 Pod 가 남아 있으면 서버가 거절하고, 잠시 뒤 다시 시도하라고 안내한다', async ({ page }) => {
+  await mockApi(page, 'developer')
+  await page.goto('/apps/team-a/canary-settling?tab=settings')
+  await page.getByRole('radio', { name: /롤링/ }).click()
+  await page.getByRole('button', { name: '롤링으로 바꾸기' }).click()
+  await expect(page.getByRole('alert')).toContainText('30초')
+  await expect(page.getByRole('alert')).toContainText('canary-settling-7bd8f75748')
+})
+
 test('개발자: 진행 중인 앱은 전략을 바꿀 수 없다', async ({ page }) => {
   await mockApi(page, 'developer')
   await page.goto('/apps/team-a/canary-web?tab=settings')

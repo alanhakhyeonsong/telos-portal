@@ -10,6 +10,7 @@ import io.telos.portal.delivery.domain.exception.InvalidIdentifierException
 import io.telos.portal.delivery.domain.exception.RegistrationInProgressException
 import io.telos.portal.delivery.domain.exception.RolloutInProgressException
 import io.telos.portal.delivery.domain.exception.RolloutRequestInvalidException
+import io.telos.portal.delivery.domain.exception.RolloutScaleDownPendingException
 import io.telos.portal.delivery.domain.exception.RolloutStateConflictException
 import io.telos.portal.delivery.domain.exception.ScmApiFailedException
 import io.telos.portal.delivery.domain.exception.StrategyNotSupportedException
@@ -19,6 +20,7 @@ import io.telos.portal.delivery.domain.exception.TenantIdReservedException
 import io.telos.portal.delivery.domain.exception.TenantNotFoundException
 import io.telos.portal.delivery.domain.exception.TenantRegistrationInvalidException
 import io.telos.portal.delivery.domain.model.DeliveryStrategy
+import io.telos.portal.delivery.domain.model.EnvironmentId
 import io.telos.portal.delivery.domain.model.FieldViolation
 import io.telos.portal.delivery.domain.model.RolloutAction
 import io.telos.portal.delivery.domain.model.RolloutPhase
@@ -81,6 +83,7 @@ class DeliveryExceptionHandlerTest {
             RolloutStateConflictException(RolloutAction.ADVANCE, DeliveryStrategy.BLUE_GREEN, RolloutPhase.PAUSED) to
                 (409 to "ROLLOUT_STATE_CONFLICT"),
             RolloutInProgressException() to (409 to "ROLLOUT_IN_PROGRESS"),
+            RolloutScaleDownPendingException(EnvironmentId("alpha"), listOf("web-aaaa")) to (409 to "ROLLOUT_SCALE_DOWN_PENDING"),
             StrategyNotSupportedException() to (422 to "STRATEGY_NOT_SUPPORTED"),
             ChartVersionUnsupportedException("0.4.0") to (422 to "CHART_VERSION_UNSUPPORTED"),
         ).forEach { (e, expected) ->

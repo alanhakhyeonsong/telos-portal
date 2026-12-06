@@ -47,6 +47,8 @@ data class KubeCondition(
 data class KubeReplicaSet(
     val name: String,
     val owner: String?,
+    /** 첫 ownerReference 의 kind (Deployment, Rollout). 소유자가 없으면 null */
+    val ownerKind: String? = null,
     val revision: String?,
     val replicas: Int,
     val readyReplicas: Int,
