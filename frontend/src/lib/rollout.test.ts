@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  awaitingStrategy,
+  canaryProgressLabel,
   canaryStepLabel,
   promoteConfirmText,
   quotaWarningView,
@@ -25,6 +27,8 @@ const rollout = (over: Partial<Rollout>): Rollout => ({
   aborted: false,
   currentStep: 1,
   totalSteps: 5,
+  weightSteps: [20, 50, 100],
+  currentWeightStep: 1,
   canaryWeight: 20,
   routeCanaryWeight: 20,
   trafficMismatch: false,
@@ -96,6 +100,24 @@ describe('상태 다시 읽기 간격', () => {
     expect(rolloutPollInterval(undefined, true)).toBe(ROLLOUT_POLL.watching)
   })
 
+  it('전략 변경 커밋 뒤에는 목표 전략이 보일 때까지 롤링·Healthy 여도 빠르게 읽고, 보이거나 3분이 지나면 원래 규칙이다 (I6)', () => {
+    const now = 1_000_000
+    const target = { strategy: 'CANARY' as const, until: now + 180_000 }
+    const rolling = rollout({ strategy: 'ROLLING', phase: null })
+    expect(awaitingStrategy(rolling, target, now)).toBe(true)
+    expect(rolloutPollInterval(rolling, false, target, now)).toBe(ROLLOUT_POLL.awaitingStrategy)
+    // 조회를 아직 못 했어도 기다린다
+    expect(rolloutPollInterval(undefined, false, target, now)).toBe(ROLLOUT_POLL.awaitingStrategy)
+    // 반영됨
+    expect(awaitingStrategy(rollout({ phase: 'HEALTHY' }), target, now)).toBe(false)
+    expect(rolloutPollInterval(rollout({ phase: 'HEALTHY' }), false, target, now)).toBe(false)
+    // 경계: 상한 시각이 되면 멈춘다
+    expect(awaitingStrategy(rolling, target, target.until - 1)).toBe(true)
+    expect(awaitingStrategy(rolling, target, target.until)).toBe(false)
+    expect(rolloutPollInterval(rolling, false, target, target.until)).toBe(false)
+    expect(awaitingStrategy(rolling, null, now)).toBe(false)
+  })
+
   it('진행 중 판정은 PAUSED·PROGRESSING 뿐이다', () => {
     expect(rolloutInProgress(rollout({ phase: 'PAUSED' }))).toBe(true)
     expect(rolloutInProgress(rollout({ phase: 'PROGRESSING' }))).toBe(true)
@@ -117,7 +139,29 @@ describe('비율·단계 표기', () => {
     expect(weightPercent(Number.NaN)).toBe(0)
   })
 
-  it('단계는 1부터 보이고 끝나면 전체 단계에서 멈춘다', () => {
+  it('카나리 단계는 비율 단계로 보인다: 표준 20% 정지 1/3, 50% 정지 2/3, 끝 3/3 (차트 실측 모양, I5)', () => {
+    expect(canaryProgressLabel(rollout({}))).toBe('20% 단계 (1/3)')
+    expect(canaryProgressLabel(rollout({ currentWeightStep: 2 }))).toBe('50% 단계 (2/3)')
+    expect(canaryProgressLabel(rollout({ currentWeightStep: 3, phase: 'HEALTHY' }))).toBe('완료 (3/3)')
+    expect(canaryProgressLabel(rollout({ currentWeightStep: 0, phase: 'PROGRESSING' }))).toBe('시작 전 (0/3)')
+    expect(canaryProgressLabel(rollout({ weightSteps: [50, 100], currentWeightStep: 1 }))).toBe('50% 단계 (1/2)')
+    // 범위 밖은 자른다
+    expect(canaryProgressLabel(rollout({ currentWeightStep: 7 }))).toBe('완료 (3/3)')
+    expect(canaryProgressLabel(rollout({ currentWeightStep: -1 }))).toBe('시작 전 (0/3)')
+    expect(canaryProgressLabel(rollout({ weightSteps: [] }))).toBeNull()
+  })
+
+  it('새 필드를 내리지 않는 BE 면 옛 단계 표기로 돌아간다 (BE·FE 따로 배포)', () => {
+    const old = rollout({ weightSteps: null, currentWeightStep: null })
+    expect(canaryProgressLabel(old)).toBe('2/5 단계')
+    // 필드 자체가 없는 응답
+    const legacy: Partial<Rollout> = rollout({})
+    delete legacy.weightSteps
+    delete legacy.currentWeightStep
+    expect(canaryProgressLabel(legacy as Rollout)).toBe('2/5 단계')
+  })
+
+  it('옛 단계 표기는 1부터 보이고 끝나면 전체 단계에서 멈춘다', () => {
     expect(canaryStepLabel(0, 5)).toBe('1/5 단계')
     expect(canaryStepLabel(1, 5)).toBe('2/5 단계')
     expect(canaryStepLabel(5, 5)).toBe('5/5 단계')

@@ -29,6 +29,7 @@ class ObserveDeliveryUseCaseTest :
         Given("기록이 없다") {
             val records = mockk<DeliveryRecordOutPort>()
             every { records.find(KEY) } returns null
+            every { records.latest(KEY.scope, KEY.commitSha) } returns null
             val useCase = ObserveDeliveryUseCase(DeliveryRecorder(records, clock))
 
             When("빌드 시작을 관찰하면") {
@@ -46,6 +47,7 @@ class ObserveDeliveryUseCaseTest :
         Given("기록이 없고 동기화 관찰이 먼저 왔다") {
             val records = mockk<DeliveryRecordOutPort>()
             every { records.find(KEY) } returns null
+            every { records.latest(KEY.scope, KEY.commitSha) } returns null
             val useCase = ObserveDeliveryUseCase(DeliveryRecorder(records, clock))
 
             When("반영하면") {
@@ -61,6 +63,7 @@ class ObserveDeliveryUseCaseTest :
             val records = mockk<DeliveryRecordOutPort>()
             val existing = DeliveryFixtures.open()
             every { records.find(KEY) } returnsMany listOf(null, existing)
+            every { records.latest(KEY.scope, KEY.commitSha) } returns null
             every { records.insert(any()) } returns false
             every { records.update(any(), existing.version) } returns true
             val useCase = ObserveDeliveryUseCase(DeliveryRecorder(records, clock))

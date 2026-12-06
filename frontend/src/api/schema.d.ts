@@ -625,12 +625,18 @@ export interface components {
             phaseAfter: string | null;
             rollbackSuggested: boolean;
             rollbackTargetCommitSha: string | null;
+            /** Format: int64 */
+            rollbackTargetBuildNumber: number | null;
         };
         RollbackRequest: {
             targetCommitSha: string | null;
+            /** Format: int64 */
+            targetBuildNumber: number | null;
         };
         RollbackResponse: {
             targetCommitSha: string;
+            /** Format: int64 */
+            targetBuildNumber: number | null;
             mode: string;
             gitopsCommit: string | null;
             pullRequestUrl: string | null;
@@ -792,6 +798,9 @@ export interface components {
             currentStep: number | null;
             /** Format: int32 */
             totalSteps: number | null;
+            weightSteps: number[] | null;
+            /** Format: int32 */
+            currentWeightStep: number | null;
             /** Format: int32 */
             canaryWeight: number | null;
             /** Format: int32 */
@@ -1752,7 +1761,9 @@ export interface operations {
     };
     get_1: {
         parameters: {
-            query?: never;
+            query?: {
+                build?: number;
+            };
             header?: never;
             path: {
                 team: string;

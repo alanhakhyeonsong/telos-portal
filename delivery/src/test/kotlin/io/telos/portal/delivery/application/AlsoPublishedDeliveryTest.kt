@@ -19,7 +19,6 @@ import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.BuildResult
 import io.telos.portal.delivery.domain.model.CommitSha
 import io.telos.portal.delivery.domain.model.DeliveryFixtures
-import io.telos.portal.delivery.domain.model.DeliveryKey
 import io.telos.portal.delivery.domain.model.DeliveryScope
 import io.telos.portal.delivery.domain.model.DeliveryStatus
 import io.telos.portal.delivery.domain.model.EnvironmentId
@@ -106,7 +105,7 @@ class AlsoPublishedDeliveryTest {
         reconciler(builds, records, "jenkins-platform-portal-api-main-19").reconcile(state(provisioner))
 
         builds.asked shouldBe listOf(api)
-        val record = records.find(DeliveryKey(DeliveryScope(tenant, provisioner, env), sha))!!
+        val record = records.latest(DeliveryScope(tenant, provisioner, env), sha)!!
         record.status shouldBe DeliveryStatus.DEPLOYED
         record.build?.number shouldBe 19
         record.gitops shouldNotBe null
@@ -136,7 +135,7 @@ class AlsoPublishedDeliveryTest {
         reconciler(builds, records, "jenkins-platform-portal-api-main-19").reconcile(state(api))
 
         builds.asked shouldBe listOf(api)
-        records.find(DeliveryKey(DeliveryScope(tenant, api, env), sha))!!.status shouldBe DeliveryStatus.DEPLOYED
+        records.latest(DeliveryScope(tenant, api, env), sha)!!.status shouldBe DeliveryStatus.DEPLOYED
     }
 
     @Test

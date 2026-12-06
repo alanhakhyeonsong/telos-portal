@@ -29,4 +29,14 @@ object BuildPublishers {
             null
         }
     }
+
+    /** trace.buildId 의 빌드 번호(BUILD_TAG 끝 숫자). 게시한 앱을 알 수 없는 형식이면 null (publisher 와 같은 규칙) */
+    fun buildNumber(
+        tenant: TenantId,
+        branch: String,
+        buildId: String?,
+    ): Long? {
+        publisher(tenant, branch, buildId) ?: return null
+        return buildId?.substringAfterLast('-')?.toLongOrNull()
+    }
 }

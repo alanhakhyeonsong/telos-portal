@@ -6,6 +6,7 @@ import io.telos.portal.common.web.TraceIds
 import io.telos.portal.delivery.DeliveryEnabled
 import io.telos.portal.delivery.application.port.inbound.rollback.RollbackCommand
 import io.telos.portal.delivery.application.port.inbound.rollback.RollbackInPort
+import io.telos.portal.delivery.domain.exception.InvalidIdentifierException
 import io.telos.portal.delivery.domain.exception.ToolsDisabledException
 import io.telos.portal.delivery.domain.model.AppName
 import io.telos.portal.delivery.domain.model.CommitSha
@@ -45,14 +46,19 @@ class RollbackController(
     ): ResponseEntity<RollbackResponse> {
         val scope = DeliveryScope(TenantId(team), AppName(app), EnvironmentId(environment))
         val target = body?.targetCommitSha?.let(::CommitSha)
+        val build = body?.targetBuildNumber
+        if (build != null && (target == null || build < 1)) {
+            throw InvalidIdentifierException("빌드 번호는 대상 커밋과 함께 1 이상으로 지정합니다")
+        }
         guard.require(user, DEPLOY_ROLLBACK, names.app(scope.environment.toString(), scope.tenant.toString(), scope.app.toString()))
         val port = rollback.ifAvailable ?: throw ToolsDisabledException()
         val requestId = TraceIds.current() ?: TraceIds.newId()
-        val result = port.rollback(RollbackCommand(scope, target, guard.principal(user).username, requestId))
+        val result = port.rollback(RollbackCommand(scope, target, guard.principal(user).username, requestId, build))
         val location =
             ServletUriComponentsBuilder
                 .fromCurrentContextPath()
                 .path("/api/teams/{team}/apps/{app}/environments/{env}/deliveries/{sha}")
+                .apply { result.targetBuildNumber?.let { queryParam("build", it) } }
                 .buildAndExpand(scope.tenant.value, scope.app.value, scope.environment.value, result.target.value)
                 .toUri()
         return ResponseEntity.accepted().location(location).body(RollbackResponse.from(result))

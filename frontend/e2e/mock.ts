@@ -66,6 +66,8 @@ const apps = [
   // 롤링 → 카나리 커밋 뒤 동기화가 HTTPRoute 를 건너뛰어 canary backendRef 가 없는 앱 (2026-11-30 실측, routeNotReady)
   { tenant: TEAM, app: 'canary-stalled', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'PROGRESSING', deployEnv: true, awaitingFirstDeploy: false }] },
   { tenant: TEAM, app: 'bg-web', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'SUSPENDED', deployEnv: true, awaitingFirstDeploy: false }] },
+  // 같은 커밋을 다시 빌드해 카나리로 내보내는 중인 앱 (2026-12-06 화면 검증 I1·I2: f515baa 빌드 #16 운영, #17 정지)
+  { tenant: TEAM, app: 'canary-rebuild', environments: [{ environment: 'alpha', syncStatus: 'SYNCED', healthStatus: 'SUSPENDED', deployEnv: true, awaitingFirstDeploy: false }] },
 ]
 
 function delivery(commit: string, status: string, minutes: number, build: number) {
@@ -147,9 +149,19 @@ function observe(rest: string): unknown {
 const deliveries = [delivery('d', 'BUILDING', 1, 42), delivery('c', 'DEPLOYED', 20, 41), delivery('b', 'CI_FAILED', 90, 40), delivery('a', 'DEPLOYED', 300, 39)]
 /** 점진 배포 앱: 새 커밋 d 가 Git 에 반영돼 Rollout 이 정지했다. 지금 배포는 c 라 롤백 기본 대상은 c 다(RollbackPlanner Git 앞섬 규칙) */
 const progressiveDeliveries = [delivery('d', 'GITOPS_APPLIED', 2, 44), delivery('c', 'DEPLOYED', 20, 43), delivery('a', 'DEPLOYED', 300, 39)]
+/** 같은 커밋 f 재빌드: #17 이 정지 중(GITOPS_APPLIED), 운영은 #16. 기록은 빌드 단위라 따로 보이고 롤백 기본 대상은 #16 이다 (FX-D1) */
+const rebuildDeliveries = [delivery('f', 'GITOPS_APPLIED', 2, 17), delivery('f', 'DEPLOYED', 20, 16), delivery('f', 'DEPLOYED', 60, 15), delivery('7', 'DEPLOYED', 300, 12)]
+/** 중단 응답의 롤백 대상 (BE RollbackPlanner 결과): 앱마다 지금 배포 기록의 커밋·빌드 */
+const ABORT_TARGET: Record<string, { commit: string; build: number }> = { 'canary-rebuild': { commit: 'f', build: 16 } }
 
 const IMAGE = 'harbor.telos.internal/team-a/web@sha256:'
 type RolloutState = Record<string, unknown> & { strategy: string; phase: string | null; aborted: boolean }
+
+/**
+ * 카나리 표준 프리셋의 실제 모양 (차트 0.6.0, 2026-12-06 실측): steps 는 setWeight 20, pause, setWeight 50, pause 넷이고 100% 는 암묵이다.
+ * currentStepIndex 는 20% 정지 1, 50% 정지 3, 끝 4. BE 는 비율 단계 [20, 50, 100] 과 지난 비율 단계 수를 함께 준다
+ */
+const CANARY_STANDARD = { totalSteps: 4, weightSteps: [20, 50, 100] } as const
 
 /** Rollout 상태 흉내 (GET .../rollout). 앱마다 처음 상태이고 동작(POST .../rollout/actions)이 바꾼다 */
 function initialRollout(app: string): RolloutState {
@@ -158,6 +170,8 @@ function initialRollout(app: string): RolloutState {
     aborted: false,
     currentStep: null,
     totalSteps: null,
+    weightSteps: null,
+    currentWeightStep: null,
     canaryWeight: null,
     routeCanaryWeight: null,
     trafficMismatch: false,
@@ -170,11 +184,11 @@ function initialRollout(app: string): RolloutState {
     pausedSince: null,
     strategySwitch: null,
   }
-  if (app === 'canary-web')
-    return { ...base, strategy: 'CANARY', phase: 'PAUSED', currentStep: 1, totalSteps: 5, canaryWeight: 20, routeCanaryWeight: 20, stableImage: `${IMAGE}${sha('c')}`, canaryImage: `${IMAGE}${sha('d')}`, pausedSince: ago(2) }
+  if (app === 'canary-web' || app === 'canary-rebuild')
+    return { ...base, strategy: 'CANARY', phase: 'PAUSED', currentStep: 1, ...CANARY_STANDARD, currentWeightStep: 1, canaryWeight: 20, routeCanaryWeight: 20, stableImage: `${IMAGE}${sha('c')}`, canaryImage: `${IMAGE}${sha('d')}`, pausedSince: ago(2) }
   if (app === 'canary-drift') return { ...initialRollout('canary-web'), routeCanaryWeight: 100, trafficMismatch: true }
   if (app === 'canary-stalled')
-    return { ...base, strategy: 'CANARY', phase: 'PROGRESSING', currentStep: 0, totalSteps: 5, canaryWeight: 0, stableImage: `${IMAGE}${sha('c')}`, canaryImage: `${IMAGE}${sha('d')}`, routeNotReady: true }
+    return { ...base, strategy: 'CANARY', phase: 'PROGRESSING', currentStep: 0, ...CANARY_STANDARD, currentWeightStep: 0, canaryWeight: 0, stableImage: `${IMAGE}${sha('c')}`, canaryImage: `${IMAGE}${sha('d')}`, routeNotReady: true }
   if (app === 'bg-web')
     return {
       ...base,
@@ -192,8 +206,8 @@ function initialRollout(app: string): RolloutState {
 
 /** BE RolloutActionUseCase 와 같은 허용 상태. 맞지 않으면 null (409) */
 function applyAction(r: RolloutState, action: string): RolloutState | null {
-  const settled = { phase: 'HEALTHY', currentStep: r.totalSteps, canaryWeight: r.strategy === 'CANARY' ? 100 : null, routeCanaryWeight: r.strategy === 'CANARY' ? 100 : null, pausedSince: null }
-  if (action === 'ADVANCE' && r.strategy === 'CANARY' && r.phase === 'PAUSED') return { ...r, currentStep: 3, canaryWeight: 50, routeCanaryWeight: 50, pausedSince: ago(0) }
+  const settled = { phase: 'HEALTHY', currentStep: r.totalSteps, currentWeightStep: r.weightSteps ? (r.weightSteps as number[]).length : null, canaryWeight: r.strategy === 'CANARY' ? 100 : null, routeCanaryWeight: r.strategy === 'CANARY' ? 100 : null, pausedSince: null }
+  if (action === 'ADVANCE' && r.strategy === 'CANARY' && r.phase === 'PAUSED') return { ...r, currentStep: 3, currentWeightStep: 2, canaryWeight: 50, routeCanaryWeight: 50, pausedSince: ago(0) }
   if (action === 'PROMOTE_FULL' && (r.phase === 'PAUSED' || (r.strategy === 'CANARY' && r.phase === 'PROGRESSING')))
     return { ...r, ...settled, stableImage: r.canaryImage, canaryImage: null, activeRevision: r.previewRevision }
   if (action === 'ABORT' && (r.phase === 'PAUSED' || r.phase === 'PROGRESSING'))
@@ -316,6 +330,7 @@ export async function mockApi(page: Page, role: Role | null, options: MockOption
   const recorded: Recorded[] = []
   const rollouts = new Map<string, RolloutState>()
   const rolloutOf = (app: string) => rollouts.get(app) ?? initialRollout(app)
+  const pendingStrategy = new Map<string, { strategy: string; staleReads: number }>()
   await page.context().addCookies([{ name: 'XSRF-TOKEN', value: 'csrf-test', url: 'http://127.0.0.1:5179' }])
   // 경로가 /api/ 로 시작하는 요청만 (개발 서버의 /src/api/*.ts 모듈은 건드리지 않는다)
   await page.route((u) => u.pathname.startsWith('/api/'), async (route: Route) => {
@@ -437,6 +452,8 @@ export async function mockApi(page: Page, role: Role | null, options: MockOption
     }
     if (rest === '/strategy' && req.method() === 'PUT') {
       const body = req.postDataJSON() as { strategy: string }
+      // 바로 커밋한 전략은 Argo CD 동기화 뒤에 보인다: 다음 조회 한 번은 옛 전략, 그다음부터 새 전략 (I6)
+      if (body.strategy === 'BLUE_GREEN') pendingStrategy.set(app ?? '', { strategy: 'BLUE_GREEN', staleReads: 1 })
       if (app === 'worker') return problem(422, 'STRATEGY_NOT_SUPPORTED', '블루그린·카나리는 service 워크로드만 쓸 수 있습니다 (지금 worker)')
       if (body.strategy === 'BLUE_GREEN')
         return json(
@@ -457,18 +474,46 @@ export async function mockApi(page: Page, role: Role | null, options: MockOption
     }
     const rolloutPath = /^\/environments\/([^/]+)\/rollout(\/actions)?$/.exec(rest)
     if (rolloutPath && app) {
-      if (!rolloutPath[2]) return json(rolloutOf(app))
+      if (!rolloutPath[2]) {
+        const pending = pendingStrategy.get(app)
+        if (pending && pending.staleReads-- <= 0) {
+          pendingStrategy.delete(app)
+          rollouts.set(app, { ...rolloutOf(app), strategy: pending.strategy, phase: 'HEALTHY' })
+        }
+        return json(rolloutOf(app))
+      }
       const action = (req.postDataJSON() as { action: string }).action
       const before = rolloutOf(app)
       const after = applyAction(before, action)
       if (!after) return problem(409, 'ROLLOUT_STATE_CONFLICT', `지금 Rollout 상태(${before.phase ?? '없음'})에서는 할 수 없는 동작입니다`)
       rollouts.set(app, after)
-      return json({ action, phaseBefore: before.phase, phaseAfter: after.phase, rollbackSuggested: action === 'ABORT', rollbackTargetCommitSha: action === 'ABORT' ? sha('c') : null })
+      const target = ABORT_TARGET[app] ?? { commit: 'c', build: 43 }
+      return json({
+        action,
+        phaseBefore: before.phase,
+        phaseAfter: after.phase,
+        rollbackSuggested: action === 'ABORT',
+        rollbackTargetCommitSha: action === 'ABORT' ? sha(target.commit) : null,
+        rollbackTargetBuildNumber: action === 'ABORT' ? target.build : null,
+      })
     }
     if (rest.startsWith('/environments/alpha/deliveries'))
-      return json({ items: app === 'gopher-api' ? [] : ['canary-web', 'canary-drift', 'canary-stalled', 'bg-web'].includes(app ?? '') ? progressiveDeliveries : deliveries, nextCursor: null })
+      return json({
+        items:
+          app === 'gopher-api'
+            ? []
+            : app === 'canary-rebuild'
+              ? rebuildDeliveries
+              : ['canary-web', 'canary-drift', 'canary-stalled', 'bg-web'].includes(app ?? '')
+                ? progressiveDeliveries
+                : deliveries,
+        nextCursor: null,
+      })
     if (rest.startsWith('/environments/prod/deliveries')) return json({ items: [], nextCursor: null })
-    if (rest.endsWith('/rollback')) return json({ targetCommitSha: sha('a'), mode: 'COMMIT', gitopsCommit: sha('9'), pullRequestUrl: null }, 202)
+    if (rest.endsWith('/rollback')) {
+      const body = req.postDataJSON() as { targetCommitSha: string | null; targetBuildNumber: number | null }
+      return json({ targetCommitSha: body.targetCommitSha ?? sha('a'), targetBuildNumber: body.targetBuildNumber ?? null, mode: 'COMMIT', gitopsCommit: sha('9'), pullRequestUrl: null }, 202)
+    }
     if (rest === '/builds/source') return json(app === 'web-sidecar' ? { ownJob: false, publishedBy: 'web' } : { ownJob: true, publishedBy: null })
     if (rest === '/builds' && req.method() === 'GET')
       return json({ items: [{ number: 42, result: null, startedAt: ago(1), finishedAt: null }, { number: 41, result: 'SUCCESS', startedAt: ago(26), finishedAt: ago(22) }], nextCursor: null })

@@ -53,7 +53,7 @@ class DeliveryHistoryController(
     }
 
     /**
-     * 커밋 하나의 기록. 없으면 404 DELIVERY_NOT_FOUND. 그 환경의 진행 중 최신 기록이면 점진 배포 상태(rollout)를 붙인다.
+     * 커밋 하나의 기록. build(빌드 번호)를 주면 그 빌드의 기록, 없으면 그 커밋의 가장 새 빌드 기록이다(FX-D1). 없으면 404 DELIVERY_NOT_FOUND. 그 환경의 진행 중 최신 기록이면 점진 배포 상태(rollout)를 붙인다.
      * 도구 연결이 꺼져 있거나 조회에 실패하면 rollout 은 null 이다(기록은 DB 만으로 답한다)
      */
     @GetMapping("/{commitSha}")
@@ -63,11 +63,12 @@ class DeliveryHistoryController(
         @PathVariable("app") app: String,
         @PathVariable("environment") environment: String,
         @PathVariable("commitSha") commitSha: String,
+        @RequestParam(name = "build", required = false) build: Long?,
     ): DeliveryResponse {
         val sha = CommitSha(commitSha)
         val scope = DeliveryScope(TenantId(team), AppName(app), EnvironmentId(environment))
         guard.require(user, DEPLOY_READ, trn(scope))
-        val record = history.get(DeliveryKey(scope, sha))
+        val record = history.get(DeliveryKey(scope, sha, build))
         return DeliveryResponse.from(record, rollouts.ifAvailable?.forDelivery(record))
     }
 

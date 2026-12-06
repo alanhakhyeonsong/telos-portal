@@ -1,12 +1,22 @@
 import { ExternalLink, Rows3, SplitSquareHorizontal, ToggleRight } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Schemas } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
 import { useChangeStrategy, useRollout } from '@/api/queries'
 import { Card, ErrorView, GuardedButton, Section, Segmented, Skeleton, Switch, cx } from '@/design/components'
 import type { Access } from '@/lib/authz'
 import { shortSha } from '@/lib/format'
-import { quotaWarningView, rolloutInProgress, strategyLabel, strategySwitchView, strategyTo, type Strategy } from '@/lib/rollout'
+import {
+  awaitingStrategy,
+  quotaWarningView,
+  rolloutInProgress,
+  STRATEGY_WATCH_LIMIT,
+  strategyLabel,
+  strategySwitchView,
+  strategyTo,
+  type Strategy,
+  type StrategyTarget,
+} from '@/lib/rollout'
 import styles from './SettingsTab.module.css'
 
 type Scope = { team: string; app: string }
@@ -24,13 +34,18 @@ const UNSUPPORTED = new Set(['STRATEGY_NOT_SUPPORTED', 'CHART_VERSION_UNSUPPORTE
 
 /**
  * 앱 설정: 배포 전략 (app:Configure, 앱의 CI 자동 배포 환경 TRN). 값은 테넌트 GitOps 저장소 apps/<app>/values-strategy.yaml 이고 모든 환경에 걸린다.
- * 지금 전략과 롤링 전환 상태는 자동 배포 환경의 Rollout 상태로 읽는다. 진행 중이면 바꿀 수 없다(409 ROLLOUT_IN_PROGRESS)
+ * 지금 전략과 롤링 전환 상태는 자동 배포 환경의 Rollout 상태로 읽는다. 진행 중이면 바꿀 수 없다(409 ROLLOUT_IN_PROGRESS).
+ * 바로 커밋(COMMIT)한 뒤에는 Argo CD 가 동기화해야 지금 전략이 바뀐다. 목표 전략이 보일 때까지(상한 3분) 5초마다 다시 읽고,
+ * 그동안 선택은 목표 전략에 둔다. 상한을 넘기면 동기화를 기다린다는 안내를 남긴다 (계획 fixes L5, I6)
  */
 export function SettingsTab({ scope, environment, configure }: { scope: Scope; environment: string; configure: Access }) {
-  const rollout = useRollout(scope, environment)
+  const [target, setTarget] = useState<StrategyTarget | null>(null)
+  const [timedOut, setTimedOut] = useState(false)
+  const rollout = useRollout(scope, environment, { target })
   const change = useChangeStrategy(scope)
   const current = (rollout.data?.strategy ?? null) as Strategy | null
   const [picked, setPicked] = useState<Strategy | null>(null)
+  const awaiting = awaitingStrategy(rollout.data, target)
   const [preset, setPreset] = useState<Preset>('STANDARD')
   const [manualGate, setManualGate] = useState(true)
   const [result, setResult] = useState<ChangeResult | null>(null)
@@ -39,8 +54,23 @@ export function SettingsTab({ scope, environment, configure }: { scope: Scope; e
   const switching = rollout.data?.strategySwitch ?? null
   const progressiveBlocked = unsupported ?? undefined
 
+  // 목표 전략이 보이면 awaitingStrategy 가 false 가 되어 폴링이 원래 규칙으로 돌아간다. 선택(picked)은 그때 지금 전략과 같다.
+  // 상한이 지나면 감시를 멈춘다(폴링 간격 함수는 다음 조회 때만 다시 불리므로 시각으로 끊는다).
+  // 목표에 닿으면(awaiting false) 타이머를 치워서, 그 뒤 사용자가 고른 전략을 지우거나 엉뚱한 안내를 띄우지 않는다
+  useEffect(() => {
+    if (!target || !awaiting) return
+    const timer = window.setTimeout(() => {
+      setTarget(null)
+      setPicked(null)
+      setTimedOut(true)
+    }, Math.max(0, target.until - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [target, awaiting])
+
   const blocked = rollout.isPending
     ? '지금 전략을 읽는 중이에요'
+    : awaiting
+      ? 'Argo CD 가 바뀐 전략을 반영하기를 기다리는 중이에요'
     : switching
       ? '롤링으로 전환하는 중이라 끝난 뒤 바꿀 수 있어요'
       : rolloutInProgress(rollout.data)
@@ -53,12 +83,19 @@ export function SettingsTab({ scope, environment, configure }: { scope: Scope; e
 
   const submit = () => {
     setResult(null)
+    setTimedOut(false)
+    setTarget(null)
     change.mutate(
       { strategy: chosen, preset: chosen === 'CANARY' ? preset : null, manualGate: chosen === 'CANARY' ? manualGate : null },
       {
         onSuccess: (r) => {
           setResult(r)
-          setPicked(null)
+          if (r.mode === 'COMMIT' && r.strategy !== current) {
+            setPicked(r.strategy as Strategy)
+            setTarget({ strategy: r.strategy as Strategy, until: Date.now() + STRATEGY_WATCH_LIMIT })
+          } else {
+            setPicked(null)
+          }
         },
         onError: (e) => {
           if (e instanceof ApiError && UNSUPPORTED.has(e.code)) setUnsupported(e.detail)
@@ -149,6 +186,16 @@ export function SettingsTab({ scope, environment, configure }: { scope: Scope; e
           </p>
         )}
         {result && <ResultView result={result} />}
+        {awaiting && (
+          <p className={styles.info} role="status" data-testid="strategy-awaiting">
+            {strategyTo(target?.strategy ?? chosen)} 바뀌기를 기다리는 중이에요. Argo CD 가 동기화하면 위 표시가 바뀌어요.
+          </p>
+        )}
+        {timedOut && !awaiting && current !== (result?.strategy ?? current) && (
+          <p className={styles.warning} role="status" data-testid="strategy-sync-wait">
+            3분이 지나도 전략 표시가 바뀌지 않았어요. Argo CD 동기화를 기다리는 중일 수 있어요. 잠시 뒤 새로고침하거나 운영자에게 동기화 상태를 확인해 달라고 하세요.
+          </p>
+        )}
       </Section>
     </div>
   )

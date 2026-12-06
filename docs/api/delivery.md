@@ -27,7 +27,7 @@
 | GET | `/api/teams/{team}/apps/{app}/builds/{number}/log` | `build:Read` (`managementApp`) | 200 SSE | 빌드 로그 스트림 |
 | GET | `/api/teams/{team}/apps/{app}/images` | `image:Read` (`managementApp`) | 200 | 이미지 목록 |
 | GET | `/api/teams/{team}/apps/{app}/environments/{environment}/deliveries` | `deploy:Read` (`app`) | 200 | 배포 기록 목록 |
-| GET | `/api/teams/{team}/apps/{app}/environments/{environment}/deliveries/{commitSha}` | `deploy:Read` (`app`) | 200 | 배포 기록 하나 |
+| GET | `/api/teams/{team}/apps/{app}/environments/{environment}/deliveries/{commitSha}` | `deploy:Read` (`app`) | 200 | 배포 기록 하나 (`?build=` 로 빌드 지정) |
 | POST | `/api/teams/{team}/apps/{app}/environments/{environment}/rollback` | `deploy:Rollback` (`app`) | 202 | 롤백 |
 | GET | `/api/teams/{team}/apps/{app}/environments/{environment}/rollout` | `deploy:Read` (`app`) | 200 | 점진 배포 상태 |
 | POST | `/api/teams/{team}/apps/{app}/environments/{environment}/rollout/actions` | `deploy:Advance`·`deploy:Abort` (`app`) | 200 | 진행·전환·중단 |
@@ -395,7 +395,7 @@ data: {"reason":"COMPLETED","next":10240}
 
 ## 배포 기록
 
-배포 기록은 소스 커밋 하나가 한 환경에 닿기까지를 한 행으로 추적한다(`delivery_record`, 키는 팀·앱·환경·소스 커밋 SHA). 포털 DB 만 읽으므로 도구 연결이 꺼져 있어도 동작한다. 기록을 바꾸는 쪽은 [배포 기록 갱신](#배포-기록-갱신-주기-조회와-이벤트)이다.
+배포 기록은 빌드(이미지) 하나가 한 환경에 닿기까지를 한 행으로 추적한다(`delivery_record`, 키는 팀·앱·환경·소스 커밋 SHA·빌드 번호, Flyway V6). 같은 커밋을 다시 빌드하면 이미지가 달라 따로 배포·롤백되므로 행도 따로다(계획 portal-progressive-delivery-fixes FX-D1). 빌드를 보지 못하고 연 기록(GitOps·동기화로 처음 본 커밋)은 빌드 번호가 null 이고 커밋마다 하나다. V6 이전에 같은 커밋 재빌드가 한 행에 합쳐진 과거 기록은 고치지 않는다(어느 빌드가 언제 배포됐는지 복원할 근거가 없다). 포털 DB 만 읽으므로 도구 연결이 꺼져 있어도 동작한다. 기록을 바꾸는 쪽은 [배포 기록 갱신](#배포-기록-갱신-주기-조회와-이벤트)이다.
 
 ### 배포 기록 목록
 
@@ -422,10 +422,11 @@ data: {"reason":"COMPLETED","next":10240}
 
 ### 배포 기록 하나
 
-`GET /api/teams/{team}/apps/{app}/environments/{environment}/deliveries/{commitSha}`
+`GET /api/teams/{team}/apps/{app}/environments/{environment}/deliveries/{commitSha}?build={buildNumber}`
 
 - 인가: 액션 `deploy:Read`, TRN `app`
 - 경로 변수: `commitSha` 소문자 16진수 40자. 판정 전에 검사한다.
+- 쿼리: `build`(선택, 정수) 그 커밋의 빌드 번호. 없으면 그 커밋의 가장 새 빌드 기록이다(빌드 번호 null 기록은 마지막).
 - 요청 본문: 없음
 - 응답: 200. 아직 없는 단계는 null 이다.
 
@@ -453,7 +454,7 @@ data: {"reason":"COMPLETED","next":10240}
 | `sync.healthStatus` | string | 아니오 | `HEALTHY`, `PROGRESSING`, `DEGRADED`, `SUSPENDED`, `MISSING`, `UNKNOWN` |
 | `sync.observedAt` | string(ISO-8601) | 아니오 | |
 | `deployedAt` | string(ISO-8601) | 예 | 처음 `DEPLOYED` 가 된 시각. 롤백으로 다시 동기화돼도 바뀌지 않는다. 배포 전이거나 V4 이전 기록이면 null |
-| `firstSeenAt` | string(ISO-8601) | 아니오 | 처음 본 시각(마이크로초 정밀도) |
+| `firstSeenAt` | string(ISO-8601) | 아니오 | 처음 본 시각(마이크로초 정밀도). 화면은 기록 시각으로 `build.startedAt` 을 먼저 쓴다 |
 | `updatedAt` | string(ISO-8601) | 아니오 | |
 
 ```json
@@ -482,7 +483,7 @@ data: {"reason":"COMPLETED","next":10240}
 
 | 상태 | code | 언제 |
 |---|---|---|
-| 404 | `DELIVERY_NOT_FOUND` | 그 범위에 그 커밋의 기록이 없다 |
+| 404 | `DELIVERY_NOT_FOUND` | 그 범위에 그 커밋(빌드)의 기록이 없다 |
 | 404 | `ENVIRONMENT_NOT_FOUND` | 환경이 대응표에 없다 |
 
 ### 배포 기록 상태와 전이
@@ -504,15 +505,21 @@ data: {"reason":"COMPLETED","next":10240}
 
 | 관찰 | 목표 상태 | 비고 |
 |---|---|---|
-| `BuildStarted` | `BUILDING` | 기록을 연다 |
-| `BuildFinished` (SUCCESS) | `CI_SUCCEEDED` | 기록을 연다 |
-| `BuildFinished` (그 밖) | `CI_FAILED` | 기록을 연다 |
+| `BuildStarted` | `BUILDING` | (커밋, 빌드 번호) 기록을 연다. 같은 커밋의 빌드 번호 null 기록이 있으면 그 행을 채운다 |
+| `BuildFinished` (SUCCESS) | `CI_SUCCEEDED` | 위와 같다 |
+| `BuildFinished` (그 밖) | `CI_FAILED` | 위와 같다 |
 | `GitOpsApplied` | `GITOPS_APPLIED` | 기록을 연다 |
 | `SyncObserved` operationFailed | `SYNC_FAILED` | 기록을 열지 않는다 |
 | `SyncObserved` Synced + Healthy | `DEPLOYED` | 기록을 열지 않는다 |
 | `SyncObserved` Synced + Degraded | `DEGRADED` | 기록을 열지 않는다 |
 | `SyncObserved` 그 밖(Progressing, OutOfSync 등) | 바꾸지 않는다 | |
-| `Superseded(by)` | `SUPERSEDED` | 지금 `GITOPS_APPLIED` 이고 `by` 가 자기 커밋이 아닐 때만 |
+| `Superseded(by)` | `SUPERSEDED` | 지금 `GITOPS_APPLIED` 이고 `by` 가 자기 기록(커밋·빌드)이 아닐 때만. 같은 커밋의 앞 빌드도 끝낸다 |
+
+기록 고르기(빌드 단위, FX-D1):
+
+- 빌드 관찰은 (커밋, 빌드 번호) 기록에 쓴다. 같은 커밋에 더 새 빌드 기록이 이미 있으면 옛 빌드 기록은 새로 열지 않는다(조회 창의 앞 빌드가 V6 이전에 합쳐진 기록 위에 새 행으로 생기는 것을 막는다).
+- GitOps 반영·동기화 관찰은 그 리비전 값 파일의 `trace.buildId`(Jenkins `BUILD_TAG`) 끝 번호로 기록을 고른다. 읽지 못하면 그 커밋의 가장 새 빌드 기록이다. digest 는 쓰지 않는다(재빌드가 재현 가능하면 같을 수 있다).
+- 동기화 판정은 값 파일이 가리키는 빌드 기록 하나에만 한다. 그래서 같은 커밋 재빌드의 점진 배포 정지·미리보기(`Suspended`·`Progressing`) 동안 새 빌드 기록은 `GITOPS_APPLIED` 에 머물고, "지금 배포된 버전"은 운영 중인 앞 빌드로 남는다. 중단(`Degraded`)은 새 빌드 기록만 `DEGRADED` 다.
 
 전이 규칙(`DeliveryRecord.apply`, `DeliveryStatus.canAdvanceTo`):
 
@@ -520,7 +527,7 @@ data: {"reason":"COMPLETED","next":10240}
 - 같은 단계에서는 실패 상태에서 다른 결과로만 간다(`CI_FAILED` → `CI_SUCCEEDED` 재시도 성공, `DEGRADED` → `DEPLOYED`, `SYNC_FAILED` → `DEGRADED` 등). 같은 단계의 CI 재시도는 더 새 빌드 번호여야 한다.
 - 앞 단계로 되돌리는 관찰은 무시한다.
 - `DEPLOYED` 기록이 다른 리비전으로 다시 동기화되면(롤백으로 되돌아옴) 상태는 그대로 두고 `sync` 만 새로 한다. 같은 리비전의 반복 관찰은 무시한다.
-- CI 를 이미 지난 기록에 같은 커밋의 더 새 성공 빌드가 오면 상태는 그대로 두고 `build`, `image` 만 바꾼다(재빌드).
+- 같은 커밋의 더 새 빌드는 새 기록이다(V6 부터). 이전에는 한 행의 `build`, `image` 를 덮어써서 정지·중단한 재빌드가 "배포됨"으로 보였다(2026-12-06 화면 검증 I1).
 
 ```mermaid
 flowchart LR
@@ -608,24 +615,27 @@ Harbor 는 이 흐름에서 부르지 않는다. 이미지 digest 와 서명 여
 | 필드 | 타입 | 필수 | 규칙 |
 |---|---|---|---|
 | `targetCommitSha` | string | 아니오 | 소문자 16진수 40자. 비우면 바로 이전 배포로 되돌린다 |
+| `targetBuildNumber` | integer | 아니오 | 그 커밋의 어느 빌드인지(같은 커밋 재빌드 구분, FX-D1). 1 이상, `targetCommitSha` 와 함께만. 비우면 그 커밋의 가장 최근 후보 |
 
 ```json
-{ "targetCommitSha": "0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d" }
+{ "targetCommitSha": "0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d", "targetBuildNumber": 16 }
 ```
 
 - 대상 고르기(`RollbackPlanner`, 같은 범위의 최근 기록 50개):
   - 지금 배포 중 = 동기화 관찰이 가장 최근인 `DEPLOYED` 기록
   - 후보 = 그 밖의 `DEPLOYED` 기록 중 GitOps 반영 리비전(`gitops`)을 아는 것
-  - 지정이 없으면 지금 것보다 먼저 본 후보 중 가장 최근, 지정이 있으면 후보 안에 있어야 한다
+  - 기록은 빌드 단위다. 같은 커밋의 앞 빌드도 따로 후보다
+  - 지정이 없으면 지금 것보다 먼저 본 후보 중 가장 최근, 지정이 있으면 후보 안에 있어야 한다(빌드 번호를 주면 그 빌드, 아니면 그 커밋의 가장 최근 후보)
 - 동작: 대상 기록이 처음 GitOps 에 반영된 리비전의 `values-image.yaml` 을 그대로 되살린다(digest 와 `trace.sourceSha` 가 함께 맞는다). 되살린 파일에 대상 커밋 SHA 가 없으면 거부한다. 분기는 `DeployEnvPolicy.deployEnv` 다.
   - CI 배포 환경(Argo CD Application 라벨 `telos.io/deploy-env=true`, 라벨이 없으면 설정 `telos.portal.delivery.ci-environment` 와 같은 환경. 지금 프로필에서는 Alpha): 기본 브랜치에 바로 커밋, `mode: COMMIT`
   - 그 밖의 환경: 브랜치 `telos/rollback/<env>/<app>-<sha 7자>-<requestId 7자>` 로 PR, `mode: PULL_REQUEST`
   - 커밋·PR 제목은 `rollback(<app>): <env> <sha 7자>`, 본문에 요청 ID 와 사용자 이름이 들어간다.
-- 응답: 202, 헤더 `Location: <요청 호스트 기준 절대 주소>/api/teams/{team}/apps/{app}/environments/{environment}/deliveries/{targetCommitSha}`. 배포 결과는 그 배포 기록(동기화)으로 본다. 동기화는 주기 조회가 기록에 반영한다.
+- 응답: 202, 헤더 `Location: <요청 호스트 기준 절대 주소>/api/teams/{team}/apps/{app}/environments/{environment}/deliveries/{targetCommitSha}`(대상에 빌드 번호가 있으면 `?build=<번호>`). 배포 결과는 그 배포 기록(동기화)으로 본다. 동기화는 주기 조회가 기록에 반영한다.
 
 | 필드 | 타입 | null 가능 | 설명 |
 |---|---|---|---|
 | `targetCommitSha` | string | 아니오 | 되돌린 대상 소스 커밋 |
+| `targetBuildNumber` | integer | 예 | 되돌린 대상 빌드 번호. 빌드를 모르는 기록이면 null |
 | `mode` | string | 아니오 | `COMMIT`, `PULL_REQUEST` |
 | `gitopsCommit` | string | 예 | `COMMIT` 일 때 GitOps 커밋 SHA |
 | `pullRequestUrl` | string | 예 | `PULL_REQUEST` 일 때 PR 주소 |
@@ -633,6 +643,7 @@ Harbor 는 이 흐름에서 부르지 않는다. 이미지 digest 와 서명 여
 ```json
 {
   "targetCommitSha": "0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d",
+  "targetBuildNumber": 16,
   "mode": "COMMIT",
   "gitopsCommit": "b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8",
   "pullRequestUrl": null
@@ -643,7 +654,7 @@ Harbor 는 이 흐름에서 부르지 않는다. 이미지 digest 와 서명 여
 
 | 상태 | code | 언제 |
 |---|---|---|
-| 400 | `INVALID_IDENTIFIER` | 경로 변수나 `targetCommitSha` 형식 오류(판정 전) |
+| 400 | `INVALID_IDENTIFIER` | 경로 변수나 `targetCommitSha` 형식 오류, `targetBuildNumber` 가 1 미만이거나 `targetCommitSha` 없이 옴(판정 전) |
 | 404 | `ENVIRONMENT_NOT_FOUND` | 환경이 대응표에 없다 |
 | 404 | `APP_NOT_FOUND` | Argo CD 에 그 앱·환경의 Application 이 없다 |
 | 409 | `NO_ROLLBACK_TARGET` | 지금 배포된 기록이 없다, 지정한 커밋이 후보가 아니다, 이전 배포가 없다, 이전 배포의 이미지 값 파일이 없다 |
@@ -694,7 +705,7 @@ sequenceDiagram
 `GET /api/teams/{team}/apps/{app}/environments/{environment}/rollout`
 
 - 인가: `deploy:Read`, TRN `app(environment, team, app)` (롤백과 같다).
-- 동작(`GetRolloutUseCase`): 범위의 Argo CD Application 의 `status.resources` 에서 `argoproj.io/Rollout`(이름 = 앱)을 찾아 리소스 API(`GET /api/v1/applications/{name}/resource`)로 live 객체를 읽는다. 없으면 `strategy: ROLLING`. 카나리는 Gateway API 플러그인 설정의 HTTPRoute 를, 블루그린은 `<app>-preview` HTTPRoute 를, 진행 중이면 안정 ReplicaSet(`<rollout>-<status.stableRS>`)을 더 읽는다. 전략 전환 진행은 기본 브랜치의 `values-strategy.yaml` 에서 읽는다.
+- 동작(`GetRolloutUseCase`): 범위의 Argo CD Application 의 `status.resources` 에서 `argoproj.io/Rollout`(이름 = 앱)을 찾아 리소스 API(`GET /api/v1/applications/{name}/resource`)로 live 객체를 읽는다. 없으면 `strategy: ROLLING`. 카나리는 Gateway API 플러그인 설정의 HTTPRoute 를, 블루그린은 `<app>-preview` HTTPRoute 를 더 읽는다. 진행 중이면 안정 ReplicaSet(`<rollout>-<status.stableRS>`)의 이미지를 포털 런타임 조회 SA(대상 클러스터 앱 네임스페이스 `replicasets` get)로 읽는다. Argo CD 리소스 API 는 테넌트 AppProject 허용 목록 밖의 자식 ReplicaSet 을 주지 않는다(2026-12-06 실측, 400 `not found as part of application`). 런타임 조회가 꺼졌거나 조회가 실패(403 등)하면 `stableImage` 만 null 이고 나머지는 그대로 답한다. 전략 전환 진행은 기본 브랜치의 `values-strategy.yaml` 에서 읽는다.
 
 | 필드 | 타입 | null 가능 | 설명 |
 |---|---|---|---|
@@ -702,10 +713,12 @@ sequenceDiagram
 | `detached` | boolean | 아니오 | 점진 → 롤링 1단계(Service·라우트를 놓은 Rollout) |
 | `phase` | string | 예 | `HEALTHY`, `PROGRESSING`, `PAUSED`, `DEGRADED`, `UNKNOWN`. Rollout 이 없으면 null |
 | `aborted` | boolean | 아니오 | Rollout `status.abort` |
-| `currentStep`, `totalSteps` | number | 예 | 카나리 단계(0부터)와 전체 단계 수 |
+| `currentStep`, `totalSteps` | number | 예 | 카나리 단계(0부터)와 전체 단계 수. 정지(pause)도 세는 Rollout 원값이다(표준 프리셋 4단계: 20% 정지 1, 50% 정지 3, 끝 4). 화면 표기는 아래 비율 단계를 쓴다 |
+| `weightSteps` | number[] | 예 | 카나리 비율 단계(%). `setWeight` 만 차례로, 마지막이 100 이 아니면 100(암묵 완료)을 더한다. 표준 `[20, 50, 100]`, 빠르게 `[50, 100]`. 카나리가 아니거나 steps 가 없으면 null |
+| `currentWeightStep` | number | 예 | 지난 비율 단계 수(0..`weightSteps` 개수). `currentStep` 앞의 `setWeight` 개수이고 steps 를 모두 지나면 전부다. 표준 20% 정지 1, 50% 정지 2, 끝 3 |
 | `canaryWeight` | number | 예 | Rollout `status.canary.weights.canary.weight` |
 | `routeCanaryWeight` | number | 예 | HTTPRoute 의 `<app>-canary` backendRef weight |
-| `trafficMismatch` | boolean | 아니오 | 카나리이고 두 weight 가 다르다(ADR 0035 실측 함정 1·2) |
+| `trafficMismatch` | boolean | 아니오 | 카나리이고 두 weight 가 다르며, `PAUSED` 면 정지(`pausedSince`)한 지, `PROGRESSING` 이면 Rollout `status.conditions[Progressing].lastUpdateTime` 이 바뀐 지 30초가 지났다(ADR 0035 실측 함정 1·2, 라우트를 못 바꾸고 진행 중에 멈춘 경우 포함). 그 30초 안이거나 다른 상태면 false 다. 기준 시각은 클러스터 시각이고 판정 시각은 포털 시계라 시계 차이만큼 어긋날 수 있다. 액션 직후에는 컨트롤러가 라우트와 status 를 차례로 바꾸고 Argo CD 캐시도 늦어 잠깐 다를 수 있다(2026-12-06 화면 검증 I3, FX-D2) |
 | `routeNotReady` | boolean | 아니오 | 카나리(detach 아님)이고 트래픽 라우팅 HTTPRoute(live)를 읽었는데 `<app>-canary` backendRef 가 없다. 전략 커밋 뒤 Argo CD 가 오래된 diff 로 Rollout·canary Service 만 적용하고 HTTPRoute 를 건너뛰면 Rollout 이 `TrafficRoutingError` 로 Healthy 가 되지 못하고 동기화 작업이 끝나지 않는다(2026-11-30 nhncloud alpha 실측). 운영자가 동기화 작업을 끝내고 다시 동기화해야 풀린다. 라우트를 읽지 못했으면 false |
 | `activeRevision`, `previewRevision` | string | 예 | 블루그린 active·preview Pod 템플릿 해시 |
 | `previewUrl` | string | 예 | 블루그린 미리보기 주소 `https://<미리보기 HTTPRoute 첫 호스트>` |
@@ -716,7 +729,7 @@ sequenceDiagram
 ```json
 {
   "strategy": "CANARY", "detached": false, "phase": "PAUSED", "aborted": false,
-  "currentStep": 1, "totalSteps": 5, "canaryWeight": 20, "routeCanaryWeight": 20, "trafficMismatch": false, "routeNotReady": false,
+  "currentStep": 1, "totalSteps": 4, "weightSteps": [20, 50, 100], "currentWeightStep": 1, "canaryWeight": 20, "routeCanaryWeight": 20, "trafficMismatch": false, "routeNotReady": false,
   "activeRevision": null, "previewRevision": null, "previewUrl": null,
   "stableImage": "harbor.example/team-sample/web@sha256:<...>", "canaryImage": "harbor.example/team-sample/web@sha256:<...>",
   "pausedSince": "2026-11-30T01:02:03Z", "strategySwitch": null
@@ -749,6 +762,7 @@ sequenceDiagram
 | `phaseBefore`, `phaseAfter` | string | 예 | 실행 전·직후 상태. 직후 값은 아직 반영 전일 수 있다 |
 | `rollbackSuggested` | boolean | 아니오 | `ABORT` 면 true. Git 은 그대로라 화면은 롤백 API 로 Git 을 맞추게 안내한다(자동 revert 하지 않는다, PD-D8) |
 | `rollbackTargetCommitSha` | string | 예 | 롤백 대상(`RollbackPlanner`). 없으면 null |
+| `rollbackTargetBuildNumber` | integer | 예 | 롤백 대상의 빌드 번호. 같은 커밋 재빌드를 중단했을 때 운영 중인 앞 빌드를 가른다. 화면은 롤백 요청의 `targetBuildNumber` 로 넘긴다. 빌드를 모르는 기록이거나 대상이 없으면 null |
 
 - `RollbackPlanner` 규칙 추가: 지금 배포보다 나중에 관찰된 `GITOPS_APPLIED`·`DEGRADED` 기록이 있으면(Git 이 앞선 커밋을 가리킴, 정지·중단 직후) 지금 배포도 롤백 후보이고 지정이 없을 때의 대상이다. 그 롤백이 다시 동기화되면 규칙이 끝난다.
 - 오류: 400 `ROLLOUT_REQUEST_INVALID`(모르는 action), 403 `ACCESS_DENIED`, 404 `APP_NOT_FOUND`, 409 `ROLLOUT_STATE_CONFLICT`(지금 상태에서 할 수 없음, Rollout 없음, 액션이 403·404 로 거부됨), 502 `TOOL_API_FAILED`, 503 `TOOLS_DISABLED`(도구 연결이나 액션 계정이 없음).

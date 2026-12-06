@@ -82,24 +82,17 @@ class DeliveryRecordTest {
     }
 
     @Test
-    fun `CI 를 지난 기록에 더 새 빌드가 성공하면 상태는 두고 빌드·이미지만 바꾼다 (같은 커밋 재빌드)`() {
+    fun `다른 빌드의 관찰은 받지 않는다 (같은 커밋 재빌드는 새 기록, FX-D1)`() {
         val rebuilt = ImageDigest("sha256:" + "e".repeat(64))
         val deployed = open().then(finished(), applied(), sync())
-        val after = deployed.apply(BuildFinished(2, BuildResult.SUCCESS, ImageInfo(rebuilt, true), T0), T0).shouldNotBeNull()
-        after.status shouldBe DeliveryStatus.DEPLOYED
-        after.build!!.number shouldBe 2
-        after.image!!.digest shouldBe rebuilt
-        after.deployedAt shouldBe deployed.deployedAt
-        after.sync shouldBe deployed.sync
-        // 같은 번호·옛 번호는 무시한다
-        after.apply(finished(2), T0).shouldBeNull()
-        after.apply(finished(1), T0).shouldBeNull()
-        // CI_SUCCEEDED, GITOPS_APPLIED 에서도 같다
-        open().then(finished()).apply(finished(2), T0)!!.let {
-            it.status shouldBe DeliveryStatus.CI_SUCCEEDED
-            it.build!!.number shouldBe 2
-        }
-        open().then(finished(), applied()).apply(finished(2), T0)!!.status shouldBe DeliveryStatus.GITOPS_APPLIED
+        deployed.apply(BuildFinished(2, BuildResult.SUCCESS, ImageInfo(rebuilt, true), T0), T0).shouldBeNull()
+        deployed.apply(started(2), T0).shouldBeNull()
+        open().then(finished()).apply(finished(2), T0).shouldBeNull()
+        open().apply(started(2), T0).shouldBeNull()
+        // 빌드 번호 없는 키로 연 기록은 첫 빌드 관찰의 번호를 자기 빌드로 삼고, 다른 번호는 받지 않는다
+        val unknown = DeliveryRecord.open(UUID.randomUUID(), DeliveryKey(KEY.scope, KEY.commitSha), started(3), T0)!!
+        unknown.apply(finished(4), T0).shouldBeNull()
+        unknown.apply(finished(3), T0)!!.status shouldBe DeliveryStatus.CI_SUCCEEDED
     }
 
     @Test
@@ -114,15 +107,12 @@ class DeliveryRecordTest {
     }
 
     @Test
-    fun `CI 실패 뒤 더 새 빌드가 성공하면 CI_SUCCEEDED 로 간다, 같은 번호나 옛 빌드 결과는 무시한다`() {
+    fun `CI 실패는 그 빌드 기록에 머문다, 재시도 빌드는 새 기록이고 같은 번호의 다른 결과는 무시한다`() {
         val failed = open().then(finished(1, BuildResult.FAILURE))
         failed.status shouldBe DeliveryStatus.CI_FAILED
         failed.image.shouldBeNull()
         failed.apply(finished(1, BuildResult.SUCCESS), T0).shouldBeNull()
-        val retried = failed.apply(finished(2, BuildResult.SUCCESS), T0).shouldNotBeNull()
-        retried.status shouldBe DeliveryStatus.CI_SUCCEEDED
-        retried.build!!.number shouldBe 2
-        retried.apply(finished(1, BuildResult.FAILURE), T0).shouldBeNull()
+        failed.apply(finished(2, BuildResult.SUCCESS), T0).shouldBeNull()
         open().then(finished(1, BuildResult.ABORTED)).status shouldBe DeliveryStatus.CI_FAILED
     }
 
@@ -138,7 +128,7 @@ class DeliveryRecordTest {
 
     @Test
     fun `GitOps 에만 반영된 기록은 뒤 커밋이 동기화되면 SUPERSEDED 로 끝나고, 다른 단계는 그대로 둔다`() {
-        val later = CommitSha("e".repeat(40))
+        val later = DeliveryKey(KEY.scope, CommitSha("e".repeat(40)), 7)
         val applied = open().then(finished(), applied())
         val superseded = applied.apply(Superseded(later, T0), T0).shouldNotBeNull()
         superseded.status shouldBe DeliveryStatus.SUPERSEDED
@@ -146,13 +136,15 @@ class DeliveryRecordTest {
         open().apply(Superseded(later, T0), T0).shouldBeNull()
         open().then(finished()).apply(Superseded(later, T0), T0).shouldBeNull()
         open().then(finished(), applied(), sync()).apply(Superseded(later, T0), T0).shouldBeNull()
-        applied.apply(Superseded(KEY.commitSha, T0), T0).shouldBeNull()
+        applied.apply(Superseded(KEY, T0), T0).shouldBeNull()
+        // 같은 커밋의 다른 빌드가 배포되면 끝난다 (재빌드가 앞 빌드를 밀어냄)
+        applied.apply(Superseded(KEY.copy(buildNumber = 2), T0), T0)!!.status shouldBe DeliveryStatus.SUPERSEDED
         DeliveryRecord.open(UUID.randomUUID(), KEY, Superseded(later, T0), T0).shouldBeNull()
     }
 
     @Test
     fun `조회가 준 빌드 시작 시각을 끝 관찰에서 채운다`() {
-        val r = DeliveryRecord.open(UUID.randomUUID(), KEY, BuildFinished(3, BuildResult.SUCCESS, null, T0, DeliveryFixtures.at(-5)), T0)!!
+        val r = DeliveryRecord.open(UUID.randomUUID(), KEY, BuildFinished(1, BuildResult.SUCCESS, null, T0, DeliveryFixtures.at(-5)), T0)!!
         r.build!!.startedAt shouldBe DeliveryFixtures.at(-5)
     }
 

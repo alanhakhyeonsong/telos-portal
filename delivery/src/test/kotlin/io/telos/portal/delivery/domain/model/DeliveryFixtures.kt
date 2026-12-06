@@ -11,7 +11,7 @@ object DeliveryFixtures {
     val OTHER_GITOPS = CommitSha("c".repeat(40))
     val DIGEST = ImageDigest("sha256:" + "d".repeat(64))
     val SCOPE = DeliveryScope(TenantId("team-a"), AppName("web"), EnvironmentId("alpha"))
-    val KEY = DeliveryKey(SCOPE, SOURCE)
+    val KEY = DeliveryKey(SCOPE, SOURCE, 1)
 
     fun at(minutes: Long): Instant = T0.plusSeconds(minutes * 60)
 

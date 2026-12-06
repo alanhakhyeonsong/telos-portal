@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { rolloutPollInterval, type RolloutAction } from '@/lib/rollout'
+import { rolloutPollInterval, type RolloutAction, type StrategyTarget } from '@/lib/rollout'
 import { api, call, mutate, reconcileReport, type Schemas } from './client'
 
 /** 조회 키. 같은 키를 무효화하면 해당 화면이 다시 읽는다 */
@@ -219,11 +219,12 @@ export function useStopBuild({ team, app }: AppPath) {
 export function useRollback({ team, app }: AppPath, environment: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (targetCommitSha: string | null) =>
+    /** 커밋만 주면 그 커밋의 후보 중 가장 최근 빌드다. 같은 커밋 재빌드를 가르려면 빌드 번호를 함께 준다(FX-D1) */
+    mutationFn: ({ targetCommitSha, targetBuildNumber = null }: { targetCommitSha: string | null; targetBuildNumber?: number | null }) =>
       mutate(() =>
         api.POST('/api/teams/{team}/apps/{app}/environments/{environment}/rollback', {
           params: { path: { team, app, environment } },
-          body: { targetCommitSha },
+          body: { targetCommitSha, targetBuildNumber },
         }),
       ),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.deliveries(team, app, environment) }),
@@ -232,9 +233,14 @@ export function useRollback({ team, app }: AppPath, environment: string) {
 
 /**
  * 점진 배포 Rollout 상태 (deploy:Read). 진행 중이면 빠르게, 정지(사람 확인 대기)면 느리게, 끝나면 멈춘다.
- * watch: 끝나지 않은 배포 기록이 있어 곧 Rollout 이 시작될 수 있으면 끝난 상태에서도 천천히 다시 읽는다
+ * watch: 끝나지 않은 배포 기록이 있어 곧 Rollout 이 시작될 수 있으면 끝난 상태에서도 천천히 다시 읽는다.
+ * target: 전략 변경 커밋의 목표 전략. 지금 전략이 그것이 될 때까지(상한 3분) 빠르게 다시 읽는다 (I6)
  */
-export function useRollout({ team, app }: AppPath, environment: string | undefined, { enabled = true, watch = false } = {}) {
+export function useRollout(
+  { team, app }: AppPath,
+  environment: string | undefined,
+  { enabled = true, watch = false, target = null }: { enabled?: boolean; watch?: boolean; target?: StrategyTarget | null } = {},
+) {
   return useQuery({
     queryKey: keys.rollout(team, app, environment ?? ''),
     enabled: enabled && Boolean(environment),
@@ -244,7 +250,7 @@ export function useRollout({ team, app }: AppPath, environment: string | undefin
           params: { path: { team, app, environment: environment ?? '' } },
         }),
       ),
-    refetchInterval: (q) => rolloutPollInterval(q.state.data, watch),
+    refetchInterval: (q) => rolloutPollInterval(q.state.data, watch, target),
     retry: false,
   })
 }

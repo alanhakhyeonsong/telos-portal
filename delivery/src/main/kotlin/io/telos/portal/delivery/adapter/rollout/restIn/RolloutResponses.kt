@@ -17,9 +17,13 @@ data class RolloutResponse(
     /** HEALTHY, PROGRESSING, PAUSED, DEGRADED, UNKNOWN. Rollout 이 없으면 null */
     val phase: String?,
     val aborted: Boolean,
-    /** 카나리 현재 단계(0부터)와 전체 단계 수 */
+    /** 카나리 현재 단계(0부터)와 전체 단계 수. 정지(pause)도 단계로 센 Rollout 원값이다. 화면 표기는 weightSteps 를 쓴다 */
     val currentStep: Int?,
     val totalSteps: Int?,
+    /** 카나리 비율 단계(%), 마지막 100 포함. 표준 [20, 50, 100]. 카나리가 아니거나 단계가 없으면 null */
+    val weightSteps: List<Int>?,
+    /** 지난 비율 단계 수(0..weightSteps 개수). 20% 정지면 1, 끝나면 weightSteps 개수 */
+    val currentWeightStep: Int?,
     /** Rollout 이 기록한 카나리 비율(%) */
     val canaryWeight: Int?,
     /** HTTPRoute 의 카나리 weight. canaryWeight 와 다르면 trafficMismatch */
@@ -52,6 +56,8 @@ data class RolloutResponse(
             aborted = v.aborted,
             currentStep = v.currentStep,
             totalSteps = v.totalSteps,
+            weightSteps = v.weightProgress?.weightSteps,
+            currentWeightStep = v.weightProgress?.currentWeightStep,
             canaryWeight = v.canaryWeight,
             routeCanaryWeight = v.routeCanaryWeight,
             trafficMismatch = v.trafficMismatch,
@@ -83,9 +89,18 @@ data class RolloutActionResponse(
     val phaseAfter: String?,
     val rollbackSuggested: Boolean,
     val rollbackTargetCommitSha: String?,
+    /** 롤백 대상의 빌드 번호. 같은 커밋 재빌드를 가른다(FX-D1). 빌드를 모르는 기록이면 null. 롤백 요청의 targetBuildNumber 로 넘긴다 */
+    val rollbackTargetBuildNumber: Long?,
 ) {
     companion object {
         fun from(r: RolloutActionResult) =
-            RolloutActionResponse(r.action.name, r.phaseBefore?.name, r.phaseAfter?.name, r.rollbackSuggested, r.rollbackTarget?.value)
+            RolloutActionResponse(
+                r.action.name,
+                r.phaseBefore?.name,
+                r.phaseAfter?.name,
+                r.rollbackSuggested,
+                r.rollbackTarget?.commitSha?.value,
+                r.rollbackTarget?.buildNumber,
+            )
     }
 }

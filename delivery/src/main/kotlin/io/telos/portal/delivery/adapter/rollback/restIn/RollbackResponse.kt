@@ -6,12 +6,15 @@ import io.telos.portal.delivery.application.port.inbound.rollback.RollbackResult
 data class RollbackResponse(
     /** 되돌린 대상 소스 커밋 */
     val targetCommitSha: String,
+    /** 되돌린 대상 빌드 번호. 빌드를 모르는 기록이면 null */
+    val targetBuildNumber: Long?,
     /** COMMIT(Alpha: 기본 브랜치에 바로 커밋), PULL_REQUEST(그 밖의 환경: 승인 뒤 병합) */
     val mode: String,
     val gitopsCommit: String?,
     val pullRequestUrl: String?,
 ) {
     companion object {
-        fun from(r: RollbackResult) = RollbackResponse(r.target.value, r.mode.name, r.gitopsCommit?.value, r.pullRequestUrl)
+        fun from(r: RollbackResult) =
+            RollbackResponse(r.target.value, r.targetBuildNumber, r.mode.name, r.gitopsCommit?.value, r.pullRequestUrl)
     }
 }

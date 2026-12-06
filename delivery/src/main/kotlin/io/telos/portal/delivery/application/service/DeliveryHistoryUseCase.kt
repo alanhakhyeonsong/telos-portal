@@ -22,5 +22,9 @@ class DeliveryHistoryUseCase(
         return DeliveryPageResult(items, if (rows.size > query.limit) items.last().cursor else null)
     }
 
-    override fun get(key: DeliveryKey): DeliveryRecord = records.find(key) ?: throw DeliveryNotFoundException()
+    override fun get(key: DeliveryKey): DeliveryRecord {
+        // 빌드 번호를 밝히지 않으면 그 커밋의 가장 새 빌드 기록이다(기록 단위가 빌드가 되기 전의 커밋 주소를 그대로 쓸 수 있게, FX-D1)
+        val record = if (key.buildNumber == null) records.latest(key.scope, key.commitSha) else records.find(key)
+        return record ?: throw DeliveryNotFoundException()
+    }
 }

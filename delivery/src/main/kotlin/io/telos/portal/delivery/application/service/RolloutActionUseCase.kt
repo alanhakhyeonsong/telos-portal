@@ -16,7 +16,7 @@ import io.telos.portal.delivery.domain.exception.AppNotFoundException
 import io.telos.portal.delivery.domain.exception.NoRollbackTargetException
 import io.telos.portal.delivery.domain.exception.RolloutStateConflictException
 import io.telos.portal.delivery.domain.exception.ToolsDisabledException
-import io.telos.portal.delivery.domain.model.CommitSha
+import io.telos.portal.delivery.domain.model.DeliveryKey
 import io.telos.portal.delivery.domain.model.DeliveryScope
 import io.telos.portal.delivery.domain.model.RolloutAction
 import io.telos.portal.delivery.domain.model.RolloutPhase
@@ -81,9 +81,9 @@ class RolloutActionUseCase(
         }
 
     /** 중단 뒤 Git 을 맞출 롤백 대상 (RollbackPlanner: 중단으로 DEGRADED 가 된 커밋 앞의 지금 배포). 없으면 null */
-    private fun rollbackTarget(scope: DeliveryScope): CommitSha? =
+    private fun rollbackTarget(scope: DeliveryScope): DeliveryKey? =
         try {
-            planner.target(records.list(scope, WINDOW, null), null).key.commitSha
+            planner.target(records.list(scope, WINDOW, null), null).key
         } catch (_: NoRollbackTargetException) {
             null
         }

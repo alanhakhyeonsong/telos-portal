@@ -29,7 +29,8 @@ import java.time.ZoneOffset
 import java.util.UUID
 
 /**
- * 배포 기록 테이블 delivery_record (portal-app Flyway V3, deployed_at 은 V4). 키 (tenant, app, environment, commit_sha) 는 유일하다.
+ * 배포 기록 테이블 delivery_record (portal-app Flyway V3, deployed_at 은 V4). 키 (tenant, app, environment, commit_sha, build_number) 는
+ * 유일하다(V6, 빌드 번호 null 은 커밋마다 하나).
  * 목록은 (tenant, app, environment, first_seen_at desc, id desc) 색인을 타는 키셋 쪽 나누기다
  */
 @Component
@@ -39,9 +40,30 @@ class JdbcDeliveryRecordAdapter(
 ) : DeliveryRecordOutPort {
     override fun find(key: DeliveryKey): DeliveryRecord? =
         jdbc
-            .sql("select * from delivery_record where tenant = :tenant and app = :app and environment = :env and commit_sha = :sha")
-            .scope(key.scope)
+            .sql(
+                """
+                select * from delivery_record where tenant = :tenant and app = :app and environment = :env and commit_sha = :sha
+                and build_number is not distinct from :build
+                """.trimIndent(),
+            ).scope(key.scope)
             .param("sha", key.commitSha.value)
+            .param("build", key.buildNumber, Types.BIGINT)
+            .query { rs, _ -> map(rs) }
+            .optional()
+            .orElse(null)
+
+    override fun latest(
+        scope: DeliveryScope,
+        commitSha: CommitSha,
+    ): DeliveryRecord? =
+        jdbc
+            .sql(
+                """
+                select * from delivery_record where tenant = :tenant and app = :app and environment = :env and commit_sha = :sha
+                order by build_number desc nulls last limit 1
+                """.trimIndent(),
+            ).scope(scope)
+            .param("sha", commitSha.value)
             .query { rs, _ -> map(rs) }
             .optional()
             .orElse(null)
@@ -52,7 +74,7 @@ class JdbcDeliveryRecordAdapter(
                 """
                 insert into delivery_record ($COLUMNS, first_seen_at, version)
                 values ($VALUES, :firstSeenAt, :version)
-                on conflict (tenant, app, environment, commit_sha) do nothing
+                on conflict on constraint delivery_record_uk_key do nothing
                 """.trimIndent(),
             ).fields(record)
             .param("firstSeenAt", ts(record.firstSeenAt), Types.TIMESTAMP_WITH_TIMEZONE)
@@ -122,7 +144,8 @@ class JdbcDeliveryRecordAdapter(
             .param("env", r.key.scope.environment.value)
             .param("sha", r.key.commitSha.value)
             .param("status", r.status.name)
-            .param("buildNumber", r.build?.number, Types.BIGINT)
+            // 키의 빌드 번호를 먼저 쓴다(빌드 관찰 없이 연 (커밋, 빌드) 기록도 키로 다시 찾을 수 있게)
+            .param("buildNumber", r.key.buildNumber ?: r.build?.number, Types.BIGINT)
             .param("buildResult", r.build?.result?.name, Types.VARCHAR)
             .param("buildStartedAt", r.build?.startedAt?.let(::ts), Types.TIMESTAMP_WITH_TIMEZONE)
             .param("buildFinishedAt", r.build?.finishedAt?.let(::ts), Types.TIMESTAMP_WITH_TIMEZONE)
@@ -143,7 +166,7 @@ class JdbcDeliveryRecordAdapter(
         val buildNumber = rs.getLong("build_number").takeUnless { rs.wasNull() }
         return DeliveryRecord.restore(
             id = rs.getObject("id", UUID::class.java),
-            key = DeliveryKey(scope, CommitSha(rs.getString("commit_sha"))),
+            key = DeliveryKey(scope, CommitSha(rs.getString("commit_sha")), buildNumber),
             status = DeliveryStatus.valueOf(rs.getString("status")),
             build =
                 buildNumber?.let {

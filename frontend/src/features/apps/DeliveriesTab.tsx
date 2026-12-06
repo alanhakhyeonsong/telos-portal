@@ -7,7 +7,7 @@ import { useDeliveries, useDeliveryComparison, useMe, useRollback, useRollout } 
 import { Badge, Button, Card, DescriptionList, ErrorView, GuardedButton, List, ListRow, ListSkeleton, Section, Sheet, StateView, StatusDot, cx, useToast } from '@/design/components'
 import { check, trn, type Permissions } from '@/lib/authz'
 import { absoluteTime, relativeTime, shortDigest, shortSha } from '@/lib/format'
-import { rollbackPlan } from '@/lib/rollback'
+import { findRecord, rollbackPlan, recordKey, recordTime, sameRecord } from '@/lib/rollback'
 import { progressive, type Rollout } from '@/lib/rollout'
 import { buildResult, DELIVERY_STEPS, deliveryStatus, deliveryStep, healthStatus, syncStatus } from '@/lib/status'
 import { DeliveryComparison, comparisonRegressed } from './DeliveryComparison'
@@ -64,10 +64,12 @@ export function DeliveriesTab({
   const compareAllowed = check(permissions, 'observe:ReadMetrics', envResource).allowed
   const auto = deployEnv
   const rollbackLabel = gitAhead ? (auto ? 'Git 을 지금 버전으로 되돌리기' : '지금 버전으로 롤백 PR 만들기') : auto ? '이전 정상 버전으로 되돌리기' : '롤백 PR 만들기'
-  // 중단 뒤 Git 되돌리기 대상: 중단 응답의 대상(BE RollbackPlanner)을 먼저, 없으면 같은 규칙의 화면 계산
-  const abortTarget = items.find((d) => d.commitSha === (abortResult?.rollbackTargetCommitSha ?? previous?.commitSha))
+  // 중단 뒤 Git 되돌리기 대상: 중단 응답의 대상(BE RollbackPlanner, 커밋·빌드)을 먼저, 없으면 같은 규칙의 화면 계산
+  const abortTarget = abortResult?.rollbackTargetCommitSha
+    ? findRecord(items, abortResult.rollbackTargetCommitSha, abortResult.rollbackTargetBuildNumber ?? null)
+    : previous
   const latest = items[0]
-  const sheetRollout = (d: Delivery): Rollout | null => d.rollout ?? (live && d.commitSha === latest?.commitSha && d.status === 'GITOPS_APPLIED' ? live : null)
+  const sheetRollout = (d: Delivery): Rollout | null => d.rollout ?? (live && sameRecord(d, latest) && d.status === 'GITOPS_APPLIED' ? live : null)
 
   if (deliveries.isPending) return <ListSkeleton rows={4} />
   if (deliveries.isError) return <ErrorView error={deliveries.error} onRetry={() => deliveries.refetch()} compact />
@@ -167,7 +169,12 @@ export function DeliveriesTab({
           }}
           rollback={
             live.aborted || abortResult
-              ? { access: rollbackAccess, targetSha: abortTarget?.commitSha, onClick: () => abortTarget && setRollbackTarget(abortTarget) }
+              ? {
+                  access: rollbackAccess,
+                  targetSha: abortTarget?.commitSha,
+                  targetBuild: abortTarget?.build?.number ?? null,
+                  onClick: () => abortTarget && setRollbackTarget(abortTarget),
+                }
               : undefined
           }
         />
@@ -179,12 +186,12 @@ export function DeliveriesTab({
             const s = deliveryStatus(d.status)
             return (
               <ListRow
-                key={d.commitSha}
-                testId={`delivery-${d.commitSha.slice(0, 7)}`}
+                key={recordKey(d)}
+                testId={`delivery-${d.commitSha.slice(0, 7)}${d.build ? `-${d.build.number}` : ''}`}
                 onClick={() => setSelected(d)}
                 leading={<StepDots status={d.status} />}
                 title={<span className="mono">{shortSha(d.commitSha)}</span>}
-                description={[d.build ? buildLabel(d.build.number) : null, d.image ? shortDigest(d.image.digest) : null, relativeTime(d.firstSeenAt)]
+                description={[d.build ? buildLabel(d.build.number) : null, d.image ? shortDigest(d.image.digest) : null, relativeTime(recordTime(d))]
                   .filter(Boolean)
                   .join(' · ')}
                 trailing={
@@ -214,7 +221,7 @@ export function DeliveriesTab({
         compare={compareAllowed ? { ...scope, environment } : undefined}
         onClose={() => setSelected(null)}
         rollback={
-          selected && candidates.some((c) => c.commitSha === selected.commitSha)
+          selected && candidates.some((c) => sameRecord(c, selected))
             ? { access: rollbackAccess, label: auto ? '이 버전으로 되돌리기' : '이 버전으로 롤백 PR 만들기', onClick: () => { setRollbackTarget(selected); setSelected(null) } }
             : undefined
         }
@@ -287,10 +294,15 @@ function DeliverySheet({
         <span className={styles.sheetTitle}>
           <span className="mono">{shortSha(delivery.commitSha, 12)}</span>
           <Badge tone={s.tone}>{s.label}</Badge>
-          {current?.commitSha === delivery.commitSha && <Badge tone="positive">지금 배포됨</Badge>}
+          {delivery.build && <span className={styles.muted}>빌드 #{delivery.build.number}</span>}
+          {sameRecord(current, delivery) && <Badge tone="positive">지금 배포됨</Badge>}
         </span>
       }
-      description={`${delivery.environment} · 처음 본 시각 ${absoluteTime(delivery.firstSeenAt)}`}
+      description={
+        delivery.build?.startedAt
+          ? `${delivery.environment} · 빌드 시작 ${absoluteTime(delivery.build.startedAt)}`
+          : `${delivery.environment} · 처음 본 시각 ${absoluteTime(delivery.firstSeenAt)}`
+      }
       footer={rollback && (
         <GuardedButton
           variant={comparisonRegressed(comparison.data) ? 'danger' : 'weak'}
@@ -385,14 +397,16 @@ function RollbackSheet({ scope, environment, target, auto, onClose }: { scope: S
   const toast = useToast()
   const submit = () => {
     if (!target) return
-    rollback.mutate(target.commitSha, {
+    rollback.mutate({ targetCommitSha: target.commitSha, targetBuildNumber: target.build?.number ?? null }, {
       onSuccess: (r) => {
         onClose()
-        toast(r.mode === 'COMMIT' ? `${shortSha(r.targetCommitSha)} 로 되돌리는 커밋을 만들었어요` : '롤백 PR 을 만들었어요', 'success')
+        const built = r.targetBuildNumber != null ? ` (빌드 #${r.targetBuildNumber})` : ''
+        toast(r.mode === 'COMMIT' ? `${shortSha(r.targetCommitSha)}${built} 로 되돌리는 커밋을 만들었어요` : '롤백 PR 을 만들었어요', 'success')
         if (r.pullRequestUrl) window.open(r.pullRequestUrl, '_blank', 'noopener,noreferrer')
       },
     })
   }
+  const label = target ? `${shortSha(target.commitSha)}${target.build ? ` (빌드 #${target.build.number})` : ''}` : ''
   return (
     <Sheet
       open={Boolean(target)}
@@ -405,8 +419,8 @@ function RollbackSheet({ scope, environment, target, auto, onClose }: { scope: S
       title={auto ? '이 버전으로 되돌릴까요?' : '롤백 PR 을 만들까요?'}
       description={
         auto
-          ? `${environment} 에 ${shortSha(target?.commitSha)} 이미지를 다시 배포하는 커밋을 바로 만들어요. 커밋에는 요청한 사람이 남아요.`
-          : `${environment} 에 ${shortSha(target?.commitSha)} 이미지로 되돌리는 PR 을 만들어요. 병합은 승인자가 해요.`
+          ? `${environment} 에 ${label} 이미지를 다시 배포하는 커밋을 바로 만들어요. 커밋에는 요청한 사람이 남아요.`
+          : `${environment} 에 ${label} 이미지로 되돌리는 PR 을 만들어요. 병합은 승인자가 해요.`
       }
       footer={
         <>
@@ -423,6 +437,7 @@ function RollbackSheet({ scope, environment, target, auto, onClose }: { scope: S
         <DescriptionList
           items={[
             { label: '커밋', value: <span className="mono">{shortSha(target.commitSha, 12)}</span> },
+            ...(target.build ? [{ label: '빌드', value: `#${target.build.number}` }] : []),
             { label: '이미지', value: <span className="mono">{shortDigest(target.image.digest)}</span> },
           ]}
         />
